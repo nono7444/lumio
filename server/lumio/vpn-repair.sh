@@ -35,10 +35,9 @@ if [ "$HEALTH" != "healthy" ] || [ "$PORT" = "0" ]; then
 fi
 reset vpn
 
-# 2. qBittorrent : répond-il derrière le VPN ? (8 = il répond, même par un refus de connexion)
-docker exec gluetun wget -q -O /dev/null -T 5 http://127.0.0.1:8080/ 2>/dev/null
-rc=$?
-if [ "$rc" -ne 0 ] && [ "$rc" -ne 8 ]; then
+# 2. qBittorrent : répond-il derrière le VPN ? Toute réponse HTTP compte (même « 403 », qui demande la connexion) ;
+# le wget de Gluetun (BusyBox) renvoie 1 pour toute erreur, d'où la lecture des en-têtes
+if ! docker exec gluetun wget -S -q -O /dev/null -T 5 http://127.0.0.1:8080/ 2>&1 | grep -q "HTTP/"; then
   n=$(count qbit)
   if [ "$n" -ge 2 ] && ! recent_repair; then
     log "qBittorrent injoignable depuis 10 min → recréé"
