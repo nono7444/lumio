@@ -148,7 +148,7 @@ Depuis Gluetun 3.40, l'adresse qui donne le port ouvert doit être protégée. L
 dossier de données de Lumio — jamais dans le code ni dans Git. Dans le bloc `gluetun`, `environment` :
 
 ```yaml
-      - HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"apiKey","apikey":"${GLUETUN_API_KEY}"}
+      - HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"apikey","apikey":"${GLUETUN_API_KEY}"}
 ```
 
 ## 9. Réparation automatique du VPN et de qBittorrent
