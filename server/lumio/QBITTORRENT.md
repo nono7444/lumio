@@ -150,3 +150,9 @@ dossier de données de Lumio — jamais dans le code ni dans Git. Dans le bloc `
 ```yaml
       - HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"apikey","apikey":"${GLUETUN_API_KEY}"}
 ```
+
+## 9. Réparation automatique du VPN et de qBittorrent
+
+`vpn-repair.sh` (copié dans `/data`) tourne toutes les 5 min par cron : si le VPN n'a plus de port ouvert ou n'est plus
+« healthy » pendant 10 min, il reconnecte Gluetun puis recrée qBittorrent ; si qBittorrent ne répond plus pendant 10 min,
+il le recrée. Au plus une réparation par 30 min. Journal : `/data/vpn-repair.log`.
