@@ -140,3 +140,13 @@ Si le VPN est coupé, les chaînes ne se lancent pas : il n'y a pas de repli san
 
 Dans l'appli : **Live TV → Sources** (compte admin) → remplis le lien M3U ou le compte Xtream Codes → **Envoyer au serveur**.
 Les identifiants restent sur le serveur ; la famille voit la source « IPTV (serveur Lumio) » sur le téléphone et sur Lumio TV.
+
+## 8. Clé de l'API de Gluetun (serveur de contrôle protégé)
+
+Depuis Gluetun 3.40, l'adresse qui donne le port ouvert doit être protégée. Lumio envoie la clé dans l'en-tête
+`X-API-Key`. La clé est rangée dans `/data/.env` (`GLUETUN_API_KEY=…`) et dans le fichier `gluetun-api-key` du
+dossier de données de Lumio — jamais dans le code ni dans Git. Dans le bloc `gluetun`, `environment` :
+
+```yaml
+      - HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"apikey","apikey":"${GLUETUN_API_KEY}"}
+```

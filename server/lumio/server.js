@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.169.1';
+const VERSION = '3.169.2';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -10755,19 +10755,38 @@ const gluetunBase = () => {
     return null;
   }
 };
+// Clé de l'API de Gluetun (son serveur de contrôle est protégé) : variable d'environnement, ou fichier dans le dossier
+// de données de Lumio (jamais dans le code ni dans Git)
+const gluetunKey = () => {
+  if (process.env.GLUETUN_API_KEY) return process.env.GLUETUN_API_KEY.trim();
+  try {
+    return fs.readFileSync(path.join(DATA_DIR, 'gluetun-api-key'), 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+};
 async function vpnPortTick() {
   const q = autoCfg().qbit || {};
   if (!q.url) return;
   const base = gluetunBase();
   if (!base) return;
   let port = null;
+  vpnPort.error = null;
   for (const p2 of ['/v1/portforward', '/v1/openvpn/portforwarded']) {
     try {
-      const r = await fetch(`${base}${p2}`, { signal: AbortSignal.timeout(5000) });
+      const key = gluetunKey();
+      const r = await fetch(`${base}${p2}`, { headers: key ? { 'X-API-Key': key } : {}, signal: AbortSignal.timeout(5000) });
+      if (r.status === 401) {
+        vpnPort.error = key ? 'Gluetun refuse la clé de son API (vérifie GLUETUN_API_KEY)' : 'Gluetun demande une clé pour son API';
+        continue;
+      }
       if (!r.ok) continue;
       const j = await r.json();
       port = Number(j.port || (Array.isArray(j.ports) && j.ports[0])) || null;
-      if (port) break;
+      if (port) {
+        vpnPort.error = null;
+        break;
+      }
     } catch (e) {
       vpnPort.error = `Gluetun injoignable (${netError(e)})`;
     }
