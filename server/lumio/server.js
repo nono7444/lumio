@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.172.1';
+const VERSION = '3.172.2';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3139,13 +3139,13 @@ async function watchWawacity(type, tmdbId, season, episode, quality = null) {
   const query = type === 'movie' ? { imdb, type: 'movie' } : { imdb, type: 'series', season: String(season), episode: String(episode) };
   const found = await secour(`/lumio/links?${new URLSearchParams(query)}`, { timeout: 90000 });
   const resOf = (l) => (/2160|4k|uhd/i.test(String(l.quality || '')) ? 2160 : /1080/.test(String(l.quality || '')) ? 1080 : /720/.test(String(l.quality || '')) ? 720 : 0);
-  const links = rankSecourLinks(((found && found.links) || []).filter((l) => /wawa/i.test(String(l.source || ''))))
-    .filter((l) => (quality ? resOf(l) === quality : resOf(l) !== 2160))
-    .slice(0, 3);
+  // Toutes les sources du moteur (fork de WAStream) : Wawacity d'abord, puis les autres sites
+  const all = rankSecourLinks((found && found.links) || []).filter((l) => (quality ? resOf(l) === quality : resOf(l) !== 2160));
+  const links = [...all.filter((l) => /wawa/i.test(String(l.source || ''))), ...all.filter((l) => !/wawa/i.test(String(l.source || '')))].slice(0, 5);
   for (const l of links) {
     try {
       const r = await secour('/lumio/resolve', { method: 'POST', body: { link: l.link, hoster: l.hoster, source: l.source, season: l.season, episode: l.episode, type: query.type }, timeout: 120000 });
-      if (r && r.url) return { url: r.url, name: fileNameFromUrl(r.url) || `${tmdbId}.mkv`, size: Number(l.sizeBytes) || 0, hoster: l.hoster, quality: l.quality, language: l.language };
+      if (r && r.url) return { url: r.url, name: fileNameFromUrl(r.url) || `${tmdbId}.mkv`, size: Number(l.sizeBytes) || 0, hoster: [l.source, l.hoster].filter(Boolean).join(' · ') || null, quality: l.quality, language: l.language };
     } catch (e) {
       console.log(`Lire : lien Wawacity ${l.hoster || '?'} en échec (${e.message})`);
     }
@@ -3419,7 +3419,7 @@ async function watchNow(user, b) {
           out = { url: `${b._base}/watch/s/${streamToken(w.url, user.name, w.name)}`, service: 'alldebrid', sizeBytes: w.size || 0, source: 'wawacity', hoster: w.hoster || null, name: w.name, quality: w.quality || null, language: w.language || null };
           watchCache.set(ck, { at: Date.now(), out });
           console.log(`Lire en streaming : « ${b.title || tmdbId} » pour ${user.name} (Wawacity en dernier recours, ${w.hoster || '?'})`);
-        } else tried.push(`rien sur Wawacity${qLabel ? ` en ${qLabel}` : ''}`);
+        } else tried.push(`rien sur Wawacity ni les autres sites de WAStream${qLabel ? ` en ${qLabel}` : ''}`);
       } catch (e) {
         tried.push(`Wawacity : ${e.message.replace(/^Lumio Secour : /, '')}`);
       }
