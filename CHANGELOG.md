@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.234 — 29 novembre 2026
+
 - « À voir » redessiné : un mur d'affiches sans texte, le dernier ajout en grand en haut, une pastille seulement pour une sortie à venir ; appui long pour retirer.
 
 ## 1.0.233 — 29 novembre 2026
