@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.170.6';
+const VERSION = '3.170.7';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7344,7 +7344,7 @@ async function medLinks(sport) {
   return medCache.lists[sport];
 }
 async function matchEnDirectTv(parisDay, wanted) {
-  if (medCache.day !== parisDay) medCache = { day: parisDay, lists: {}, tv: new Map() };
+  if (medCache.day !== `${parisDay}b`) medCache = { day: `${parisDay}b`, lists: {}, tv: new Map() };
   const out = new Map();
   const todo = [];
   for (const w of wanted) {
@@ -7373,7 +7373,7 @@ async function matchEnDirectTv(parisDay, wanted) {
           if (tvLine) tv = tvLine.split(/\s*,\s*/).map((x) => x.trim()).filter((x) => x && x.length < 40 && !/[:;{}<>]|\dpx\b/.test(x));
           // Sinon : une ligne qui ne contient que des diffuseurs séparés par des virgules
           if (!tv.length) for (const line of txt.split('\n').map((l) => l.replace(/\s+/g, ' ').trim())) {
-            if (!line || line.length > 120) continue;
+            if (!line || line.length > 120 || /[:;{}<>=]|\dpx\b/.test(line)) continue; // pas de CSS (« max-height: 400px »)
             const parts = line.split(/\s*[,/]\s*/).filter(Boolean);
             if (parts.length && parts.every((p) => BROADCASTERS.test(p) && p.length < 40)) {
               tv = parts;
@@ -7558,12 +7558,13 @@ async function iptvMatchesLoad() {
     for (const n of tv) for (const c of chansFor(n)) if (!m.channels.some((k) => k.id === c.id)) m.channels.push(c);
   }
   // 2 bis b. Rugby encore sans diffuseur : agendatv-rugby.com (XV de France sur TF1, Top 14 sur Canal+…)
-  const rugby = matches.filter((m) => m.sport === 'Rugby' && m.home && !m.done && !m.tv?.length);
+  const rugby = matches.filter((m) => m.sport === 'Rugby' && m.home && !m.done && !m.channels.length);
   if (rugby.length) {
     const txt = await agendaRugbyText().catch((e) => (console.log('Matchs du jour : agendatv-rugby', e.message), ''));
     for (const m of rugby) {
       const tv = txt ? agendaRugbyTv(txt, m) : [];
       if (!tv.length) continue;
+      m.channels = [];
       m.tv = tv;
       for (const n of tv) for (const c of chansFor(n)) if (!m.channels.some((k) => k.id === c.id)) m.channels.push(c);
     }
