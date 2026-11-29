@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.170.3';
+const VERSION = '3.170.4';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7325,25 +7325,32 @@ async function liveFootTv(parisDay) {
 }
 // ——— matchendirect.fr : la ligne 📺 « Disney+, DAZN France » de chaque page de match (gardée pour la journée) ———
 const BROADCASTERS = /\b(bein|canal ?\+|canal plus|dazn|disney ?\+|ligue ?1 ?\+|amazon|prime video|m6|w9|tf1|tmc|tfx|france ?[2345]|france\.tv|l'?[ée]quipe|rmc|eurosport|apple ?tv|free|sfr|max\b|polsat|sky|rtl|tva|rds|auvio|rtbf|blue|nba league pass|youtube|twitch)/i;
-let medCache = { day: '', list: null, tv: new Map() };
-async function matchEnDirectTv(parisDay, wanted) {
-  if (medCache.day !== parisDay) medCache = { day: parisDay, list: null, tv: new Map() };
-  if (!medCache.list) {
-    const html = await webText('https://www.matchendirect.fr/');
-    const links = new Map();
-    for (const m of html.matchAll(/href=["']((?:https?:\/\/www\.matchendirect\.fr)?\/live-score\/[^"'#?]+\.html)["']/gi)) {
-      const u = m[1].startsWith('http') ? m[1] : `https://www.matchendirect.fr${m[1]}`;
-      links.set(u, u.split('/').pop().replace(/\.html$/, '').replace(/_\d+$/, ''));
-    }
-    medCache.list = [...links].map(([url, slug]) => ({ url, slug: slug.replace(/-/g, ' ') }));
-    console.log(`Matchs du jour : matchendirect ${medCache.list.length} liens (${html.length} o)`);
+// Page du jour de chaque sport sur matchendirect.fr (le foot est sur l'accueil)
+const MED_PAGES = { Football: '', Rugby: 'rugby/', Basket: 'basket/', Hand: 'handball/', Tennis: 'tennis/' };
+let medCache = { day: '', lists: {}, tv: new Map() };
+async function medLinks(sport) {
+  if (medCache.lists[sport]) return medCache.lists[sport];
+  const html = await webText(`https://www.matchendirect.fr/${MED_PAGES[sport]}`);
+  const links = new Map();
+  // /live-score/… (foot) et les variantes des autres sports (/live-score-rugby/…)
+  for (const m of html.matchAll(/href=["']((?:https?:\/\/www\.matchendirect\.fr)?\/(?:[a-z-]+\/)?live-score[a-z-]*\/[^"'#?]+\.html)["']/gi)) {
+    const u = m[1].startsWith('http') ? m[1] : `https://www.matchendirect.fr${m[1]}`;
+    links.set(u, u.split('/').pop().replace(/\.html$/, '').replace(/_\d+$/, ''));
   }
+  medCache.lists[sport] = [...links].map(([url, slug]) => ({ url, slug: ` ${teamNorm(slug.replace(/-/g, ' '))} ` }));
+  console.log(`Matchs du jour : matchendirect ${sport} ${medCache.lists[sport].length} liens (${html.length} o)`);
+  return medCache.lists[sport];
+}
+async function matchEnDirectTv(parisDay, wanted) {
+  if (medCache.day !== parisDay) medCache = { day: parisDay, lists: {}, tv: new Map() };
   const out = new Map();
   const todo = [];
   for (const w of wanted) {
+    if (!(w.sport in MED_PAGES)) continue;
+    const list = await medLinks(w.sport).catch((e) => (console.log('Matchs du jour : matchendirect', w.sport, e.message), (medCache.lists[w.sport] = [])));
     const h = teamNorm(w.home).split(' ').filter((x) => x.length > 2);
     const a = teamNorm(w.away).split(' ').filter((x) => x.length > 2);
-    const hit = medCache.list.find((l) => h.some((x) => l.slug.includes(x)) && a.some((x) => l.slug.includes(x)));
+    const hit = list.find((l) => h.some((x) => l.slug.includes(` ${x}`)) && a.some((x) => l.slug.includes(` ${x}`)));
     if (hit) todo.push([w, hit.url]);
   }
   let i = 0;
@@ -7499,7 +7506,8 @@ async function iptvMatchesLoad() {
     add({ id: `l${crypto.createHash('sha1').update(r.home + r.away).digest('hex').slice(0, 8)}`, sport: 'Football', comp: null, home: r.home, away: r.away, start, end: start + 2 * 3600e3, live: start <= now, tv: r.tv, channels });
   }
   // 2 bis. matchendirect.fr : les diffuseurs des matchs encore sans chaîne (ligne 📺 de la page du match)
-  const wanted = matches.filter((m) => m.sport === 'Football' && m.home && !m.tv?.length && (m.homeLogo || m.comp !== 'Coupe de France'));
+  // Foot, rugby, basket, hand, tennis : la page du match donne le diffuseur (« 📺 TF1 » pour Afrique du Sud - France)
+  const wanted = matches.filter((m) => m.sport in MED_PAGES && m.home && !m.done && !m.tv?.length && (m.homeLogo || m.comp !== 'Coupe de France'));
   const med = await matchEnDirectTv(parisDay, wanted).catch((e) => (console.log('Matchs du jour : matchendirect', e.message), (info.matchendirect = e.message), new Map()));
   if (!info.matchendirect) info.matchendirect = [...med.values()].filter((t) => t.length).length;
   for (const [m, tv] of med) {
