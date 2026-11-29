@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.170.4';
+const VERSION = '3.170.5';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7333,9 +7333,11 @@ async function medLinks(sport) {
   const html = await webText(`https://www.matchendirect.fr/${MED_PAGES[sport]}`);
   const links = new Map();
   // /live-score/… (foot) et les variantes des autres sports (/live-score-rugby/…)
-  for (const m of html.matchAll(/href=["']((?:https?:\/\/www\.matchendirect\.fr)?\/(?:[a-z-]+\/)?live-score[a-z-]*\/[^"'#?]+\.html)["']/gi)) {
+  // Foot : /live-score/psg-lyon.html ; autres sports : /rugby/afrique-du-sud-france_0043a56f-….html
+  for (const m of html.matchAll(/href=["']((?:https?:\/\/www\.matchendirect\.fr)?\/(?:live-score[a-z-]*|rugby|basket|handball|tennis)\/[^"'#?\/]+\.html)["']/gi)) {
     const u = m[1].startsWith('http') ? m[1] : `https://www.matchendirect.fr${m[1]}`;
-    links.set(u, u.split('/').pop().replace(/\.html$/, '').replace(/_\d+$/, ''));
+    if (/\/(rugby|basket|handball|tennis)\/[^/]*\.html$/.test(u) && !/_[0-9a-f-]{16,}\.html$/.test(u)) continue; // pages de compétition, pas de match
+    links.set(u, u.split('/').pop().replace(/\.html$/, '').replace(/_[0-9a-z-]+$/i, ''));
   }
   medCache.lists[sport] = [...links].map(([url, slug]) => ({ url, slug: ` ${teamNorm(slug.replace(/-/g, ' '))} ` }));
   console.log(`Matchs du jour : matchendirect ${sport} ${medCache.lists[sport].length} liens (${html.length} o)`);
