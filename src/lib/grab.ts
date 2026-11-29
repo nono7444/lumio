@@ -42,7 +42,8 @@ export function suggestFolder(folders: ServerFolder[], flavor: 'anime' | 'kids' 
     const hit = folders.find((f) => ANIME_RE.test(lastPart(f.path)));
     if (hit) return hit.path;
   }
-  if (flavor === 'kids') {
+  // Animé sans dossier « Animés » (film d'animation japonais côté Radarr) : dossier Kids s'il existe
+  if (flavor === 'kids' || flavor === 'anime') {
     const hit = folders.find((f) => KIDS_RE.test(lastPart(f.path)));
     if (hit) return hit.path;
   }
@@ -59,10 +60,8 @@ async function pick(
   fallback?: string | null
 ): Promise<string | null | undefined> {
   if (!folders.length) return undefined;
-  const suggested = suggestFolder(folders, mediaFlavor(details), fallback);
-  if (folders.length === 1 || !opts.chooseFolder) return suggested ?? undefined;
-  const title = 'title' in details ? details.title : details.name;
-  return opts.chooseFolder({ type, title, folders, suggested, streaming: opts.streaming });
+  // Dossier choisi tout seul selon le genre (Animés, Kids, sinon Films / Séries) : plus de question
+  return suggestFolder(folders, mediaFlavor(details), fallback) ?? undefined;
 }
 
 const isAnimeFolder = (p?: string | null) => Boolean(p && ANIME_RE.test(lastPart(p)));

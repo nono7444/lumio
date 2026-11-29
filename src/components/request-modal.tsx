@@ -59,6 +59,7 @@ export function RequestModal({
   const [moviePick, setMoviePick] = useState<SecourLink | null>(null);
   const [tpl, setTpl] = useState<Record<number, SecourLink | null>>({});
   const [busy, setBusy] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
 
   const isTv = target.type === 'tv';
   const seasons = useMemo(() => target.seasons.filter((s) => s.season_number > 0), [target.seasons]);
@@ -68,6 +69,7 @@ export function RequestModal({
   useEffect(() => {
     if (!visible) return;
     setSelected(new Set(isTv ? requestable : []));
+    setFolderOpen(false);
     requestsApi.me(settings).then(setMe).catch(() => {});
     requestsApi
       .options(settings, target.type)
@@ -214,8 +216,16 @@ export function RequestModal({
             </View>
           )}
 
-          {/* Dossier : pastilles */}
-          {showFolders ? (
+          {/* Dossier : choisi tout seul selon le genre ; « Changer » montre les autres */}
+          {showFolders && !folderOpen ? (
+            <Pressable onPress={() => (tap(), setFolderOpen(true))} style={styles.autoFolder}>
+              <Text style={styles.label}>Dossier</Text>
+              <Text style={styles.autoFolderText} numberOfLines={1}>
+                {folder ? folderName(folder) : '—'} <Text style={{ color: C.textFaint }}>· automatique</Text>
+              </Text>
+              <Text style={styles.autoFolderLink}>Changer</Text>
+            </Pressable>
+          ) : showFolders ? (
             <View>
               <Text style={styles.label}>Dossier</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hpills}>
@@ -368,6 +378,9 @@ export function RequestModal({
 }
 
 const styles = StyleSheet.create({
+  autoFolder: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  autoFolderText: { flex: 1, color: C.text, fontSize: 15, fontWeight: '700' },
+  autoFolderLink: { color: C.accent, fontSize: 14, fontWeight: '700' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   sheet: {
     backgroundColor: 'rgba(22,22,24,0.72)',
