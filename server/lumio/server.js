@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.173.0';
+const VERSION = '3.173.1';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2653,7 +2653,10 @@ function startEmbeddedSecour() {
     LOG_LEVEL: process.env.SECOUR_LOG_LEVEL || 'INFO',
     // Contrôle des sites : une fois par nuit vers minuit (déclenché par ce serveur), plus toutes les minutes
     HEALTH_CHECK_INTERVAL: process.env.SECOUR_HEALTH_CHECK_INTERVAL || String(7 * 86400),
-    DOMAIN_SYNC_INTERVAL: process.env.SECOUR_DOMAIN_SYNC_INTERVAL || String(7 * 86400),
+    // Adresses des sites suivies toutes seules (redirection de l'ancienne adresse vers la nouvelle), toutes les 6 h
+    // et dès qu'un site ne répond plus
+    DOMAIN_SYNC_ENABLED: process.env.SECOUR_DOMAIN_SYNC_ENABLED || 'true',
+    DOMAIN_SYNC_INTERVAL: process.env.SECOUR_DOMAIN_SYNC_INTERVAL || String(6 * 3600),
   };
   for (const [k, v] of Object.entries(process.env)) if (k.startsWith('SECOUR_') && k !== 'SECOUR_LOG_LEVEL') env[k.slice(7)] = v;
   const { spawn } = require('child_process');

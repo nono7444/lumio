@@ -502,13 +502,18 @@ async def _sync_source(source: DomainSource) -> Dict[str, object]:
         "timestamp": time.time(),
     }
 
-    if not channel_url:
+    if not channel_url and not current_url:
         result.update(status="unconfigured", reason="telegram_channel_not_configured")
         return result
 
     try:
-        html = await _fetch_telegram_page(channel_url, source.uses_messages)
-        candidate = source.extractor(html)
+        if channel_url:
+            html = await _fetch_telegram_page(channel_url, source.uses_messages)
+            candidate = source.extractor(html)
+        else:
+            # Lumio : sans canal Telegram, on suit la redirection de l'adresse actuelle
+            # (ex. zone-telechargement.team -> .estate) : la nouvelle adresse est validee puis gardee.
+            candidate = current_url
         result["candidate_url"] = _masked_url(candidate)
         if not candidate:
             result.update(status="no_candidate", reason="no_matching_address_found")
@@ -585,7 +590,7 @@ def request_source_recheck(source_name: str) -> str:
     source = SOURCES_BY_NAME.get(source_name)
     if not source:
         return "unsupported_source"
-    if not getattr(settings, source.channel_setting):
+    if not getattr(settings, source.channel_setting) and not getattr(settings, source.source_setting):
         return "channel_not_configured"
 
     now = time.time()
@@ -606,7 +611,7 @@ def request_source_recheck(source_name: str) -> str:
 # ===========================
 def _get_run_blocked_reason() -> Optional[str]:
     if not any(
-        getattr(settings, source.channel_setting)
+        getattr(settings, source.channel_setting) or getattr(settings, source.source_setting)
         for source in DOMAIN_SOURCES
     ):
         return "no_channels"
