@@ -193,7 +193,7 @@ export default function Live() {
   const teams = settings.liveTeams ?? [];
   // En direct (avec une chaîne), puis les prochains matchs de mes équipes ; mes équipes d'abord
   const shelf = useMemo(() => {
-    const list = (matches ?? []).filter((m) => m.channels.length && (m.live || favSide(m, teams)));
+    const list = (matches ?? []).filter((m) => !m.done && m.channels.length && (m.live || favSide(m, teams)));
     return list.sort((a, b) => Number(!!favSide(b, teams)) - Number(!!favSide(a, teams)) || Number(b.live) - Number(a.live) || a.start - b.start).slice(0, 12);
   }, [matches, teams]);
 

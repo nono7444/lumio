@@ -21,6 +21,8 @@ export type Match = {
   end: number;
   hour: string;
   live: boolean;
+  /** Terminé (score final) */
+  done?: boolean;
   desc?: string;
   channels: MatchChannel[];
 };
@@ -86,12 +88,19 @@ export const teamKey = (t?: string | null) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-/** Côté de l'équipe favorite dans un match (par identifiant ESPN, sinon par nom). */
+/** Équipe favorite qui joue ce match (par identifiant ESPN, sinon par nom ; pour un programme du guide TV sans
+ * équipes séparées, « Rugby : Angleterre - France », par le titre et le même sport). */
 export function favSide(m: Match, teams: FavTeam[]): FavTeam | null {
   for (const t of teams) {
     if ((m.homeId && m.homeId === t.id) || (m.awayId && m.awayId === t.id)) return t;
     const k = teamKey(t.name);
-    if (k && (teamKey(m.home) === k || teamKey(m.away) === k)) return t;
+    if (!k) continue;
+    if (m.home || m.away) {
+      if (teamKey(m.home) === k || teamKey(m.away) === k) return t;
+      continue;
+    }
+    const sameSport = !t.sport || t.sport === m.sport || m.sport === 'Sport' || m.sport === 'Autres sports';
+    if (sameSport && ` ${teamKey(m.title)} `.includes(` ${k} `)) return t;
   }
   return null;
 }

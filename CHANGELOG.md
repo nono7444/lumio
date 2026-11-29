@@ -6,6 +6,9 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Matchs : mes équipes trouvées plus souvent (tous les matchs ESPN du jour, Championnat des Nations de rugby, programmes du guide TV) ; les matchs terminés du jour restent affichés avec le score (« Terminés »).
+- Live TV : message clair quand une chaîne est refusée (407 : proxy du VPN ou fournisseur IPTV) (serveur 3.170.1).
+
 ## 1.0.230 — 29 novembre 2026
 
 - Live TV refaite (façon IPTV Deck) : les versions d'une chaîne (4K, FHD, HD) réunies en une seule ligne avec la qualité au choix, rangée « Sport en direct » et rangée « Mes chaînes » en haut ; plus de catégorie « Matchs du jour » (les matchs sont dans l'onglet Matchs).

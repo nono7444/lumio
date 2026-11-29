@@ -70,7 +70,7 @@ export default function MatchesRoute() {
       (list ?? []).filter(
         (m) =>
           (!sport || m.sport === sport) &&
-          (filter === 'fav' ? !!favSide(m, teams) : filter === 'all' ? true : m.channels.length > 0 || (m.tv?.length ?? 0) > 0)
+          (filter === 'fav' ? !!favSide(m, teams) : filter === 'all' ? true : !m.done && (m.channels.length > 0 || (m.tv?.length ?? 0) > 0))
       ),
     [list, sport, filter, teams]
   );
@@ -81,12 +81,14 @@ export default function MatchesRoute() {
     if (live.length) out.push({ title: '● En direct', items: live });
     const by = new Map<string, Match[]>();
     for (const m of shown) {
-      if (m.live) continue;
+      if (m.live || m.done) continue;
       const k = `${sportIcon(m.sport)} ${m.comp || m.sport}`;
       if (!by.has(k)) by.set(k, []);
       by.get(k)!.push(m);
     }
     for (const [title, items] of by) out.push({ title, items });
+    const done = shown.filter((m) => m.done);
+    if (done.length) out.push({ title: '✓ Terminés', items: done });
     return out;
   }, [shown]);
 
@@ -128,7 +130,9 @@ export default function MatchesRoute() {
   const card = (m: Match) => (
     <View key={m.id} style={[styles.card, favSide(m, teams) && styles.cardFav]}>
       <View style={styles.row}>
-        <Text style={[styles.hour, m.live && { color: C.danger }]}>{m.live ? `● DIRECT${m.clock ? ` · ${m.clock}` : ''}` : m.hour}</Text>
+        <Text style={[styles.hour, m.live && { color: C.danger }, m.done && { color: C.textDim }]}>
+          {m.live ? `● DIRECT${m.clock ? ` · ${m.clock}` : ''}` : m.done ? `Terminé · ${m.hour}` : m.hour}
+        </Text>
         <Text style={styles.sport} numberOfLines={1}>
           {sportIcon(m.sport)} {m.comp || m.sport}
         </Text>
@@ -142,7 +146,7 @@ export default function MatchesRoute() {
       ) : (
         <Text style={styles.title}>{m.title}</Text>
       )}
-      {m.tv?.length ? (
+      {m.done ? null : m.tv?.length ? (
         <Text style={styles.dim}>
           📺 {m.tv.join(' · ')}
           {!m.channels.length ? ' — absente de ton IPTV' : ''}
@@ -150,7 +154,7 @@ export default function MatchesRoute() {
       ) : !m.channels.length ? (
         <Text style={styles.dim}>Pas de diffusion TV connue</Text>
       ) : null}
-      {m.channels.length ? (
+      {m.channels.length && !m.done ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {m.channels.map((c, i) => (
             <Pressable key={c.id} onPress={() => play(m, c)} style={[styles.chan, i === 0 && styles.chanMain]} accessibilityLabel={`Regarder sur ${c.name}`}>

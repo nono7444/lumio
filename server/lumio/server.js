@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.170.0';
+const VERSION = '3.170.1';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -6775,6 +6775,16 @@ const iptvProxy = () => {
 let iptvList = { at: 0, channels: [], byId: new Map(), error: null, loading: null };
 const iptvStreams = new Map(); // id de chaîne → { clients:Set, up, ready, closeT, ch, since }
 
+/** Message clair pour un refus : proxy du VPN (Gluetun) ou fournisseur IPTV. */
+function iptvRefusal(r) {
+  const code = r.statusCode;
+  if (code === 407 && r.headers['proxy-authenticate'])
+    return 'Le proxy du VPN (Gluetun) demande un identifiant (407) : retire HTTPPROXY_USER / HTTPPROXY_PASSWORD de Gluetun, ou mets « http://identifiant:mot-de-passe@gluetun:8888 » comme proxy de la source IPTV';
+  if (code === 407) return 'Le fournisseur IPTV refuse la connexion (407) : trop de connexions en même temps sur l’abonnement, ou adresse IP du VPN bloquée — essaie « Sans VPN » ou une autre chaîne';
+  if (code === 401 || code === 403) return `Le fournisseur IPTV refuse la chaîne (${code}) : abonnement expiré ou adresse IP du VPN bloquée`;
+  if (code === 458 || code === 509 || code === 429) return `Le fournisseur IPTV refuse la chaîne (${code}) : trop de connexions en même temps sur l’abonnement`;
+  return `La source IPTV refuse la chaîne (${code})`;
+}
 /** GET d'une adresse IPTV, par le proxy HTTP de Gluetun quand le VPN est demandé (aucun repli sans VPN). */
 function iptvGet(target, headers = {}, hops = 0) {
   const u = new URL(target);
@@ -6819,7 +6829,7 @@ function iptvGet(target, headers = {}, hops = 0) {
     c.on('connect', (pr, socket) => {
       if (pr.statusCode !== 200) {
         socket.destroy();
-        reject(new Error(`Le VPN refuse la connexion (${pr.statusCode})`));
+        reject(new Error(pr.statusCode === 407 ? iptvRefusal({ statusCode: 407, headers: { 'proxy-authenticate': 'Basic' } }) : `Le VPN refuse la connexion (${pr.statusCode})`));
         return;
       }
       const rq = https.request(
@@ -6837,7 +6847,7 @@ async function iptvText(target) {
   const r = await iptvGet(target);
   if (r.statusCode !== 200) {
     r.resume();
-    throw new Error(`La source IPTV répond ${r.statusCode}`);
+    throw new Error(iptvRefusal(r));
   }
   const parts = [];
   let size = 0;
@@ -7160,7 +7170,7 @@ const FOOT_LEAGUES = [
 ];
 const OTHER_LEAGUES = [
   ['rugby/270559', 'Top 14', 'Rugby'], ['rugby/267979', 'Premiership', 'Rugby'], ['rugby/270557', 'URC', 'Rugby'],
-  ['rugby/271937', 'Champions Cup', 'Rugby'], ['rugby/180659', 'Six Nations', 'Rugby'], ['rugby/289234', 'Tests internationaux', 'Rugby'],
+  ['rugby/271937', 'Champions Cup', 'Rugby'], ['rugby/180659', 'Six Nations', 'Rugby'], ['rugby/17567', 'Championnat des Nations', 'Rugby'], ['rugby/289234', 'Tests internationaux', 'Rugby'],
   ['basketball/nba', 'NBA', 'Basket'],
   ['hockey/nhl', 'NHL', 'Hockey'],
   ['football/nfl', 'NFL', 'Football US'],
@@ -7355,7 +7365,7 @@ async function matchEnDirectTv(parisDay, wanted) {
 }
 async function espnDay(path, dates) {
   try {
-    const j = JSON.parse(await webText(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${dates}&lang=fr&region=fr`));
+    const j = JSON.parse(await webText(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${dates}&lang=fr&region=fr&limit=500`));
     return j.events || [];
   } catch {
     return [];
@@ -7425,7 +7435,9 @@ async function iptvMatchesLoad() {
           const start = Date.parse(e.date);
           if (!start || start < dayStart || start > dayEnd) continue;
           const st = e.status?.type || {};
-          if (st.state === 'post' || st.completed) continue;
+          // Terminé : gardé avec le score final (« Mes équipes » montre aussi les résultats du jour)
+          const done = st.state === 'post' || !!st.completed;
+          if (done && /report|annul|postpon|cancel/i.test(st.description || st.detail || '')) continue;
           const cps = e.competitions?.[0]?.competitors || [];
           const home = cps.find((c) => c.homeAway === 'home') || cps[0];
           const away = cps.find((c) => c.homeAway === 'away') || cps[1];
@@ -7442,8 +7454,9 @@ async function iptvMatchesLoad() {
             awayId: away.team?.id ? `${path.split('/')[0]}:${away.team.id}` : null,
             homeLogo: home.team?.logo || null,
             awayLogo: away.team?.logo || null,
-            score: live ? `${home.score ?? 0} - ${away.score ?? 0}` : null,
+            score: live || done ? `${home.score ?? 0} - ${away.score ?? 0}` : null,
             clock: live ? st.shortDetail || null : null,
+            done,
             start,
             end: start + (sport === 'Football' || sport === 'Rugby' ? 2 : 3) * 3600e3,
             live,
@@ -7520,13 +7533,13 @@ async function iptvMatchesLoad() {
   }
   for (const m of matches) {
     m.title = m.home ? `${m.home} - ${m.away}` : m.title;
-    m.live = m.start <= now && m.end > now;
+    m.live = !m.done && m.start <= now && m.end > now;
   }
   iptvMatchInfo = info;
   // Ordre : en direct, puis par heure ; les matchs avec une chaîne d'abord à heure égale
   return matches
-    .filter((m) => m.end > now)
-    .sort((a, b) => Number(b.live) - Number(a.live) || a.start - b.start || b.channels.length - a.channels.length);
+    .filter((m) => m.done || m.end > now)
+    .sort((a, b) => Number(!!a.done) - Number(!!b.done) || Number(b.live) - Number(a.live) || a.start - b.start || b.channels.length - a.channels.length);
 }
 let sportsTeamCache = { at: 0, list: [], loading: null };
 async function sportsTeamsLoad() {
@@ -7733,7 +7746,7 @@ async function iptvRelayRoutes(req, res, p) {
       const r = await iptvGet(target, ch.headers);
       if (r.statusCode !== 200) {
         r.resume();
-        throw new Error(`La source IPTV refuse la chaîne (${r.statusCode})`);
+        throw new Error(iptvRefusal(r));
       }
       if (iptvStreams.get(id) !== s) {
         r.destroy();
@@ -7869,7 +7882,7 @@ async function iptvAdminRoutes(req, res, p, user) {
     send(res, 200, {
       at: iptvMatchCache.at ? new Date(iptvMatchCache.at).toISOString() : null,
       info: iptvMatchInfo,
-      matches: list.map((m) => ({ ...m, live: m.start <= now && m.end > now, hour: matchHour(m.start), channels: m.channels.map((c) => ({ ...c, url: `${base}/${c.id}.ts` })) })),
+      matches: list.map((m) => ({ ...m, live: !m.done && m.start <= now && m.end > now, hour: matchHour(m.start), channels: m.channels.map((c) => ({ ...c, url: `${base}/${c.id}.ts` })) })),
     });
     return true;
   }
