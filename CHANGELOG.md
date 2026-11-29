@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.233 — 29 novembre 2026
+
 - Séries absentes du serveur (ou en partie) : « Lire / Continuer » en streaming, sans rien télécharger, reprise à la minute près ; liste des épisodes par saison (toucher un épisode le lance, depuis le serveur s'il y est) ; « Télécharger la série » reste proposé en dessous (serveur 3.172.0).
 
 ## 1.0.232 — 29 novembre 2026
