@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.170.5';
+const VERSION = '3.170.6';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7391,6 +7391,46 @@ async function matchEnDirectTv(parisDay, wanted) {
   await Promise.all(Array.from({ length: 4 }, work));
   return out;
 }
+// ——— agendatv-rugby.com : « Afrique du Sud - France · 17h40 Programme TV tf1 » (section « Aujourd'hui », gardée 30 min) ———
+let agendaRugbyCache = { at: 0, txt: '' };
+async function agendaRugbyText() {
+  if (agendaRugbyCache.txt && Date.now() - agendaRugbyCache.at < 30 * 60e3) return agendaRugbyCache.txt;
+  const html = await webText('https://www.agendatv-rugby.com/');
+  let txt = html
+    .replace(/<img[^>]*\balt=["']([^"']*)["'][^>]*>/gi, ' $1 ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&#0?39;|&rsquo;/g, "'")
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+  const a = txt.search(/aujourd'?hui/);
+  if (a >= 0) txt = txt.slice(a);
+  const d = txt.search(/\bdemain\b/);
+  if (d > 0) txt = txt.slice(0, d);
+  agendaRugbyCache = { at: Date.now(), txt };
+  return txt;
+}
+/** Diffuseurs d'un match de rugby du jour : l'heure du match, les deux équipes autour, et les « Programme TV x » les plus proches. */
+function agendaRugbyTv(txt, m) {
+  const d = new Date(m.start);
+  const [hh, mm] = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(d).split(':');
+  const words = (n) => teamNorm(n).split(' ').filter((w) => w.length > 2);
+  const hw = words(m.home);
+  const aw = words(m.away);
+  if (!hw.length || !aw.length) return [];
+  const re = new RegExp(`\\b0?${Number(hh)}h${mm}\\b`, 'g');
+  for (const t of txt.matchAll(re)) {
+    const around = txt.slice(Math.max(0, t.index - 250), t.index + 250);
+    if (!hw.some((w) => around.includes(w)) || !aw.some((w) => around.includes(w))) continue;
+    const near = txt.slice(t.index, t.index + 120).split(/\b\d{1,2}h\d{2}\b/).slice(0, 2).join(' ');
+    const tv = [...near.matchAll(/programme tv ([a-z0-9+.'-]+)/g)].map((x) => x[1].replace(/\+/g, '+ ').trim());
+    if (tv.length) return [...new Set(tv)];
+  }
+  return [];
+}
 async function espnDay(path, dates) {
   try {
     const j = JSON.parse(await webText(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${dates}&lang=fr&region=fr&limit=500`));
@@ -7516,6 +7556,17 @@ async function iptvMatchesLoad() {
     if (!tv.length) continue;
     m.tv = tv;
     for (const n of tv) for (const c of chansFor(n)) if (!m.channels.some((k) => k.id === c.id)) m.channels.push(c);
+  }
+  // 2 bis b. Rugby encore sans diffuseur : agendatv-rugby.com (XV de France sur TF1, Top 14 sur Canal+…)
+  const rugby = matches.filter((m) => m.sport === 'Rugby' && m.home && !m.done && !m.tv?.length);
+  if (rugby.length) {
+    const txt = await agendaRugbyText().catch((e) => (console.log('Matchs du jour : agendatv-rugby', e.message), ''));
+    for (const m of rugby) {
+      const tv = txt ? agendaRugbyTv(txt, m) : [];
+      if (!tv.length) continue;
+      m.tv = tv;
+      for (const n of tv) for (const c of chansFor(n)) if (!m.channels.some((k) => k.id === c.id)) m.channels.push(c);
+    }
   }
   // Chaînes de livefoot.fr aussi en version « toutes les chaînes » (beIN Sports → 1, 2, 3)
   for (const m of matches) for (const n of m.tv || []) if (!m.channels.length) for (const c of chansFor(n)) m.channels.push(c);
