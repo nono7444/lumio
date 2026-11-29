@@ -301,6 +301,8 @@ export default function Player() {
               title: p.series ?? p.title ?? '',
               season: String(nxt.season),
               episode: String(nxt.episode),
+              // Épisode suivant en streaming s'il n'est pas sur le serveur
+              stream: p.stream,
             },
           }),
       };
@@ -309,6 +311,17 @@ export default function Player() {
   }
 
   const onEnded = async () => {
+    // Streaming terminé : épisode marqué « vu » sur le serveur (position = durée)
+    if (p.stream === '1' && p.tmdbId && position.current > 60)
+      watchNowApi.progress(settings, {
+        type: p.season ? 'tv' : 'movie',
+        tmdbId: Number(p.tmdbId),
+        season: p.season ? Number(p.season) : undefined,
+        episode: p.episode ? Number(p.episode) : undefined,
+        position: position.current,
+        duration: position.current,
+        title: p.series ?? p.title,
+      });
     const n = await findNext();
     if (n) {
       setCountdown(NEXT_DELAY);

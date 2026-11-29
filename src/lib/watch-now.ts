@@ -24,7 +24,7 @@ export type WatchNowResult = {
 
 export const watchNowApi = {
   status: (s: Settings) => serverCall<WatchNowStatus>(s, '/api/watch/now'),
-  start: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; quality?: number; season?: number; episode?: number; title?: string; year?: string; poster?: string; backdrop?: string }) =>
+  start: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; quality?: number; season?: number; episode?: number; title?: string; year?: string; poster?: string; backdrop?: string; streamOnly?: boolean }) =>
     serverCall<WatchNowResult>(s, '/api/watch/now', { method: 'POST', body: JSON.stringify(body) }),
   /** Menu « Streaming » : d'où le flux peut venir, par qualité */
   probe: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; season?: number; episode?: number; title?: string }) =>
@@ -32,6 +32,9 @@ export const watchNowApi = {
   /** Position de lecture d'un streaming (gardée sur le serveur, recopiée dans Jellyfin quand le fichier arrive) */
   progress: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; season?: number; episode?: number; position: number; duration?: number; title?: string }) =>
     serverCall<{ ok: boolean }>(s, '/api/watch/progress', { method: 'POST', body: JSON.stringify(body) }).catch(() => null),
+  /** Série en streaming : dernier épisode regardé et progression de chaque épisode (« saison:épisode ») */
+  series: (s: Settings, tmdbId: number) =>
+    serverCall<{ last: { season: number; episode: number; pos: number; dur: number } | null; eps: Record<string, { pos: number; dur: number }> }>(s, `/api/watch/series?tmdbId=${tmdbId}`),
   /** Admin : clé TorBox (envoyée au serveur, jamais relue) et interrupteurs */
   save: (s: Settings, body: { torboxKey?: string; enabled?: boolean; download?: boolean }) =>
     serverCall<WatchNowStatus>(s, '/api/watch/now', { method: 'PUT', body: JSON.stringify(body) }),

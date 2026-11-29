@@ -20,7 +20,8 @@ import { jf, type JfItem } from '@/lib/jellyfin';
 import { askFolder } from '@/components/folder-picker';
 import { TvBackdropLayer } from '@/components/tv-backdrop';
 import { JfEpisodes } from '@/components/jf-episodes';
-import { DlButton } from '@/components/quality-menu';
+import { DlButton, useCanStream } from '@/components/quality-menu';
+import { StreamSeries } from '@/components/stream-series';
 import { ReportProblemButton } from '@/components/report-problem';
 import { RequestSection } from '@/components/request-section';
 import { TvPill, TvRound, TV_GOLD } from '@/components/tv-actions';
@@ -101,6 +102,7 @@ export default function MediaScreen() {
   const [jfItem, setJfItem] = useState<JfItem | null>(null);
   // La recherche dans Jellyfin est faite avant d'afficher la fiche : pas de « Streaming » qui devient « Lire »
   const [jfChecked, setJfChecked] = useState(false);
+  const [jfEpCount, setJfEpCount] = useState<number | null>(null);
   const [showRate, setShowRate] = useState(false);
   // Statut de chaque saison (serveur Lumio) et demande d'une saison en cours d'envoi
   // Une saison demandée depuis la liste : le bloc de demande se recharge (et inversement)
@@ -121,6 +123,15 @@ export default function MediaScreen() {
   const manager = isManager(settings);
   // Serveur Lumio : demandes façon Seerr pour tout le monde (admin compris)
   const serverReq = useServerRequests();
+  const canStream = useCanStream(settings);
+  // Série sur le serveur : combien d'épisodes y sont (pour savoir s'il en manque)
+  useEffect(() => {
+    if (!jfItem || jfItem.Type !== 'Series') return setJfEpCount(null);
+    jf.allEpisodes(settings, jfItem.Id)
+      .then((l) => setJfEpCount(l.filter((e) => (e.ParentIndexNumber ?? 0) > 0).length))
+      .catch(() => setJfEpCount(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jfItem?.Id]);
   useEffect(() => {
     if (!settings.chatUrl) return;
     requestsApi
@@ -215,6 +226,15 @@ export default function MediaScreen() {
   const notOut = release ? release.state === 'upcoming' : Boolean(tmdbUpcoming);
   const upcoming = onServer ? null : release ? release.label : tmdbUpcoming;
   const play = () => router.push({ pathname: '/watch', params: { type: details.kind, tmdbId: String(tmdbId), imdb: imdbId ?? '', title } });
+  // Série absente, ou en partie sur le serveur : « Continuer » en streaming + liste d'épisodes (sans téléchargement)
+  const airedCount = (() => {
+    if (details.kind !== 'tv') return 0;
+    const l = (details.data as any).last_episode_to_air as { season_number: number; episode_number: number } | null | undefined;
+    const ss = details.data.seasons.filter((x) => x.season_number > 0);
+    if (!l) return ss.reduce((n, x) => n + x.episode_count, 0);
+    return ss.filter((x) => x.season_number < l.season_number).reduce((n, x) => n + x.episode_count, 0) + l.episode_number;
+  })();
+  const streamSeries = details.kind === 'tv' && canStream && !Platform.isTV && jfChecked && (!jfItem || (jfEpCount != null && jfEpCount < airedCount));
   const seasonsList = details.kind === 'tv' ? details.data.seasons.filter((s) => s.season_number > 0) : [];
 
 
@@ -396,7 +416,7 @@ export default function MediaScreen() {
         <View style={[{ paddingHorizontal: 16, gap: 20, marginTop: 4 }, Platform.isTV && { width: '100%', maxWidth: 1100, alignSelf: 'flex-start', paddingLeft: 48 }]}>
           {/* ——— Barre d'actions : « Lire » si le titre est sur le serveur ; sinon « Télécharger » ou « Demander » (en dessous) ——— */}
           {!Platform.isTV && !(jfChecked && release !== undefined) ? <View style={[styles.actionBar, { height: 46 }]} /> : null}
-          {!Platform.isTV && jfChecked && release !== undefined && onServer ? (
+          {!Platform.isTV && jfChecked && release !== undefined && onServer && !streamSeries ? (
             <View style={styles.actionBar}>
               <Button title="Lire" icon="play" small onPress={play} style={{ flex: 1 }} />
               <WatchlistButton item={wlItem} variant="icon" />
@@ -410,8 +430,13 @@ export default function MediaScreen() {
           {/* ——— Demande façon Seerr (serveur Lumio) ——— */}
           {/* Film absent avec « Lire » en streaming : un seul bouton, pas de « Demander » (le suivi revient dès que le téléchargement est lancé) */}
           {/* Titre absent : un seul bouton, « Lire » (streaming ou demande) ; la section des demandes ne reste que pour une série déjà en partie sur le serveur (saisons manquantes) */}
+          {/* Série : « Continuer » en streaming et les épisodes ; « Télécharger » reste en dessous */}
+          {streamSeries && details.kind === 'tv' ? (
+            <StreamSeries tmdbId={tmdbId} title={title} imdb={imdbId ?? undefined} seasons={details.data.seasons} />
+          ) : null}
           {serverReq && !Platform.isTV && jfChecked && release !== undefined ? (
             <RequestSection
+              soft={streamSeries}
               inJellyfin={onServer}
               notOut={notOut}
               extra={
@@ -447,7 +472,7 @@ export default function MediaScreen() {
           ) : null}
 
           {/* ——— Série dans Jellyfin : choix de la saison et de l'épisode ——— */}
-          {jfItem && details.kind === 'tv' ? <JfEpisodes seriesId={jfItem.Id} /> : null}
+          {jfItem && details.kind === 'tv' && !streamSeries ? <JfEpisodes seriesId={jfItem.Id} /> : null}
 
           {/* ——— Sans serveur Lumio : demande Seerr pour les non-admins ——— */}
 

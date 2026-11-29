@@ -32,6 +32,7 @@ export function RequestSection({
   reloadKey,
   notOut,
   extra,
+  soft,
 }: {
   target: RequestTarget;
   onChange?: () => void;
@@ -47,6 +48,8 @@ export function RequestSection({
   notOut?: boolean;
   /** Petits boutons affichés à côté du bouton principal (À voir, DL…) quand le titre n'est pas sur le serveur */
   extra?: ReactNode;
+  /** Série lue en streaming : « Télécharger la série » devient un bouton secondaire */
+  soft?: boolean;
 }) {
   const { settings } = useSettings();
   const [media, setMedia] = useState<MediaInfo | null>(null);
@@ -213,9 +216,9 @@ export function RequestSection({
           const primary =
             canRequest && !active ? (
               <Button
-                title={isTv && status !== MediaStatus.UNKNOWN ? 'Demander d’autres saisons' : notOut ? 'Demander' : 'Télécharger'}
-                icon={notOut || (isTv && status !== MediaStatus.UNKNOWN) ? 'paper-plane-outline' : 'download-outline'}
-                variant={status === MediaStatus.UNKNOWN ? 'primary' : 'glass'}
+                title={isTv && status !== MediaStatus.UNKNOWN ? (soft ? 'Télécharger d’autres saisons' : 'Demander d’autres saisons') : notOut ? 'Demander' : soft ? 'Télécharger la série' : 'Télécharger'}
+                icon={notOut || (isTv && status !== MediaStatus.UNKNOWN) ? (soft ? 'download-outline' : 'paper-plane-outline') : 'download-outline'}
+                variant={status === MediaStatus.UNKNOWN && !soft ? 'primary' : 'glass'}
                 small={Boolean(extra && !inJellyfin)}
                 onPress={() => setOpen(true)}
                 style={extra && !inJellyfin ? { flex: 1 } : undefined}

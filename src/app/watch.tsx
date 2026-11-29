@@ -14,6 +14,7 @@ import { resolveWatch } from '@/lib/smart-play';
 import { tmdb, tmdbImg } from '@/lib/tmdb';
 import { serverCall } from '@/lib/chat';
 import { jf } from '@/lib/jellyfin';
+import { watchNowApi } from '@/lib/watch-now';
 
 type Params = {
   type: 'movie' | 'tv';
@@ -22,6 +23,8 @@ type Params = {
   title: string;
   season?: string;
   episode?: string;
+  /** « 1 » : épisode absent du serveur → lecture en streaming, sans téléchargement */
+  stream?: string;
 };
 
 /**
@@ -59,7 +62,7 @@ export default function Watch() {
           });
         let res = await ask();
         // Titre tout juste arrivé sur le serveur : Jellyfin finit parfois de l'indexer, on réessaie quelques secondes
-        for (let i = 0; i < 4 && res.kind !== 'jellyfin' && !cancelled.current; i++) {
+        for (let i = 0; i < 4 && p.stream !== '1' && res.kind !== 'jellyfin' && !cancelled.current; i++) {
           setStep('Arrivée dans ta bibliothèque…');
           jf.invalidateIndex();
           await new Promise((r) => setTimeout(r, 4000));
@@ -87,6 +90,33 @@ export default function Watch() {
               title: it.Type === 'Episode' ? `${it.SeriesName ?? p.title} · S${it.ParentIndexNumber}E${it.IndexNumber}` : it.Name,
               subtitle: it.Type === 'Episode' ? it.Name : String(it.ProductionYear ?? ''),
               start: res.resume ? String((it.UserData?.PlaybackPositionTicks ?? 0) / 10_000_000) : String(streamPos),
+            },
+          });
+          return;
+        }
+
+        // ——— Série absente (ou épisode absent) : streaming, sans rien télécharger ———
+        if (type === 'tv' && p.stream === '1') {
+          const season = p.season ? Number(p.season) : ((res as any).season ?? 1);
+          const episode = p.episode ? Number(p.episode) : ((res as any).episode ?? 1);
+          setStep(`Recherche d’un flux pour S${season}E${episode}…`);
+          const w = await watchNowApi.start(settings, { type: 'tv', tmdbId, season, episode, title: p.title, streamOnly: true });
+          if (cancelled.current) return;
+          router.replace({
+            pathname: '/player',
+            params: {
+              kind: 'url',
+              uri: w.url,
+              hls: w.hls ? '1' : undefined,
+              title: `${p.title} · S${season}E${episode}`,
+              subtitle: [w.quality, w.language].filter(Boolean).join(' · ') || 'Streaming',
+              start: String(w.position ?? 0),
+              stream: '1',
+              tmdbId: String(tmdbId),
+              imdb,
+              series: p.title,
+              season: String(season),
+              episode: String(episode),
             },
           });
           return;

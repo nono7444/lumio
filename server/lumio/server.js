@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.171.0';
+const VERSION = '3.172.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3365,7 +3365,8 @@ async function watchNow(user, b) {
   // Déjà sur Jellyfin (streaming choisi pour une autre qualité) : rien à télécharger en arrière-plan
   const present = await watchPresent(type, tmdbId, season, episode).catch(() => false);
   // « Lire » d'un titre absent : le streaming démarre et le titre est demandé en même temps (cache d'abord, comme toujours)
-  const dlOf = (streamed) => (present ? Promise.resolve({ state: 'already' }) : watchDownload(user, b, type, tmdbId, season, streamed));
+  // Séries en streaming (« Continuer », liste d'épisodes) : rien ne se télécharge, sauf si on choisit « Télécharger »
+  const dlOf = (streamed) => (present ? Promise.resolve({ state: 'already' }) : b.streamOnly ? Promise.resolve({ state: 'skipped' }) : watchDownload(user, b, type, tmdbId, season, streamed));
   const ck = `${type}:${tmdbId}:${season}:${episode}:${quality || ''}`;
   const cachedOut = watchCache.get(ck);
   // Même titre relancé depuis un autre appareil (téléphone puis TV) : même lien pendant 1 h, à la position gardée
@@ -14044,6 +14045,18 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       return send(res, 200, await watchNow(user, { ...(await readBody(req)), _base: host ? `${proto}://${host}` : null }));
     }
     if (req.method === 'POST' && p === '/api/watch/progress') return send(res, 200, watchProgress(user, await readBody(req)));
+    // Série en streaming : le dernier épisode regardé (pour « Continuer ») et la progression de chaque épisode
+    if (req.method === 'GET' && p === '/api/watch/series') {
+      const tmdbId = Number(q.get('tmdbId'));
+      const eps = {};
+      let last = null;
+      for (const e of Object.values(watchPos[user.id] || {})) {
+        if (e.type !== 'tv' || e.tmdbId !== tmdbId) continue;
+        eps[`${e.season}:${e.episode}`] = { pos: Math.floor(e.pos), dur: Math.floor(e.dur || 0) };
+        if (!last || e.at > last.at) last = e;
+      }
+      return send(res, 200, { eps, last: last ? { season: last.season, episode: last.episode, pos: Math.floor(last.pos), dur: Math.floor(last.dur || 0) } : null });
+    }
     if (req.method === 'GET' && p === '/api/watch/progress') {
       const type = q.get('type') === 'tv' ? 'tv' : 'movie';
       return send(res, 200, { position: (await watchResume(user, type, Number(q.get('tmdbId')), Number(q.get('season')) || null, Number(q.get('episode')) || null)).position });
