@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.231 — 29 novembre 2026
+
 - Matchs : mes équipes trouvées plus souvent (tous les matchs ESPN du jour, Championnat des Nations de rugby, programmes du guide TV) ; les matchs terminés du jour restent affichés avec le score (« Terminés »).
 - Live TV : message clair quand une chaîne est refusée (407 : proxy du VPN ou fournisseur IPTV) (serveur 3.170.1).
 
