@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.235 — 29 novembre 2026
+
 - Demandes : le dossier se choisit tout seul selon le genre (animé → Animés, film pour enfants ou d'animation → Kids, sinon Films / Séries) ; plus de question, « Changer » reste possible dans la demande.
 
 ## 1.0.234 — 29 novembre 2026
