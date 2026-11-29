@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.170.1';
+const VERSION = '3.170.2';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7234,6 +7234,19 @@ function espnEventRows(e, path, comp, sport, dayStart, dayEnd) {
   out.push({ id: `e${e.id}`, sport, comp, title: e.name || e.shortName || comp, start, end: start + (key === 'golf' ? 6 : 5) * 3600e3, live: st.state === 'in', clock: null, tv: [], channels: [] });
   return out;
 }
+// Sélections nationales : ESPN garde souvent le nom anglais (rugby…), le guide TV et les Français disent « Afrique du Sud »
+const NATIONS_FR = {
+  'South Africa': 'Afrique du Sud', 'New Zealand': 'Nouvelle-Zélande', England: 'Angleterre', Ireland: 'Irlande', Scotland: 'Écosse',
+  Wales: 'Pays de Galles', Italy: 'Italie', Argentina: 'Argentine', Australia: 'Australie', Fiji: 'Fidji', Japan: 'Japon',
+  Georgia: 'Géorgie', Spain: 'Espagne', Germany: 'Allemagne', Portugal: 'Portugal', Samoa: 'Samoa', Tonga: 'Tonga',
+  Uruguay: 'Uruguay', Chile: 'Chili', Romania: 'Roumanie', Canada: 'Canada', 'United States': 'États-Unis', USA: 'États-Unis',
+  Belgium: 'Belgique', Netherlands: 'Pays-Bas', Switzerland: 'Suisse', Croatia: 'Croatie', Denmark: 'Danemark', Sweden: 'Suède',
+  Norway: 'Norvège', Poland: 'Pologne', Austria: 'Autriche', Greece: 'Grèce', Turkey: 'Turquie', Türkiye: 'Turquie',
+  Morocco: 'Maroc', Algeria: 'Algérie', Tunisia: 'Tunisie', Senegal: 'Sénégal', Egypt: 'Égypte', Brazil: 'Brésil',
+  Mexico: 'Mexique', Colombia: 'Colombie', Ukraine: 'Ukraine', Hungary: 'Hongrie', 'Czechia': 'Tchéquie', 'Czech Republic': 'Tchéquie',
+  Serbia: 'Serbie', Iceland: 'Islande', 'Northern Ireland': 'Irlande du Nord', 'Ivory Coast': 'Côte d’Ivoire', Cameroon: 'Cameroun', Nigeria: 'Nigéria',
+};
+const frName = (n) => (n && NATIONS_FR[n]) || n;
 const teamNorm = (t) =>
   String(t || '')
     .toLowerCase()
@@ -7447,8 +7460,8 @@ async function iptvMatchesLoad() {
             id: `e${e.id}`,
             sport,
             comp,
-            home: home.team?.shortDisplayName || home.team?.displayName,
-            away: away.team?.shortDisplayName || away.team?.displayName,
+            home: frName(home.team?.shortDisplayName || home.team?.displayName),
+            away: frName(away.team?.shortDisplayName || away.team?.displayName),
             // Identifiant d'équipe (équipes favorites) : « soccer:160 » = PSG dans toutes les compétitions
             homeId: home.team?.id ? `${path.split('/')[0]}:${home.team.id}` : null,
             awayId: away.team?.id ? `${path.split('/')[0]}:${away.team.id}` : null,
@@ -7513,6 +7526,23 @@ async function iptvMatchesLoad() {
     }
     m.channels = keep.sort((a, b) => Number(!!b.sure) - Number(!!a.sure));
   }
+  // 2 quater. Match encore sans chaîne (rugby, basket, sélections…) : une chaîne dont le programme, à l'heure du match,
+  // cite les deux équipes (titre ou résumé : « Rugby : France / Afrique du Sud » sur TF1)
+  const frById = new Map(fr.map((c) => [c.id, c]));
+  for (const m of matches) {
+    if (!m.home || !m.away || m.done || m.channels.length) continue;
+    const ws = (n) => teamNorm(n).split(' ').filter((w) => w.length > 3);
+    const hw = ws(m.home);
+    const aw = ws(m.away);
+    if (!hw.length || !aw.length) continue;
+    for (const [id, progs] of iptvEpgRaw) {
+      const hit = progs.some((p) => p.start <= m.start + 30 * 60e3 && p.end >= m.start + 10 * 60e3 && hw.some((w) => p.text.includes(w)) && aw.some((w) => p.text.includes(w)));
+      const c = hit && frById.get(id);
+      if (c && !m.channels.some((k) => k.id === id)) m.channels.push({ id, name: c.base, logo: c.logo || null, sure: true });
+      if (m.channels.length >= 4) break;
+    }
+    if (m.channels.length && !m.tv?.length) m.tv = m.channels.map((c) => c.name);
+  }
   // 3. Guide des programmes de l'IPTV : relie les chaînes aux matchs par les noms d'équipes ; le reste (tennis, rugby, F1…) s'ajoute tel quel
   for (const g of epg) {
     const t = g.title.replace(/^[^:]*:\s*/, '');
@@ -7555,7 +7585,7 @@ async function sportsTeamsLoad() {
           if (!x?.id) continue;
           const id = `${path.split('/')[0]}:${x.id}`;
           if (out.has(id)) continue;
-          out.set(id, { id, name: x.displayName || x.name, short: x.shortDisplayName || x.displayName, logo: x.logos?.[0]?.href || null, sport, comp });
+          out.set(id, { id, name: frName(x.displayName || x.name), short: frName(x.shortDisplayName || x.displayName), logo: x.logos?.[0]?.href || null, sport, comp });
         }
       } catch (e) {
         console.log('Équipes :', path, e.message);
