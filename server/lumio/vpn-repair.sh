@@ -2,7 +2,7 @@
 # Lumio : répare tout seul le VPN (Gluetun / ProtonVPN) et qBittorrent. Lancé toutes les 5 min par cron.
 # - VPN en panne ou plus de port ouvert pendant 10 min → Gluetun reconnecté, puis qBittorrent recréé (dans cet ordre)
 # - qBittorrent injoignable pendant 10 min → qBittorrent recréé
-# Au plus une réparation par tranche de 30 min. Journal : /data/vpn-repair.log
+# Au plus une réparation par tranche de 10 min. Journal : /data/vpn-repair.log
 # La clé de l'API de Gluetun est lue dans /data/.env (GLUETUN_API_KEY) : elle n'est jamais écrite ici.
 
 cd /data || exit 1
@@ -12,7 +12,7 @@ mkdir -p "$ST"
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 count() { n=$(cat "$ST/$1" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$ST/$1"; echo "$n"; }
 reset() { rm -f "$ST/$1"; }
-recent_repair() { last=$(cat "$ST/last" 2>/dev/null || echo 0); [ $(( $(date +%s) - last )) -lt 1800 ]; }
+recent_repair() { last=$(cat "$ST/last" 2>/dev/null || echo 0); [ $(( $(date +%s) - last )) -lt 600 ]; }
 
 KEY=$(grep '^GLUETUN_API_KEY=' .env 2>/dev/null | cut -d= -f2)
 HEALTH=$(docker inspect -f '{{.State.Health.Status}}' gluetun 2>/dev/null)

@@ -47,7 +47,7 @@ Les noms `jellyfin1`, `jellyfin2`, `jellyfin3` doivent être **les mêmes que le
       - VPN_SERVICE_PROVIDER=protonvpn
       - VPN_TYPE=wireguard
       - WIREGUARD_PRIVATE_KEY=${PROTON_WG_KEY}
-      - SERVER_COUNTRIES=Netherlands,Switzerland
+      - SERVER_COUNTRIES=France,Belgium,Netherlands,Switzerland,Germany
       - PORT_FORWARD_ONLY=on
       - VPN_PORT_FORWARDING=on
       # Donne à qBittorrent le port ouvert par ProtonVPN (et le remet après une reconnexion)
