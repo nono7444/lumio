@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.172.0';
+const VERSION = '3.172.1';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2969,7 +2969,15 @@ async function watchCands(type, tmdbId, season, episode, title, tried, quality) 
   const { results } = await autoSearch(item, want);
   // Pour lire un épisode, un pack de la bonne saison convient aussi (le bon fichier est choisi dedans)
   const packOk = (r) => type === 'tv' && r.reasons.length === 1 && /^pack de saison/.test(r.reasons[0]) && ((r.parsed.pack && r.parsed.season === season) || (r.parsed.seasons || []).includes(season));
-  const ok = results.filter((r) => !r.rejected || packOk(r)).slice(0, 8);
+  // Streaming : les règles de téléchargement (VF, 1080p, H.265, taille, sources) sont assouplies en second choix ;
+  // seuls « autre titre / autre épisode / liste noire / mauvaise version » restent bloquants. VF d'abord, puis VOSTFR.
+  const SOFT = /VOSTFR|version française|langue non acceptée|VF2|VFQ|\d+p \(|résolution inconnue|H\.265|Go \(max|source \(minimum|Dolby Vision|^pack de saison/;
+  const loose = (r) => r.reasons.every((x) => SOFT.test(x)) && (!r.reasons.some((x) => /^pack de saison/.test(x)) || (r.parsed.pack && r.parsed.season === season) || (r.parsed.seasons || []).includes(season));
+  const strict = results.filter((r) => !r.rejected || packOk(r));
+  const extra = results
+    .filter((r) => !strict.includes(r) && loose(r) && !(r.parsed.resolution > 1080))
+    .sort((a, b) => Number(!!a.parsed.vostfr) - Number(!!b.parsed.vostfr) || b.score - a.score);
+  const ok = [...strict, ...extra].slice(0, 8);
   if (!ok.length) {
     tried.push(results.length ? `aucune version${quality ? ` ${quality === 2160 ? '4K' : `${quality}p`}` : ''} correcte sur le site` : 'rien trouvé sur le site');
     return null;
