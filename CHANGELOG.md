@@ -6,6 +6,9 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Live TV refaite (façon IPTV Deck) : les versions d'une chaîne (4K, FHD, HD) réunies en une seule ligne avec la qualité au choix, rangée « Sport en direct » et rangée « Mes chaînes » en haut ; plus de catégorie « Matchs du jour » (les matchs sont dans l'onglet Matchs).
+- Matchs : tous les sports (foot, rugby, tennis, F1, basket, UFC, hockey, NFL, MLB, golf), rangés par compétition ; équipes favorites (★ ou toucher le nom d'une équipe) avec leurs matchs en tête et un filtre « Mes équipes » (serveur 3.170.0).
+
 ## 1.0.229 — 28 novembre 2026
 
 - Live TV : animation façon Google pendant la mise en réserve anti-coupure (15 s), avec la progression « 7 / 15 s » et une barre en quatre couleurs ; bouton Annuler (serveur 3.169.0).

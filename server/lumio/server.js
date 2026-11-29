@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.169.3';
+const VERSION = '3.170.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7159,10 +7159,71 @@ const FOOT_LEAGUES = [
   ['fifa.worldq.uefa', 'Qualifs Coupe du monde'], ['uefa.euroq', 'Qualifs Euro'], ['caf.nations', 'CAN'],
 ];
 const OTHER_LEAGUES = [
+  ['rugby/270559', 'Top 14', 'Rugby'], ['rugby/267979', 'Premiership', 'Rugby'], ['rugby/270557', 'URC', 'Rugby'],
+  ['rugby/271937', 'Champions Cup', 'Rugby'], ['rugby/180659', 'Six Nations', 'Rugby'], ['rugby/289234', 'Tests internationaux', 'Rugby'],
   ['basketball/nba', 'NBA', 'Basket'],
   ['hockey/nhl', 'NHL', 'Hockey'],
   ['football/nfl', 'NFL', 'Football US'],
+  ['baseball/mlb', 'MLB', 'Baseball'],
 ];
+// Sports sans « domicile / extérieur » : tournois de tennis (un match par ligne), Grands Prix (une séance par ligne), galas, golf
+const EVENT_LEAGUES = [
+  ['tennis/atp', 'ATP', 'Tennis'], ['tennis/wta', 'WTA', 'Tennis'],
+  ['racing/f1', 'Formule 1', 'Sport auto'], ['mma/ufc', 'UFC', 'Combat'], ['golf/pga', 'PGA Tour', 'Golf'],
+];
+// Annuaire des équipes (pour choisir ses équipes favorites) : championnats et sélections nationales
+const TEAM_LEAGUES = [
+  ...['fra.1', 'fra.2', 'eng.1', 'eng.2', 'esp.1', 'ita.1', 'ger.1', 'por.1', 'ned.1', 'bel.1', 'sco.1', 'tur.1', 'sau.1', 'usa.1', 'fifa.world'].map((id) => [`soccer/${id}`, FOOT_LEAGUES.find(([x]) => x === id)?.[1] || id, 'Football']),
+  ...OTHER_LEAGUES,
+];
+const SESSION_FR = { FP1: 'Essais 1', FP2: 'Essais 2', FP3: 'Essais 3', Qual: 'Qualifications', SS: 'Qualifs sprint', SQ: 'Qualifs sprint', Sprint: 'Sprint', Race: 'Course' };
+/** ESPN → lignes « match » pour les sports à épreuves (tennis, F1, UFC, golf). */
+function espnEventRows(e, path, comp, sport, dayStart, dayEnd) {
+  const out = [];
+  const key = path.split('/')[0];
+  const stOf = (x) => x?.status?.type || {};
+  if (key === 'tennis') {
+    const comps = [...(e.competitions || []), ...(e.groupings || []).flatMap((g) => g.competitions || [])];
+    for (const c of comps) {
+      const start = Date.parse(c.date || c.startDate || '');
+      const st = stOf(c);
+      if (!start || start < dayStart || start > dayEnd || st.state === 'post' || st.completed) continue;
+      const [a, b] = c.competitors || [];
+      const nm = (x) => x?.athlete?.displayName || x?.athlete?.shortName || x?.team?.displayName || null;
+      if (!nm(a) || !nm(b)) continue;
+      const live = st.state === 'in';
+      const sets = (x) => (x?.linescores || []).map((l) => l.value ?? l.displayValue).join(' ');
+      out.push({
+        id: `e${c.id || `${e.id}${start}`}`, sport, comp: `${comp} · ${e.shortName || e.name || ''}`.replace(/ · $/, ''),
+        home: nm(a), away: nm(b), homeId: a?.athlete?.id ? `tennis:${a.athlete.id}` : null, awayId: b?.athlete?.id ? `tennis:${b.athlete.id}` : null,
+        homeLogo: a?.athlete?.flag?.href || null, awayLogo: b?.athlete?.flag?.href || null,
+        score: live ? `${sets(a)} / ${sets(b)}`.trim() : null, clock: live ? st.shortDetail || null : null,
+        start, end: start + 3 * 3600e3, live, tv: [], channels: [],
+      });
+    }
+    return out.slice(0, 60);
+  }
+  if (key === 'racing') {
+    for (const c of e.competitions || []) {
+      const start = Date.parse(c.date || c.startDate || '');
+      const st = stOf(c);
+      if (!start || start < dayStart || start > dayEnd || st.state === 'post' || st.completed) continue;
+      const ab = c.type?.abbreviation || c.type?.text || '';
+      out.push({
+        id: `e${c.id || `${e.id}${ab}`}`, sport, comp, title: `${e.shortName || e.name} · ${SESSION_FR[ab] || ab || 'Séance'}`,
+        start, end: start + (ab === 'Race' ? 2.5 : 1.5) * 3600e3, live: st.state === 'in', clock: st.state === 'in' ? st.shortDetail || null : null, tv: [], channels: [],
+      });
+    }
+    return out;
+  }
+  // UFC, golf : une ligne pour l'épreuve (le golf dure plusieurs jours : gardé tant qu'il est en cours)
+  const start = Date.parse(e.date || '');
+  const st = stOf(e);
+  if (!start || st.state === 'post' || st.completed) return out;
+  if (!(st.state === 'in' || (start >= dayStart && start <= dayEnd))) return out;
+  out.push({ id: `e${e.id}`, sport, comp, title: e.name || e.shortName || comp, start, end: start + (key === 'golf' ? 6 : 5) * 3600e3, live: st.state === 'in', clock: null, tv: [], channels: [] });
+  return out;
+}
 const teamNorm = (t) =>
   String(t || '')
     .toLowerCase()
@@ -7348,14 +7409,19 @@ async function iptvMatchesLoad() {
     matches.push(m);
     return m;
   };
-  // 1. Football (ESPN) et NBA / NHL / NFL
-  const leagues = [...FOOT_LEAGUES.map(([id, name]) => [`soccer/${id}`, name, 'Football']), ...OTHER_LEAGUES];
+  // 1. Football, rugby, NBA / NHL / NFL / MLB (ESPN) ; tennis, F1, UFC, golf à part (épreuves)
+  const leagues = [...FOOT_LEAGUES.map(([id, name]) => [`soccer/${id}`, name, 'Football']), ...OTHER_LEAGUES, ...EVENT_LEAGUES];
+  const eventPaths = new Set(EVENT_LEAGUES.map(([p]) => p));
   let li = 0;
   const work = async () => {
     while (li < leagues.length) {
       const [path, comp, sport] = leagues[li++];
       for (const dt of dates) {
         for (const e of await espnDay(path, dt)) {
+          if (eventPaths.has(path)) {
+            for (const r of espnEventRows(e, path, comp, sport, dayStart, dayEnd)) if (!matches.some((x) => x.id === r.id)) matches.push(r);
+            continue;
+          }
           const start = Date.parse(e.date);
           if (!start || start < dayStart || start > dayEnd) continue;
           const st = e.status?.type || {};
@@ -7371,12 +7437,15 @@ async function iptvMatchesLoad() {
             comp,
             home: home.team?.shortDisplayName || home.team?.displayName,
             away: away.team?.shortDisplayName || away.team?.displayName,
+            // Identifiant d'équipe (équipes favorites) : « soccer:160 » = PSG dans toutes les compétitions
+            homeId: home.team?.id ? `${path.split('/')[0]}:${home.team.id}` : null,
+            awayId: away.team?.id ? `${path.split('/')[0]}:${away.team.id}` : null,
             homeLogo: home.team?.logo || null,
             awayLogo: away.team?.logo || null,
             score: live ? `${home.score ?? 0} - ${away.score ?? 0}` : null,
             clock: live ? st.shortDetail || null : null,
             start,
-            end: start + (sport === 'Football' ? 2 : 3) * 3600e3,
+            end: start + (sport === 'Football' || sport === 'Rugby' ? 2 : 3) * 3600e3,
             live,
             tv: [],
             channels: [],
@@ -7398,7 +7467,7 @@ async function iptvMatchesLoad() {
     add({ id: `l${crypto.createHash('sha1').update(r.home + r.away).digest('hex').slice(0, 8)}`, sport: 'Football', comp: null, home: r.home, away: r.away, start, end: start + 2 * 3600e3, live: start <= now, tv: r.tv, channels });
   }
   // 2 bis. matchendirect.fr : les diffuseurs des matchs encore sans chaîne (ligne 📺 de la page du match)
-  const wanted = matches.filter((m) => m.home && !m.tv?.length && (m.homeLogo || m.comp !== 'Coupe de France'));
+  const wanted = matches.filter((m) => m.sport === 'Football' && m.home && !m.tv?.length && (m.homeLogo || m.comp !== 'Coupe de France'));
   const med = await matchEnDirectTv(parisDay, wanted).catch((e) => (console.log('Matchs du jour : matchendirect', e.message), (info.matchendirect = e.message), new Map()));
   if (!info.matchendirect) info.matchendirect = [...med.values()].filter((t) => t.length).length;
   for (const [m, tv] of med) {
@@ -7434,7 +7503,17 @@ async function iptvMatchesLoad() {
   // 3. Guide des programmes de l'IPTV : relie les chaînes aux matchs par les noms d'équipes ; le reste (tennis, rugby, F1…) s'ajoute tel quel
   for (const g of epg) {
     const t = g.title.replace(/^[^:]*:\s*/, '');
-    const hit = matches.find((m) => m.home && Math.abs(m.start - g.start) < 3 * 3600e3 && teamNorm(t).includes(teamNorm(m.home).split(' ')[0]) && teamNorm(t).includes(teamNorm(m.away).split(' ')[0]));
+    const tn = teamNorm(t);
+    // Équipes : premier mot du nom (« marseille ») ; tennis : le nom de famille (dernier mot)
+    const word = (n, last) => {
+      const w = teamNorm(n).split(' ').filter(Boolean);
+      return (last ? w[w.length - 1] : w[0]) || '\u0000';
+    };
+    const hit =
+      matches.find((m) => m.home && Math.abs(m.start - g.start) < 3 * 3600e3 && tn.includes(word(m.home)) && tn.includes(word(m.away))) ||
+      matches.find((m) => m.home && m.sport === 'Tennis' && Math.abs(m.start - g.start) < 4 * 3600e3 && tn.includes(word(m.home, true)) && tn.includes(word(m.away, true))) ||
+      // Grand Prix, gala UFC… : même sport, à l'heure près
+      matches.find((m) => !m.home && m.sport === g.sport && m.sport !== 'Autres sports' && Math.abs(m.start - g.start) < 90 * 60e3);
     if (hit) {
       for (const c of g.channels) if (!hit.channels.some((k) => k.id === c.id)) hit.channels.push(c);
     } else matches.push({ ...g, tv: [], comp: null });
@@ -7448,6 +7527,54 @@ async function iptvMatchesLoad() {
   return matches
     .filter((m) => m.end > now)
     .sort((a, b) => Number(b.live) - Number(a.live) || a.start - b.start || b.channels.length - a.channels.length);
+}
+let sportsTeamCache = { at: 0, list: [], loading: null };
+async function sportsTeamsLoad() {
+  const out = new Map();
+  let i = 0;
+  const work = async () => {
+    while (i < TEAM_LEAGUES.length) {
+      const [path, comp, sport] = TEAM_LEAGUES[i++];
+      try {
+        const j = JSON.parse(await webText(`https://site.api.espn.com/apis/site/v2/sports/${path}/teams?lang=fr&region=fr&limit=400`));
+        for (const t of j?.sports?.[0]?.leagues?.[0]?.teams || []) {
+          const x = t.team || t;
+          if (!x?.id) continue;
+          const id = `${path.split('/')[0]}:${x.id}`;
+          if (out.has(id)) continue;
+          out.set(id, { id, name: x.displayName || x.name, short: x.shortDisplayName || x.displayName, logo: x.logos?.[0]?.href || null, sport, comp });
+        }
+      } catch (e) {
+        console.log('Équipes :', path, e.message);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, work));
+  return [...out.values()];
+}
+async function sportsTeams() {
+  if (sportsTeamCache.list.length && Date.now() - sportsTeamCache.at < 7 * 86400e3) return sportsTeamCache.list;
+  if (!sportsTeamCache.loading)
+    sportsTeamCache.loading = sportsTeamsLoad()
+      .then((list) => {
+        if (list.length) sportsTeamCache = { at: Date.now(), list, loading: null };
+        else sportsTeamCache.loading = null;
+        return list.length ? list : sportsTeamCache.list;
+      })
+      .catch(() => ((sportsTeamCache.loading = null), sportsTeamCache.list));
+  // Joueurs de tennis et équipes du jour (pas dans les annuaires) ajoutés depuis les matchs
+  const base = await sportsTeamCache.loading;
+  const ids = new Set(base.map((t) => t.id));
+  const extra = [];
+  for (const m of iptvMatchCache.list || []) {
+    for (const [id, name, logo] of [[m.homeId, m.home, m.homeLogo], [m.awayId, m.away, m.awayLogo]]) {
+      if (id && name && !ids.has(id)) {
+        ids.add(id);
+        extra.push({ id, name, short: name, logo: logo || null, sport: m.sport, comp: m.comp || m.sport });
+      }
+    }
+  }
+  return [...base, ...extra];
 }
 async function iptvMatches(force) {
   if (!iptvCfg()) return [];
@@ -7546,21 +7673,14 @@ async function iptvRelayRoutes(req, res, p) {
   if (m[2] === 'playlist.m3u' || m[2] === 'all.m3u') {
     const list = await iptvLoad(false);
     const base = `${reqBase(req)}/api/iptv/r/${m[1]}/c`;
-    // Matchs du jour en tête de la liste française (attendus 20 s au plus la première fois)
-    const matches = m[2] === 'playlist.m3u' ? await Promise.race([iptvMatches(false), new Promise((r) => setTimeout(() => r(iptvMatchCache.list), 20000))]) : [];
-    const ck = `${m[2]}|${base}|${list.at}|${iptvMatchCache.at}`;
+    // Les matchs ont leur propre onglet (Matchs) dans Lumio et Lumio TV : plus de catégorie « Matchs du jour » dans la liste
+    const ck = `${m[2]}|${base}|${list.at}`;
     let gz = iptvGz.get(ck);
     if (!gz) {
       if (m[2] === 'playlist.m3u' && !list.fr) list.fr = iptvCurate(list.channels);
       const chans = m[2] === 'playlist.m3u' ? list.fr : list.channels;
       const q = (x) => String(x || '').replace(/"/g, "'");
       const lines = ['#EXTM3U'];
-      for (const mt of matches) {
-        for (const c of mt.channels) {
-          const live = mt.start <= Date.now() && mt.end > Date.now();
-          lines.push(`#EXTINF:-1${c.logo ? ` tvg-logo="${q(c.logo)}"` : ''} group-title="⚽ Matchs du jour",${live ? '🔴 ' : ''}${matchHour(mt.start)} · ${mt.title} · ${c.name}`, `${base}/${c.id}.ts`);
-        }
-      }
       for (const ch of chans) {
         lines.push(`#EXTINF:-1${ch.tvgId ? ` tvg-id="${q(ch.tvgId)}"` : ''}${ch.logo ? ` tvg-logo="${q(ch.logo)}"` : ''}${ch.group ? ` group-title="${q(ch.group)}"` : ''},${ch.name}`, `${base}/${ch.id}.ts`);
       }
@@ -7751,6 +7871,11 @@ async function iptvAdminRoutes(req, res, p, user) {
       info: iptvMatchInfo,
       matches: list.map((m) => ({ ...m, live: m.start <= now && m.end > now, hour: matchHour(m.start), channels: m.channels.map((c) => ({ ...c, url: `${base}/${c.id}.ts` })) })),
     });
+    return true;
+  }
+  // Annuaire des équipes (championnats + sélections) pour choisir ses équipes favorites ; gardé 7 jours
+  if (p === '/api/iptv/teams' && req.method === 'GET') {
+    send(res, 200, { teams: await sportsTeams() });
     return true;
   }
   if (p === '/api/iptv/relay/source' && req.method === 'GET') {

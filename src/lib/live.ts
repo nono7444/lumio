@@ -386,3 +386,51 @@ export function syncLiveSources(s: Settings) {
     })
     .catch(() => {});
 }
+
+// ——— Variantes d'une même chaîne (« TF1 · 4K », « TF1 · FHD », « TF1 · HD ») réunies en une seule entrée ———
+const QUALITY = /^(.*?)\s*(?:[·|]|\s-)\s*(8K|4K|UHD|FHD|HD|SD|HEVC|H265|RAW|1080p?|720p?)\s*$/i;
+const Q_ORDER = ['8K', '4K', 'UHD', 'FHD', '1080', '1080P', 'HD', '720', '720P', 'HEVC', 'H265', 'RAW', 'SD', ''];
+
+export type ChannelVariant = { ch: Channel; quality: string };
+export type MergedChannel = {
+  /** Clé de l'entrée (groupe + nom) */
+  key: string;
+  name: string;
+  logo?: string;
+  group?: string;
+  /** Variantes, de la meilleure qualité à la plus basse */
+  variants: ChannelVariant[];
+};
+
+export function splitVariant(name: string): { base: string; quality: string } {
+  const m = name.match(QUALITY);
+  return m && m[1].trim() ? { base: m[1].trim(), quality: m[2].toUpperCase().replace(/^1080P?$/, 'FHD').replace(/^720P?$/, 'HD') } : { base: name.trim(), quality: '' };
+}
+
+export function mergeVariants(list: Channel[]): MergedChannel[] {
+  const out: MergedChannel[] = [];
+  const by = new Map<string, MergedChannel>();
+  for (const ch of list) {
+    const { base, quality } = splitVariant(ch.name);
+    const k = `${ch.group ?? ''}|${base.toLowerCase()}`;
+    let e = by.get(k);
+    if (!e) {
+      e = { key: `${ch.sourceId}|${k}`, name: base, logo: ch.logo, group: ch.group, variants: [] };
+      by.set(k, e);
+      out.push(e);
+    }
+    if (!e.logo && ch.logo) e.logo = ch.logo;
+    e.variants.push({ ch, quality });
+  }
+  const rank = (q: string) => {
+    const i = Q_ORDER.indexOf(q);
+    return i < 0 ? Q_ORDER.length : i;
+  };
+  for (const e of out) e.variants.sort((a, b) => rank(a.quality) - rank(b.quality));
+  return out;
+}
+
+/** Variante lancée par défaut : la Full HD (la plus stable), sinon la meilleure. */
+export function defaultVariant(e: MergedChannel): ChannelVariant {
+  return e.variants.find((v) => v.quality === 'FHD') ?? e.variants.find((v) => v.quality === 'HD') ?? e.variants[0];
+}

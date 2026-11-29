@@ -1,4 +1,5 @@
-// Onglet Live TV : chaînes en direct des sources IPTV / addons Stremio, par groupe, avec recherche et favoris.
+// Onglet Live TV (inspiré d'IPTV Deck) : en tête les matchs en direct, puis les chaînes favorites, puis la liste.
+// Les variantes d'une chaîne (4K, FHD, HD…) sont réunies en une seule ligne, avec la qualité au choix.
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -12,29 +13,137 @@ import { Button, ScreenTitle, SegChip, tap } from '@/components/ui';
 import { UniverseSwitch } from '@/components/universe-switch';
 import { VpnButton } from '@/components/vpn-button';
 import { C, R, TAB_SPACE } from '@/constants/theme';
-import { channelStreams, COUNTRIES, countryOf, FRENCH, loadChannels, THEMES, themeOf, type Channel, type Theme, syncLiveSources } from '@/lib/live';
+import {
+  channelStreams,
+  COUNTRIES,
+  countryOf,
+  defaultVariant,
+  FRENCH,
+  loadChannels,
+  mergeVariants,
+  THEMES,
+  themeOf,
+  type Channel,
+  type ChannelVariant,
+  type MergedChannel,
+  type Theme,
+  syncLiveSources,
+} from '@/lib/live';
+import { cachedMatches, favSide, loadMatches, sportIcon, type Match } from '@/lib/matches';
 import { serverCall } from '@/lib/chat';
 import { isManager, useSettings, type LiveSource } from '@/lib/settings';
 
 const ALL = 'Tous les groupes';
 type ThemeFilter = 'all' | 'fav' | Theme;
 
-function ChannelTile({ ch, width, fav, onPress, onLong }: { ch: Channel; width: number; fav: boolean; onPress: () => void; onLong: () => void }) {
+function Logo({ uri, name, style }: { uri?: string; name: string; style: object }) {
   const [broken, setBroken] = useState(false);
   return (
-    <Pressable onPress={onPress} onLongPress={onLong} style={({ pressed }) => [{ width, opacity: pressed ? 0.7 : 1 }]}>
-      <View style={[styles.logoBox, { height: Math.round(width * 0.62) }]}>
-        {ch.logo && !broken ? (
-          <Image source={ch.logo} style={styles.logo} contentFit="contain" transition={150} onError={() => setBroken(true)} recyclingKey={ch.key} />
-        ) : (
-          <Text style={styles.initials} numberOfLines={2}>
-            {ch.name.slice(0, 12)}
-          </Text>
-        )}
+    <View style={[styles.logoBox, style]}>
+      {uri && !broken ? (
+        <Image source={uri} style={styles.logo} contentFit="contain" transition={150} onError={() => setBroken(true)} recyclingKey={uri} />
+      ) : (
+        <Text style={styles.initials} numberOfLines={2}>
+          {name.slice(0, 12)}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** Pastilles de qualité : toucher une pastille lance cette version-là. */
+function Qualities({ e, onPlay }: { e: MergedChannel; onPlay: (v: ChannelVariant) => void }) {
+  if (e.variants.length < 2 && !e.variants[0]?.quality) return null;
+  const def = defaultVariant(e);
+  return (
+    <View style={styles.qRow}>
+      {e.variants.slice(0, 5).map((v) => (
+        <Pressable
+          key={v.ch.key}
+          onPress={() => onPlay(v)}
+          hitSlop={4}
+          style={[styles.q, v === def && styles.qOn, v.quality === '4K' && styles.q4k]}
+          accessibilityLabel={`Regarder en ${v.quality || 'qualité standard'}`}>
+          <Text style={[styles.qText, v === def && { color: '#000' }]}>{v.quality || 'STD'}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** Téléphone : une ligne par chaîne (logo, nom, qualités, favori). */
+function ChannelRow({ e, fav, busy, onPlay, onLong }: { e: MergedChannel; fav: boolean; busy: boolean; onPlay: (v?: ChannelVariant) => void; onLong: () => void }) {
+  return (
+    <Pressable onPress={() => onPlay()} onLongPress={onLong} style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.surfaceHigh }]}>
+      <Logo uri={e.logo} name={e.name} style={styles.rowLogo} />
+      <View style={{ flex: 1, gap: 5 }}>
+        <Text style={styles.rowName} numberOfLines={1}>
+          {e.name}
+        </Text>
+        <Qualities e={e} onPlay={onPlay} />
+      </View>
+      {busy ? (
+        <ActivityIndicator color={C.text} />
+      ) : fav ? (
+        <Ionicons name="star" size={16} color={C.warning} />
+      ) : (
+        <Ionicons name="play-circle" size={26} color={C.textFaint} />
+      )}
+    </Pressable>
+  );
+}
+
+/** Tablette / TV : tuile (logo, nom, qualités). */
+function ChannelTile({ e, width, fav, busy, onPlay, onLong }: { e: MergedChannel; width: number; fav: boolean; busy: boolean; onPlay: (v?: ChannelVariant) => void; onLong: () => void }) {
+  return (
+    <Pressable onPress={() => onPlay()} onLongPress={onLong} style={({ pressed }) => [{ width, opacity: pressed ? 0.7 : 1 }]}>
+      <View>
+        <Logo uri={e.logo} name={e.name} style={{ height: Math.round(width * 0.62) }} />
         {fav ? <Ionicons name="star" size={13} color={C.warning} style={styles.star} /> : null}
+        {busy ? <ActivityIndicator color="#fff" style={StyleSheet.absoluteFill} /> : null}
       </View>
       <Text style={styles.chName} numberOfLines={1}>
-        {ch.name}
+        {e.name}
+      </Text>
+      <Qualities e={e} onPlay={onPlay} />
+    </Pressable>
+  );
+}
+
+/** Carte d'un match en direct (rangée du haut) : score, équipes, et la chaîne qui le diffuse. */
+function LiveMatchCard({ m, fav, onPress }: { m: Match; fav: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.mCard, fav && styles.mCardFav, pressed && { opacity: 0.8 }]}>
+      <View style={styles.mTop}>
+        <Text style={[styles.mState, m.live && { color: C.danger }]}>{m.live ? `● ${m.clock || 'DIRECT'}` : m.hour}</Text>
+        <Text style={styles.mComp} numberOfLines={1}>
+          {fav ? '★ ' : ''}
+          {sportIcon(m.sport)} {m.comp || m.sport}
+        </Text>
+      </View>
+      {m.home ? (
+        <View style={{ gap: 4 }}>
+          {[
+            [m.home, m.homeLogo, m.score?.split(/\s*[-/]\s*/)[0]],
+            [m.away, m.awayLogo, m.score?.split(/\s*[-/]\s*/)[1]],
+          ].map(([n, logo, sc], i) => (
+            <View key={i} style={styles.mTeam}>
+              {logo ? <Image source={{ uri: logo }} style={styles.crest} contentFit="contain" /> : <View style={styles.crest} />}
+              <Text style={styles.mName} numberOfLines={1}>
+                {n}
+              </Text>
+              {sc != null && m.live ? <Text style={styles.mScore}>{sc}</Text> : null}
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text style={[styles.mName, { flex: 0 }]} numberOfLines={2}>
+          {m.title}
+        </Text>
+      )}
+      <Text style={styles.mChan} numberOfLines={1}>
+        ▶ {m.channels[0]?.name ?? 'Chaîne'}
+        {m.channels.length > 1 ? ` +${m.channels.length - 1}` : ''}
       </Text>
     </Pressable>
   );
@@ -68,6 +177,25 @@ export default function Live() {
   };
   const [query, setQuery] = useState('');
   const [opening, setOpening] = useState<string | null>(null);
+  // Matchs du jour (rangée « En direct ») : seulement avec le serveur Lumio
+  const [matches, setMatches] = useState<Match[] | null>(cachedMatches());
+  useEffect(() => {
+    if (!settings.chatUrl || !settings.jellyfin) return;
+    let alive = true;
+    const go = () => loadMatches(settings).then((r) => alive && setMatches(r.list)).catch(() => {});
+    go();
+    const t = setInterval(go, 120_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [settings.chatUrl, settings.jellyfin?.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const teams = settings.liveTeams ?? [];
+  // En direct (avec une chaîne), puis les prochains matchs de mes équipes ; mes équipes d'abord
+  const shelf = useMemo(() => {
+    const list = (matches ?? []).filter((m) => m.channels.length && (m.live || favSide(m, teams)));
+    return list.sort((a, b) => Number(!!favSide(b, teams)) - Number(!!favSide(a, teams)) || Number(b.live) - Number(a.live) || a.start - b.start).slice(0, 12);
+  }, [matches, teams]);
 
   const source = sources.find((s) => s.id === sourceId) ?? sources[0];
   // Source du serveur Lumio : déjà triée et rangée (Matchs du jour, Généralistes, 4K, Sport…), on garde ses catégories
@@ -134,10 +262,10 @@ export default function Live() {
   // Groupes d'origine de la liste, restreints à la langue et au thème choisis
   const groups = useMemo(() => {
     const g = new Map<string, number>();
-    for (const t of byTheme) if (t.c.group) g.set(t.c.group, (g.get(t.c.group) ?? 0) + 1);
+    for (const t of byTheme) if (t.c.group && !/matchs du jour/i.test(t.c.group)) g.set(t.c.group, (g.get(t.c.group) ?? 0) + 1);
     return [ALL, ...(fromServer ? [...g.keys()] : [...g.keys()].sort((a, b) => a.localeCompare(b, 'fr')))];
   }, [byTheme, fromServer]);
-  // Source du serveur : on ouvre sur la première catégorie (Matchs du jour ou Généralistes)
+  // Source du serveur : on ouvre sur la première catégorie (Généralistes)
   useEffect(() => {
     if (fromServer && group === ALL && groups.length > 1) setGroup(groups[1]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,44 +273,75 @@ export default function Live() {
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return byTheme
-      .filter((t) => (group === ALL || t.c.group === group) && (!q || t.c.name.toLowerCase().includes(q)))
-      .map((t) => t.c);
+    return mergeVariants(
+      byTheme
+        .filter((t) => !/matchs du jour/i.test(t.c.group ?? '') && (group === ALL || t.c.group === group) && (!q || t.c.name.toLowerCase().includes(q)))
+        .map((t) => t.c)
+    );
   }, [byTheme, group, query]);
+  const isFav = (e: MergedChannel) => e.variants.some((v) => favs.has(v.ch.key));
+  // Rangée des favoris (toutes catégories), variantes réunies
+  const favRail = useMemo(
+    () => (favs.size ? mergeVariants(tagged.filter((t) => favs.has(t.c.key)).map((t) => t.c)) : []),
+    [tagged, favs]
+  );
 
+  const grid = width >= 700 || Platform.isTV;
   const cols = width >= 1000 ? 7 : width >= 700 ? 5 : 3;
   const gap = 12;
   const tileW = Math.floor((width - 32 - gap * (cols - 1)) / cols);
 
-  const play = async (ch: Channel) => {
+  const play = async (e: MergedChannel, chosen?: ChannelVariant) => {
     tap();
-    setOpening(ch.key);
+    const v = chosen ?? defaultVariant(e);
+    setOpening(e.key);
     try {
-      const [first, ...rest] = await channelStreams(ch);
+      const [first, ...rest] = await channelStreams(v.ch);
+      // Si cette version ne marche pas, le lecteur essaie les autres qualités de la chaîne
+      const others = e.variants.filter((x) => x !== v && x.ch.url).map((x) => ({ uri: x.ch.url!, headers: x.ch.headers, label: `${e.name} · ${x.quality || 'STD'}` }));
+      const alts = [...rest, ...others].slice(0, 15);
       router.push({
         pathname: '/player',
         params: {
           kind: 'url',
           uri: first.uri,
-          title: ch.name,
-          subtitle: first.label ?? ch.group ?? 'En direct',
+          title: e.name,
+          subtitle: [v.quality, first.label ?? e.group ?? 'En direct'].filter(Boolean).join(' · '),
           headers: first.headers ? JSON.stringify(first.headers) : undefined,
-          // Autres sources de la chaîne : le lecteur essaie la suivante si celle-ci ne marche pas
-          alts: rest.length ? JSON.stringify(rest.slice(0, 15)) : undefined,
+          alts: alts.length ? JSON.stringify(alts) : undefined,
         },
       });
-    } catch (e: any) {
-      toast(e?.message ?? String(e), 'error');
+    } catch (err: any) {
+      toast(err?.message ?? String(err), 'error');
     } finally {
       setOpening(null);
     }
   };
 
-  const toggleFav = (ch: Channel) => {
+  const playMatch = (m: Match) => {
     tap();
-    const on = favs.has(ch.key);
-    update({ liveFavorites: on ? settings.liveFavorites.filter((k) => k !== ch.key) : [...settings.liveFavorites, ch.key] });
-    toast(on ? `${ch.name} retirée des favoris` : `${ch.name} ajoutée aux favoris`, 'info', 2000);
+    const c = m.channels[0];
+    if (!c?.url) return toast('Chaîne indisponible', 'error');
+    router.push({
+      pathname: '/player',
+      params: {
+        kind: 'url',
+        uri: c.url,
+        title: m.title,
+        subtitle: `${c.name} · ${m.live ? 'en direct' : m.hour}`,
+        alts: m.channels.length > 1 ? JSON.stringify(m.channels.slice(1, 6).map((k) => ({ uri: k.url, label: k.name }))) : undefined,
+      },
+    });
+  };
+
+  const toggleFav = (e: MergedChannel) => {
+    tap();
+    const on = isFav(e);
+    const keys = new Set(e.variants.map((v) => v.ch.key));
+    update({
+      liveFavorites: on ? settings.liveFavorites.filter((k) => !keys.has(k)) : [...settings.liveFavorites, defaultVariant(e).ch.key],
+    });
+    toast(on ? `${e.name} retirée des favoris` : `${e.name} ajoutée aux favoris`, 'info', 2000);
   };
 
   const header = (
@@ -225,6 +384,40 @@ export default function Live() {
               clearButtonMode="while-editing"
             />
           </View>
+          {/* En direct : matchs en cours (et ceux de mes équipes), touche = regarder */}
+          {shelf.length && !query ? (
+            <View style={{ marginBottom: 14 }}>
+              <View style={styles.secHead}>
+                <Text style={styles.sec}>⚡ Sport en direct</Text>
+                <Pressable onPress={() => router.navigate('/matches')} hitSlop={8}>
+                  <Text style={styles.secLink}>Tous les matchs</Text>
+                </Pressable>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
+                {shelf.map((m) => (
+                  <LiveMatchCard key={m.id} m={m} fav={!!favSide(m, teams)} onPress={() => playMatch(m)} />
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+          {/* Favoris : logos, une touche pour regarder */}
+          {favRail.length && !query ? (
+            <View style={{ marginBottom: 14 }}>
+              <View style={styles.secHead}>
+                <Text style={styles.sec}>★ Mes chaînes</Text>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
+                {favRail.map((e) => (
+                  <Pressable key={e.key} onPress={() => play(e)} onLongPress={() => toggleFav(e)} style={{ width: 96 }}>
+                    <Logo uri={e.logo} name={e.name} style={{ height: 60 }} />
+                    <Text style={styles.chName} numberOfLines={1}>
+                      {e.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
           {/* Langue / pays */}
           {langs.length > 1 && !fromServer ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -299,24 +492,25 @@ export default function Live() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <FlatList
-        key={cols}
+        key={grid ? `g${cols}` : 'rows'}
         data={shown}
-        numColumns={cols}
-        keyExtractor={(c) => c.key}
+        numColumns={grid ? cols : 1}
+        keyExtractor={(e) => e.key}
         ListHeaderComponent={header}
         contentContainerStyle={{ paddingTop: insets.top, paddingBottom: TAB_SPACE }}
-        columnWrapperStyle={{ gap, paddingHorizontal: 16, marginBottom: 14 }}
-        initialNumToRender={30}
+        columnWrapperStyle={grid ? { gap, paddingHorizontal: 16, marginBottom: 14 } : undefined}
+        initialNumToRender={24}
         windowSize={7}
         removeClippedSubviews
         keyboardShouldPersistTaps="handled"
         refreshControl={Platform.isTV ? undefined : <RefreshControl refreshing={false} onRefresh={() => load(true)} tintColor={C.text} />}
-        renderItem={({ item }) => (
-          <View>
-            <ChannelTile ch={item} width={tileW} fav={favs.has(item.key)} onPress={() => play(item)} onLong={() => toggleFav(item)} />
-            {opening === item.key ? <ActivityIndicator color="#fff" style={StyleSheet.absoluteFill} /> : null}
-          </View>
-        )}
+        renderItem={({ item }) =>
+          grid ? (
+            <ChannelTile e={item} width={tileW} fav={isFav(item)} busy={opening === item.key} onPlay={(v) => play(item, v)} onLong={() => toggleFav(item)} />
+          ) : (
+            <ChannelRow e={item} fav={isFav(item)} busy={opening === item.key} onPlay={(v) => play(item, v)} onLong={() => toggleFav(item)} />
+          )
+        }
         ListEmptyComponent={
           channels == null ? (
             <ActivityIndicator color={C.text} style={{ marginTop: 40 }} />
@@ -330,7 +524,7 @@ export default function Live() {
         ListFooterComponent={
           channels?.length ? (
             <Text style={[styles.dim, { textAlign: 'center', marginTop: 6 }]}>
-              {shown.length.toLocaleString('fr-FR')} chaîne{shown.length > 1 ? 's' : ''} · appui long pour les favoris
+              {shown.length.toLocaleString('fr-FR')} chaîne{shown.length > 1 ? 's' : ''} · appui long pour les favoris · touche une qualité pour la choisir
             </Text>
           ) : null
         }
@@ -365,6 +559,27 @@ const styles = StyleSheet.create({
   logo: { width: '100%', height: '100%' },
   initials: { color: C.textDim, fontSize: 13, fontWeight: '800', textAlign: 'center' },
   star: { position: 'absolute', top: 6, right: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  rowLogo: { width: 78, height: 48, padding: 6 },
+  rowName: { color: C.text, fontSize: 15, fontWeight: '700' },
+  qRow: { flexDirection: 'row', gap: 5, flexWrap: 'wrap', marginTop: 4 },
+  q: { paddingHorizontal: 7, height: 20, borderRadius: 6, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
+  qOn: { backgroundColor: C.text },
+  q4k: { borderWidth: 1, borderColor: C.warning },
+  qText: { color: C.textDim, fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+  secHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 8 },
+  sec: { color: C.text, fontSize: 16, fontWeight: '800' },
+  secLink: { color: C.accent, fontSize: 13, fontWeight: '700' },
+  mCard: { width: 220, borderRadius: R.lg, backgroundColor: C.surface, padding: 12, gap: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)' },
+  mCardFav: { borderColor: C.warning },
+  mTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  mState: { color: C.text, fontSize: 12, fontWeight: '900' },
+  mComp: { color: C.textDim, fontSize: 11, fontWeight: '600', flexShrink: 1 },
+  mTeam: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  crest: { width: 20, height: 20 },
+  mName: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
+  mScore: { color: C.text, fontSize: 15, fontWeight: '900' },
+  mChan: { color: C.accent, fontSize: 12, fontWeight: '700' },
   chName: { color: C.text, fontSize: 12, fontWeight: '600', marginTop: 6 },
   empty: { alignItems: 'center', gap: 12, padding: 32 },
   emptyTitle: { color: C.text, fontSize: 18, fontWeight: '800' },

@@ -130,11 +130,15 @@ export type Settings = {
   liveFavorites: string[];
   /** Live TV : langue affichée ('fr' = chaînes en français, 'all' = tout, ou un code pays) */
   liveLang: string;
+  /** Matchs : équipes (et joueurs) favoris, rangés en tête de l'onglet Matchs */
+  liveTeams?: FavTeam[];
   /** VPN (Proton VPN…) piloté par des raccourcis iOS autour de la Live TV */
   liveVpn: LiveVpnConfig;
   /** Calendrier et Chat retirés de la barre du bas (migration faite une fois) */
   tabsV2?: boolean;
 };
+
+export type FavTeam = { id: string; name: string; logo?: string | null; sport: string };
 
 export type LiveSource = {
   id: string;
