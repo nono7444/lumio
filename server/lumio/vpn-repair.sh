@@ -16,7 +16,7 @@ recent_repair() { last=$(cat "$ST/last" 2>/dev/null || echo 0); [ $(( $(date +%s
 
 KEY=$(grep '^GLUETUN_API_KEY=' .env 2>/dev/null | cut -d= -f2)
 HEALTH=$(docker inspect -f '{{.State.Health.Status}}' gluetun 2>/dev/null)
-PORT=$(docker exec gluetun wget -qO- -T 5 --header "X-API-Key: $KEY" http://127.0.0.1:8000/v1/portforward 2>/dev/null | grep -o '[0-9][0-9]*' | head -1)
+PORT=$(docker exec gluetun wget -qO- -T 5 --header "X-API-Key: $KEY" http://127.0.0.1:8000/v1/portforward 2>/dev/null || docker exec gluetun wget -qO- -T 5 http://127.0.0.1:8000/v1/openvpn/portforwarded 2>/dev/null | grep -o '[0-9][0-9]*' | head -1)
 [ -z "$PORT" ] && PORT=0
 
 # 1. VPN : connecté et avec un port ouvert ?

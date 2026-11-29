@@ -36,7 +36,7 @@ Les noms `jellyfin1`, `jellyfin2`, `jellyfin3` doivent être **les mêmes que le
 
 ```yaml
   gluetun:
-    image: qmcgaw/gluetun:v3.41.0
+    image: qmcgaw/gluetun:v3.40.0
     container_name: gluetun
     restart: unless-stopped
     cap_add:
@@ -47,7 +47,7 @@ Les noms `jellyfin1`, `jellyfin2`, `jellyfin3` doivent être **les mêmes que le
       - VPN_SERVICE_PROVIDER=protonvpn
       - VPN_TYPE=wireguard
       - WIREGUARD_PRIVATE_KEY=${PROTON_WG_KEY}
-      - SERVER_COUNTRIES=France,Belgium,Netherlands,Switzerland,Germany
+      - SERVER_COUNTRIES=Netherlands,Switzerland
       - PORT_FORWARD_ONLY=on
       - VPN_PORT_FORWARDING=on
       # Donne à qBittorrent le port ouvert par ProtonVPN (et le remet après une reconnexion)
@@ -141,15 +141,12 @@ Si le VPN est coupé, les chaînes ne se lancent pas : il n'y a pas de repli san
 Dans l'appli : **Live TV → Sources** (compte admin) → remplis le lien M3U ou le compte Xtream Codes → **Envoyer au serveur**.
 Les identifiants restent sur le serveur ; la famille voit la source « IPTV (serveur Lumio) » sur le téléphone et sur Lumio TV.
 
-## 8. Clé de l'API de Gluetun (serveur de contrôle protégé)
+## 8. Clé de l'API de Gluetun (en attente)
 
-Depuis Gluetun 3.40, l'adresse qui donne le port ouvert doit être protégée. Lumio envoie la clé dans l'en-tête
-`X-API-Key`. La clé est rangée dans `/data/.env` (`GLUETUN_API_KEY=…`) et dans le fichier `gluetun-api-key` du
-dossier de données de Lumio — jamais dans le code ni dans Git. Dans le bloc `gluetun`, `environment` :
-
-```yaml
-      - HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"apikey","apikey":"${GLUETUN_API_KEY}"}
-```
+Gluetun v3.41.0 permet de protéger son API par une clé (`HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE`, `"auth":"apikey"`),
+mais avec cette version ProtonVPN perdait son port ouvert plusieurs fois par nuit et Gluetun abandonnait au premier
+refus. On reste donc en v3.40.0 (sans clé, l'API n'est joignable qu'à l'intérieur du serveur). Lumio sait déjà envoyer
+la clé (`GLUETUN_API_KEY` ou fichier `gluetun-api-key` du dossier de données) et se rabat sur `/v1/openvpn/portforwarded`.
 
 ## 9. Réparation automatique du VPN et de qBittorrent
 
