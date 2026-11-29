@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.170.2';
+const VERSION = '3.170.3';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7247,6 +7247,12 @@ const NATIONS_FR = {
   Serbia: 'Serbie', Iceland: 'Islande', 'Northern Ireland': 'Irlande du Nord', 'Ivory Coast': 'Côte d’Ivoire', Cameroon: 'Cameroun', Nigeria: 'Nigéria',
 };
 const frName = (n) => (n && NATIONS_FR[n]) || n;
+// Surnoms des sélections dans les programmes TV (texte simplifié par teamNorm)
+const TEAM_NICK = {
+  france: ['bleus', 'bleues', 'xv france', 'tricolores'], 'afrique sud': ['springboks', 'boks'], 'nouvelle zelande': ['all blacks'],
+  angleterre: ['xv rose'], argentine: ['pumas'], australie: ['wallabies'], irlande: ['irlandais'], ecosse: ['ecossais'],
+  'pays galles': ['gallois'], italie: ['italiens', 'squadra azzurra'], japon: ['brave blossoms'], fidji: ['fidjiens'],
+};
 const teamNorm = (t) =>
   String(t || '')
     .toLowerCase()
@@ -7355,7 +7361,7 @@ async function matchEnDirectTv(parisDay, wanted) {
             .replace(/&#0?39;|&rsquo;/g, "'");
           // La ligne « 📺 DAZN France, Ligue 1+ » du tableau des détails du match
           const tvLine = (txt.match(/📺\s*([^\n]+)/) || [])[1];
-          if (tvLine) tv = tvLine.split(/\s*,\s*/).map((x) => x.trim()).filter((x) => x && x.length < 40);
+          if (tvLine) tv = tvLine.split(/\s*,\s*/).map((x) => x.trim()).filter((x) => x && x.length < 40 && !/[:;{}<>]|\dpx\b/.test(x));
           // Sinon : une ligne qui ne contient que des diffuseurs séparés par des virgules
           if (!tv.length) for (const line of txt.split('\n').map((l) => l.replace(/\s+/g, ' ').trim())) {
             if (!line || line.length > 120) continue;
@@ -7535,11 +7541,19 @@ async function iptvMatchesLoad() {
     const hw = ws(m.home);
     const aw = ws(m.away);
     if (!hw.length || !aw.length) continue;
-    for (const [id, progs] of iptvEpgRaw) {
-      const hit = progs.some((p) => p.start <= m.start + 30 * 60e3 && p.end >= m.start + 10 * 60e3 && hw.some((w) => p.text.includes(w)) && aw.some((w) => p.text.includes(w)));
-      const c = hit && frById.get(id);
-      if (c && !m.channels.some((k) => k.id === id)) m.channels.push({ id, name: c.base, logo: c.logo || null, sure: true });
-      if (m.channels.length >= 4) break;
+    const at = (p) => p.start <= m.start + 30 * 60e3 && p.end >= m.start + 10 * 60e3;
+    const both = (p) => hw.some((w) => p.text.includes(w)) && aw.some((w) => p.text.includes(w));
+    // Sinon : le sport + une des deux équipes (ou son surnom : les Bleus, les Springboks…) — « Rugby : la finale des Bleus »
+    const sportRe = (MATCH_SPORT.find(([sp]) => sp === m.sport) || [])[1];
+    const nick = [...(TEAM_NICK[teamNorm(m.home)] || []), ...(TEAM_NICK[teamNorm(m.away)] || [])];
+    const one = (p) => sportRe && sportRe.test(p.text) && [...hw, ...aw, ...nick].some((w) => p.text.includes(w));
+    for (const test of [both, one]) {
+      for (const [id, progs] of iptvEpgRaw) {
+        const c = progs.some((p) => at(p) && test(p)) && frById.get(id);
+        if (c && !m.channels.some((k) => k.id === id)) m.channels.push({ id, name: c.base, logo: c.logo || null, sure: test === both });
+        if (m.channels.length >= 4) break;
+      }
+      if (m.channels.length) break;
     }
     if (m.channels.length && !m.tv?.length) m.tv = m.channels.map((c) => c.name);
   }
