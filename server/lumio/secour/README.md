@@ -12,3 +12,10 @@ Changements par rapport à WAStream :
 
 Lancé par `server.js` (voir `../README.md`). Les réglages possibles sont listés dans `settings.example.env` :
 dans le compose de Lumio, ajoute le préfixe `SECOUR_` (ex. `SECOUR_WAWACITY_URL`).
+
+## Mise à jour du 29 novembre 2026
+- Sources Wawacity, Free-Telecharger, Movix, Zone-Telechargement, Darki-API et WASource reprises de Wacustom 1.5.2
+  (fork MIT de WAStream, github.com/dydy13014/wacustom) : pages lues 8 à la fois au plus, pages en échec signalées,
+  année TMDB vide corrigée, tâches de fond qui ne disparaissent plus (`utils/tasks.py`), appel AllDebrid encodé proprement.
+- Zone-Telechargement (zone-telechargement.org, sans www) et Webshare (webshare.cz) actifs par défaut ;
+  `ZONE_TELECHARGEMENT_COOKIE` facultatif.

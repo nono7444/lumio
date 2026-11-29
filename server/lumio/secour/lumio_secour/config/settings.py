@@ -32,8 +32,10 @@ class Settings(BaseSettings):
     DARKI_API_URL: Optional[str] = None
     DARKI_API_KEY: Optional[str] = None
     MOVIX_URL: Optional[str] = "https://movix.miami"
-    WEBSHARE_URL: Optional[str] = None
-    ZONE_TELECHARGEMENT_URL: Optional[str] = None
+    WEBSHARE_URL: Optional[str] = "https://webshare.cz"
+    # Celui du canal Telegram officiel, SANS www (le site fait ses liens sans www)
+    ZONE_TELECHARGEMENT_URL: Optional[str] = "https://zone-telechargement.org"
+    ZONE_TELECHARGEMENT_COOKIE: Optional[str] = None
     DARKIMOVIX_KITSU_TMDB_MAPPING: List[str] = []
     KITSU_IMDB_OVERRIDE: List[str] = []
 

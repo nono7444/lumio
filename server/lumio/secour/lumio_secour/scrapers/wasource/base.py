@@ -8,6 +8,7 @@ from lumio_secour.utils.helpers import build_display_name, normalize_size, get_d
 from lumio_secour.utils.http_client import http_client
 from lumio_secour.utils.logger import scraper_logger
 from lumio_secour.utils.quality import quality_sort_key
+from lumio_secour.utils.tasks import lancer_tache
 
 
 async def _store_remote_links(remote_results: List[Dict], local_urls: set):
@@ -72,11 +73,17 @@ async def _fetch_alldebrid_sizes(links: List[Dict], api_key: str) -> Dict[str, i
         return {}
 
     try:
-        body = "&".join([f"link[]={url}" for url in alldebrid_urls])
+        # Corps de formulaire construit par httpx (`data=`) et non concatene a
+        # la main : une URL contenant &, = ou + cassait sinon le decoupage des
+        # parametres cote serveur et l'appel repartait avec des liens tronques.
+        # httpx encode les crochets en link%5B%5D - verifie accepte par l'API
+        # AllDebrid (PHP les redecode), meme nombre d'infos renvoyees.
+        # La cle passe par `params` : elle ne figure plus dans une chaine d'URL
+        # que ce code manipule (meme durcissement que les scrapers Torznab).
         response = await http_client.post(
-            f"{settings.ALLDEBRID_API_URL}/link/infos?agent=wastream&apikey={api_key}",
-            content=body,
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            f"{settings.ALLDEBRID_API_URL}/link/infos",
+            data={"link[]": alldebrid_urls},
+            params={"agent": "wastream", "apikey": api_key},
             timeout=settings.HTTP_TIMEOUT
         )
 
@@ -131,7 +138,7 @@ class BaseWASource:
                 all_links.extend(remote_results)
 
             if should_store and remote_results:
-                asyncio.create_task(_store_remote_links(remote_results, local_urls))
+                lancer_tache(_store_remote_links(remote_results, local_urls))
 
             seen_urls = set()
             unique_links = []
@@ -171,7 +178,7 @@ class BaseWASource:
                 all_links.extend(remote_results)
 
             if should_store and remote_results:
-                asyncio.create_task(_store_remote_links(remote_results, local_urls))
+                lancer_tache(_store_remote_links(remote_results, local_urls))
 
             seen_urls = set()
             unique_links = []
@@ -225,7 +232,7 @@ class BaseWASource:
                             if link.get("id"):
                                 affected_row_ids.append(link["id"])
                     if affected_row_ids:
-                        asyncio.create_task(update_wasource_release_sizes(affected_row_ids, url_to_size))
+                        lancer_tache(update_wasource_release_sizes(affected_row_ids, url_to_size))
 
             is_series = season is not None and episode is not None
 

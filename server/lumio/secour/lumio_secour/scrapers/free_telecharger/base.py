@@ -42,6 +42,85 @@ INTERMEDIATE_HEADERS = source_request_headers({
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 })
 
+# ===========================
+# "Langue :" Field Vocabulary
+# ===========================
+# Le champ « Langue : » des pages est un libellé rédigé, où des tags scène
+# côtoient des mots français. Le vocabulaire général de LANGUAGE_MAPPING y est
+# inutilisable : ses codes ISO courts recouvrent des mots français très
+# fréquents - « et » (estonien), « de » (allemand), « que » (quechua),
+# « mon » (mongol), « fin » (finnois). Un libellé « Français et Anglais »
+# ressortait ainsi étiqueté « ET ». On n'accepte donc ici que les libellés que
+# le site écrit réellement ; tout token inconnu est ignoré plutôt que deviné.
+# token de la page -> (langue normalisée, tag affiché)
+LANGUAGE_FIELD_TOKENS = {
+    "vf": ("French", "VF"),
+    "vff": ("French", "VFF"),
+    "vfi": ("French", "VFI"),
+    "vf2": ("French", "VF2"),
+    "vof": ("French", "VOF"),
+    "french": ("French", "FRENCH"),
+    "francais": ("French", "FRENCH"),
+    "français": ("French", "FRENCH"),
+    "truefrench": ("French", "TRUEFRENCH"),
+    "vostfr": ("French", "VOSTFR"),
+    "vost": ("French", "VOST"),
+    "subfrench": ("French", "SUBFRENCH"),
+    "vfq": ("French (Canada)", "VFQ"),
+    "quebecois": ("French (Canada)", "VFQ"),
+    "québécois": ("French (Canada)", "VFQ"),
+    "vo": ("VO", "VO"),
+    "anglais": ("English", "ENGLISH"),
+    "english": ("English", "ENGLISH"),
+    "espagnol": ("Spanish", "SPANISH"),
+    "spanish": ("Spanish", "SPANISH"),
+    "allemand": ("German", "GERMAN"),
+    "german": ("German", "GERMAN"),
+    "italien": ("Italian", "ITALIAN"),
+    "italian": ("Italian", "ITALIAN"),
+    "japonais": ("Japanese", "JAPANESE"),
+    "japanese": ("Japanese", "JAPANESE"),
+    "coreen": ("Korean", "KOREAN"),
+    "coréen": ("Korean", "KOREAN"),
+    "korean": ("Korean", "KOREAN"),
+    "chinois": ("Chinese", "CHINESE"),
+    "chinese": ("Chinese", "CHINESE"),
+    "portugais": ("Portuguese", "PORTUGUESE"),
+    "portuguese": ("Portuguese", "PORTUGUESE"),
+    "russe": ("Russian", "RUSSIAN"),
+    "russian": ("Russian", "RUSSIAN"),
+    "neerlandais": ("Dutch", "DUTCH"),
+    "néerlandais": ("Dutch", "DUTCH"),
+    "dutch": ("Dutch", "DUTCH"),
+    "arabe": ("Arab", "ARAB"),
+    "turc": ("Turkish", "TURKISH"),
+    "turkish": ("Turkish", "TURKISH"),
+    "polonais": ("Polish", "POLISH"),
+    "polish": ("Polish", "POLISH"),
+    "hindi": ("Hindi", "HINDI"),
+    "suedois": ("Swedish", "SWEDISH"),
+    "suédois": ("Swedish", "SWEDISH"),
+    "danois": ("Danish", "DANISH"),
+    "norvegien": ("Norwegian", "NORWEGIAN"),
+    "norvégien": ("Norwegian", "NORWEGIAN"),
+    "finnois": ("Finnish", "FINNISH"),
+    "grec": ("Greek", "GREEK"),
+    "hongrois": ("Hungarian", "HUNGARIAN"),
+    "roumain": ("Romanian", "ROMANIAN"),
+    "ukrainien": ("Ukrainian", "UKRAINIAN"),
+    "vietnamien": ("Vietnamese", "VIETNAMESE"),
+    "hebreu": ("Hebrew", "HEBREW"),
+    "hébreu": ("Hebrew", "HEBREW"),
+}
+
+# Marqueur de piste multiple, cherché en sous-chaîne : le site le colle au reste
+# du mot (« MULTiLANGUES »), et aucun mot français ne contient « multi ».
+MULTI_MARKER = "MULTI"
+
+# Sépare sur tout ce qui n'est pas une lettre ou un chiffre, en gardant les
+# lettres accentuées (« Français » doit rester un seul token).
+LANGUAGE_TOKEN_SPLIT_RE = re.compile(r"[^0-9A-Za-zÀ-ÖØ-öø-ÿ]+")
+
 
 # ===========================
 # Base Free-Telecharger Scraper Class
@@ -81,6 +160,102 @@ class BaseFreeTelecharger:
                 return "anime"
 
         return None
+
+    def _extract_quality_from_text(self, text: str) -> str:
+        if not text:
+            return "Unknown"
+
+        text_upper = text.upper()
+
+        if "2160" in text_upper or "4K" in text_upper or "UHD" in text_upper:
+            resolution = "2160p"
+        elif "1080" in text_upper:
+            resolution = "1080p"
+        elif "720" in text_upper:
+            resolution = "720p"
+        elif "480" in text_upper:
+            resolution = "480p"
+        else:
+            resolution = ""
+
+        if "REMUX" in text_upper:
+            release_type = "REMUX"
+        elif "BLURAY" in text_upper or "BLU-RAY" in text_upper or "BDRIP" in text_upper:
+            release_type = "BLURAY"
+        elif "WEB-DL" in text_upper or "WEBDL" in text_upper:
+            release_type = "WEB-DL"
+        elif "HDLIGHT" in text_upper or "LIGHT" in text_upper:
+            release_type = "HDLIGHT"
+        elif "WEBRIP" in text_upper:
+            release_type = "WEBRIP"
+        elif "HDRIP" in text_upper:
+            release_type = "HDRIP"
+        elif "HDTV" in text_upper:
+            release_type = "HDTV"
+        elif "DVDRIP" in text_upper:
+            release_type = "DVDRIP"
+        else:
+            release_type = ""
+
+        if resolution and release_type:
+            return f"{release_type} {resolution}"
+        elif resolution:
+            return resolution
+        elif release_type:
+            return release_type
+        else:
+            return "Unknown"
+
+    def _parse_language_field(self, text: str) -> Tuple[List[str], List[str], bool]:
+        """Découpe le champ « Langue : » en (langues normalisées, tags affichés,
+        multi).
+
+        Le découpage en tokens remplace la recherche de sous-chaîne d'origine,
+        qui trouvait « EN » à l'intérieur de « TRUEFRENCH » et « VO » à
+        l'intérieur de « VOSTFR ». Les deux valeurs les plus courantes du site
+        (« MULTiLANGUES Avec TRUEFRENCH », « MULTI (VFF, VOSTFR) ») ressortaient
+        donc en « Multi (French, VO) » alors qu'aucune piste anglaise n'existe.
+        """
+        if not text:
+            return [], [], False
+
+        is_multi = MULTI_MARKER in text.upper()
+        languages: List[str] = []
+        raw_tags: List[str] = []
+
+        for token in LANGUAGE_TOKEN_SPLIT_RE.split(text):
+            entry = LANGUAGE_FIELD_TOKENS.get(token.lower())
+            if not entry:
+                continue
+            language, raw_tag = entry
+            if language not in languages:
+                languages.append(language)
+            if raw_tag not in raw_tags:
+                raw_tags.append(raw_tag)
+
+        return languages, raw_tags, is_multi
+
+    def _extract_language_from_text(self, text: str) -> str:
+        languages, _, is_multi = self._parse_language_field(text)
+
+        if not languages:
+            return "Multi" if is_multi else "Unknown"
+
+        if is_multi or len(languages) > 1:
+            return f"Multi ({', '.join(languages)})"
+
+        return languages[0]
+
+    def _extract_raw_language_from_text(self, text: str) -> str:
+        _, raw_tags, is_multi = self._parse_language_field(text)
+
+        if not raw_tags:
+            return "MULTi" if is_multi else "Unknown"
+
+        if is_multi or len(raw_tags) > 1:
+            return "MULTi." + ".".join(raw_tags)
+
+        return raw_tags[0]
 
     def _extract_season_from_title(self, title: str) -> Optional[str]:
         if not title:
@@ -504,9 +679,15 @@ class BaseFreeTelecharger:
             parser = HTMLParser(response.text)
             page_text = parser.text()
 
+            # On garde nos propres extracteurs plutôt que le parse_release_info()
+            # partagé d'upstream : sur le champ « Langue : » de ce site, le
+            # parseur partagé ne retient QUE le premier marqueur trouvé et perd
+            # les combinaisons - « Français et Anglais » ressort « Unknown »
+            # chez lui contre « Multi (French, English) » ici (mesuré sur
+            # 21 cas réels du site, 2026-08-01). Les deux corrigent en revanche
+            # le bug de sous-chaîne (« EN » dans « TRUEFRENCH »).
             quality_match = re.search(r"Qualité\s*:\s*([^\n]+)", page_text)
-            quality_info = parse_release_info(quality_match.group(1) if quality_match else "")
-            quality = quality_info["quality"]
+            quality = self._extract_quality_from_text(quality_match.group(1) if quality_match else "")
 
             if self._is_ignored_quality(quality):
                 scraper_logger.debug(f"[Free-Telecharger] Ignoring bad quality: {quality}")
@@ -514,9 +695,8 @@ class BaseFreeTelecharger:
 
             language_match = re.search(r"Langue\s*:\s*([^\n]+)", page_text)
             lang_text = language_match.group(1) if language_match else ""
-            language_info = parse_release_info(lang_text)
-            language = language_info["language"]
-            raw_language = language_info["raw_language"]
+            language = self._extract_language_from_text(lang_text)
+            raw_language = self._extract_raw_language_from_text(lang_text)
 
             size_match = re.search(r"Taille\s*:\s*([^\n]+)", page_text)
             size = normalize_size(size_match.group(1).strip() if size_match else "Unknown")
@@ -593,6 +773,12 @@ class BaseFreeTelecharger:
         try:
             visited_pages = set()
             pages_to_process = [content_link]
+            # HTML conserve par page. Cette boucle telecharge deja chaque page
+            # pour y lire les liens vers les autres saisons/qualites ; sans ce
+            # cache, _extract_episodes_from_page re-telechargeait exactement les
+            # memes pages juste apres - chaque page etait donc recuperee DEUX
+            # fois (latence et charge sur la source doublees pour rien).
+            pages_html: Dict[str, str] = {}
 
             while pages_to_process:
                 current_link = pages_to_process.pop(0)
@@ -606,6 +792,7 @@ class BaseFreeTelecharger:
 
                 response = await self._get_source_page(current_url)
                 if response.status_code == 200:
+                    pages_html[current_link] = response.text
                     parser = HTMLParser(response.text)
 
                     other_seasons = parser.css('div.block1 a[href*=".html"]')
@@ -627,7 +814,7 @@ class BaseFreeTelecharger:
                             if any(cat in quality_link_lower for cat in ["series-", "mangas-"]):
                                 pages_to_process.append(quality_link)
 
-            all_pages = [{"page_path": page} for page in visited_pages]
+            all_pages = [{"page_path": page, "html": pages_html.get(page)} for page in visited_pages]
 
             page_tasks = [self._extract_episodes_from_page(page, title, year) for page in all_pages]
             page_results = await asyncio.gather(*page_tasks, return_exceptions=True)
@@ -656,19 +843,26 @@ class BaseFreeTelecharger:
         page_results = []
         page_path = page["page_path"]
 
-        full_url = format_url(page_path, settings.FREE_TELECHARGER_URL)
-
         try:
-            response = await self._get_source_page(full_url)
-            if response.status_code != 200:
-                return page_results
+            # HTML deja recupere par la boucle de decouverte de
+            # _extract_series_content : on evite un second telechargement de la
+            # meme page. Repli sur une requete si l'appelant ne le fournit pas
+            # (page non lue lors de la decouverte, ou appel depuis ailleurs).
+            page_url = format_url(page_path, settings.FREE_TELECHARGER_URL)
+            html = page.get("html")
+            if html is None:
+                response = await self._get_source_page(page_url)
+                if response.status_code != 200:
+                    return page_results
+                html = response.text
 
-            parser = HTMLParser(response.text)
+            parser = HTMLParser(html)
             page_text = parser.text()
 
+            # Même raison qu'au-dessus : extracteurs maison, pas le parseur
+            # partagé (il perd les combinaisons de langues sur ce site).
             quality_match = re.search(r"Qualité\s*:\s*([^\n]+)", page_text)
-            quality_info = parse_release_info(quality_match.group(1) if quality_match else "")
-            quality = quality_info["quality"]
+            quality = self._extract_quality_from_text(quality_match.group(1) if quality_match else "")
 
             if self._is_ignored_quality(quality):
                 scraper_logger.debug(f"[Free-Telecharger] Ignoring bad quality: {quality}")
@@ -676,9 +870,8 @@ class BaseFreeTelecharger:
 
             language_match = re.search(r"Langue\s*:\s*([^\n]+)", page_text)
             lang_text_s = language_match.group(1) if language_match else ""
-            language_info = parse_release_info(lang_text_s)
-            language = language_info["language"]
-            raw_language = language_info["raw_language"]
+            language = self._extract_language_from_text(lang_text_s)
+            raw_language = self._extract_raw_language_from_text(lang_text_s)
 
             size_match = re.search(r"Taille\s*:\s*([^\n]+)", page_text)
             size = normalize_size(size_match.group(1).strip() if size_match else "Unknown")
@@ -738,7 +931,7 @@ class BaseFreeTelecharger:
                     if self._is_intermediate_link(download_link):
                         resolved_links = await self._resolve_intermediate_link(
                             download_link,
-                            str(response.url),
+                            page_url,
                         )
                         for real_link, real_hoster in resolved_links:
                             result = {
