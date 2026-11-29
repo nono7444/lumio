@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Nouvel onglet « Programme » (univers TV, façon france.tv) : chaque chaîne en grande carte avec l'émission en cours (image, progression, « À suivre »), ou la soirée avec « Ce soir » ; toucher une carte lance la chaîne (serveur 3.171.0).
+
 ## 1.0.231 — 29 novembre 2026
 
 - Matchs : mes équipes trouvées plus souvent (tous les matchs ESPN du jour, Championnat des Nations de rugby, programmes du guide TV) ; les matchs terminés du jour restent affichés avec le score (« Terminés »).

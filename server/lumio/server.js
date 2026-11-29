@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.170.7';
+const VERSION = '3.171.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7157,6 +7157,89 @@ async function iptvEpgMatches() {
   iptvEpgRaw = raw;
   return [...found.values()].sort((a, b) => a.start - b.start || a.title.localeCompare(b.title));
 }
+// ——— Programme TV (onglet « Programme ») : le guide de l'IPTV par chaîne, avec une image TMDB pour les programmes ———
+const guideCache = new Map(); // id de chaîne → { at, progs }
+const guideImg = new Map(); // titre simplifié → { at, img }
+async function guideImage(title) {
+  // « Koh-Lanta, la tribu maudite - Episode 12 » → « Koh-Lanta, la tribu maudite »
+  const q = title.replace(/\s*[-:|]\s*(saison|s\d|episode|ép|épisode|partie)\b.*$/i, '').replace(/\(.*?\)/g, '').trim();
+  if (!q || q.length < 3 || /^(journal|le 13h|le 20h|jt|météo|meteo|info|programmes? de nuit|fin des programmes|tirage)/i.test(q)) return null;
+  const k = q.toLowerCase();
+  const c = guideImg.get(k);
+  if (c && Date.now() - c.at < 7 * 86400e3) return c.img;
+  let img = null;
+  try {
+    const r = await tmdbGet('/search/multi', { query: q, include_adult: 'false' });
+    const hit = (r?.results || []).find((x) => (x.media_type === 'tv' || x.media_type === 'movie') && x.backdrop_path);
+    if (hit) img = `https://image.tmdb.org/t/p/w780${hit.backdrop_path}`;
+  } catch {}
+  guideImg.set(k, { at: Date.now(), img });
+  return img;
+}
+async function iptvGuide(group) {
+  const c = iptvCfg();
+  const x = c && iptvXtreamFrom(c.url);
+  if (!x) throw new HttpError(400, 'Le programme TV demande une source IPTV Xtream envoyée au serveur');
+  const list = await iptvLoad(false);
+  if (!list.fr) list.fr = iptvCurate(list.channels);
+  const groups = [...new Set(list.fr.filter((ch) => ch.group !== '4K').map((ch) => ch.group))];
+  // Une version par chaîne (la meilleure, déjà en premier), dans l'ordre de la liste (TNT pour les généralistes)
+  const pick = new Map();
+  for (const ch of list.fr) {
+    if (ch.group !== group || pick.has(ch.base.toLowerCase())) continue;
+    const sid = (String(ch.url).match(/\/live\/[^/]+\/[^/]+\/(\d+)/) || [])[1];
+    if (sid) pick.set(ch.base.toLowerCase(), { ch, sid });
+  }
+  const chans = [...pick.values()].slice(0, 60);
+  const api = `${x.server}/player_api.php?username=${encodeURIComponent(x.user)}&password=${encodeURIComponent(x.pass)}`;
+  const now = Date.now();
+  let i = 0;
+  const worker = async () => {
+    while (i < chans.length) {
+      const { ch, sid } = chans[i++];
+      const hit = guideCache.get(ch.id);
+      if (hit && now - hit.at < 20 * 60e3 && hit.progs.some((p) => p.end > now)) continue;
+      try {
+        const j = JSON.parse(await iptvText(`${api}&action=get_short_epg&stream_id=${sid}&limit=16`));
+        const progs = (j?.epg_listings || [])
+          .map((e) => ({
+            start: (Number(e.start_timestamp) || Date.parse(String(e.start).replace(' ', 'T') + 'Z') / 1000) * 1000,
+            end: (Number(e.stop_timestamp) || Date.parse(String(e.end).replace(' ', 'T') + 'Z') / 1000) * 1000,
+            title: b64(e.title).replace(/\s+/g, ' ').trim(),
+            desc: b64(e.description).replace(/\s+/g, ' ').trim().slice(0, 280),
+          }))
+          .filter((p) => p.start && p.end && p.title && p.end > now - 60e3)
+          .sort((a, b) => a.start - b.start);
+        guideCache.set(ch.id, { at: now, progs });
+      } catch {
+        guideCache.set(ch.id, { at: now, progs: hit?.progs || [] });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, worker));
+  // Ce soir : le premier programme qui commence entre 20 h 45 et 21 h 30 (heure de Paris)
+  const paris = (t) => {
+    const [h, m] = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date(t)).split(':').map(Number);
+    return h * 60 + m;
+  };
+  const out = chans.map(({ ch }) => {
+    const progs = (guideCache.get(ch.id)?.progs || []).filter((p) => p.end > now);
+    const prime = progs.find((p) => p.start > now - 3600e3 && paris(p.start) >= 20 * 60 + 45 && paris(p.start) <= 21 * 60 + 30 && p.end - p.start >= 40 * 60e3) || null;
+    return { id: ch.id, name: ch.base, logo: ch.logo || null, progs: progs.slice(0, 8), prime };
+  });
+  // Images (programme en cours et soirée) : TMDB, 4 à la fois, gardées 7 jours
+  const want = [];
+  for (const c of out) for (const p of [c.progs[0], c.progs[1], c.prime]) if (p && !want.includes(p)) want.push(p);
+  let k = 0;
+  const imgWorker = async () => {
+    while (k < want.length) {
+      const p = want[k++];
+      p.img = await guideImage(p.title);
+    }
+  };
+  await Promise.race([Promise.all(Array.from({ length: 4 }, imgWorker)), new Promise((r) => setTimeout(r, 8000))]);
+  return { groups, channels: out };
+}
 // ——— Football : tous les matchs du jour (ESPN, gratuit et sans clé) + la chaîne française qui les diffuse (livefoot.fr) ———
 const FOOT_LEAGUES = [
   ['fra.1', 'Ligue 1'], ['fra.2', 'Ligue 2'], ['fra.coupe_de_france', 'Coupe de France'],
@@ -7990,6 +8073,14 @@ async function iptvAdminRoutes(req, res, p, user) {
       info: iptvMatchInfo,
       matches: list.map((m) => ({ ...m, live: !m.done && m.start <= now && m.end > now, hour: matchHour(m.start), channels: m.channels.map((c) => ({ ...c, url: `${base}/${c.id}.ts` })) })),
     });
+    return true;
+  }
+  // Programme TV d'une catégorie (Généralistes par défaut) : en cours, à suivre, ce soir, avec images
+  if (p === '/api/iptv/guide' && req.method === 'GET') {
+    if (user?.id) iptvUserNames.set(String(user.id), user.name || 'Membre');
+    const g = await iptvGuide(new URL(req.url, 'http://x').searchParams.get('group') || 'Généralistes');
+    const base = `${reqBase(req)}/api/iptv/r/${iptvToken(user.id)}/c`;
+    send(res, 200, { ...g, channels: g.channels.map((c) => ({ ...c, url: `${base}/${c.id}.ts` })) });
     return true;
   }
   // Annuaire des équipes (championnats + sélections) pour choisir ses équipes favorites ; gardé 7 jours
