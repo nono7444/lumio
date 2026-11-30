@@ -5,6 +5,7 @@ Les nouveautés en préparation s'écrivent sous « À venir » : à la publicat
 automatiquement avec le numéro de version et la date, et sert de notes dans l'appli, dans FlareStore et sur la Release GitHub.
 
 ## À venir
+- Serveur : module Lumio Trail (plan d'entraînement sauvegardé sur le serveur, programme du frère, messages)
 
 ## 1.0.235 — 29 novembre 2026
 

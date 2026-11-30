@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.173.1';
+const VERSION = '3.174.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -12346,6 +12346,91 @@ function profileFields(p, b) {
   }
 }
 
+// ——— Lumio Trail : plan d'entraînement, partage entre frères, messages ———
+// Un état par utilisateur (profil, objectif, planning, retours), écrit par l'appli Lumio Trail.
+const TRAIL_FILE = path.join(DATA_DIR, 'trail.json');
+let trail = readJson(TRAIL_FILE, { users: {}, messages: [] });
+if (!trail.users) trail.users = {};
+if (!Array.isArray(trail.messages)) trail.messages = [];
+const saveTrail = () => persist(TRAIL_FILE, () => trail);
+
+function trailSummary(id, u) {
+  const st = u.state || {};
+  const goal = st.goal || null;
+  const sessions = Array.isArray(st.sessions) ? st.sessions : [];
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const done = sessions.filter((x) => x.done && x.date >= weekAgo && x.date <= today);
+  const next = sessions.filter((x) => !x.done && x.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+  return {
+    id,
+    name: u.name,
+    updatedAt: u.updatedAt,
+    level: st.profile?.level || null,
+    goal: goal && { name: goal.name, date: goal.date, distance: goal.distance, dplus: goal.dplus, format: goal.format },
+    doneWeek: done.length,
+    lastDone: done.sort((a, b) => b.date.localeCompare(a.date))[0] || null,
+    next,
+    injury: st.injury && st.injury.active ? { zone: st.injury.zone, pain: st.injury.pain } : null,
+    tests: Array.isArray(st.tests) ? st.tests.slice(-10) : [],
+  };
+}
+
+async function trailRoutes(req, res, p, q, user) {
+  if (!p.startsWith('/api/trail/')) return false;
+  if (req.method === 'GET' && p === '/api/trail/state') {
+    const u = trail.users[user.id];
+    send(res, 200, { me: { id: user.id, name: user.name }, state: u ? u.state : null, updatedAt: u ? u.updatedAt : null });
+    return true;
+  }
+  if (req.method === 'PUT' && p === '/api/trail/state') {
+    const body = await readBody(req, 2 * 1024 * 1024);
+    if (!body || typeof body.state !== 'object') throw new HttpError(400, 'état manquant');
+    trail.users[user.id] = { name: user.name, state: body.state, updatedAt: new Date().toISOString() };
+    saveTrail();
+    send(res, 200, { ok: true, updatedAt: trail.users[user.id].updatedAt });
+    return true;
+  }
+  if (req.method === 'GET' && p === '/api/trail/friends') {
+    const list = Object.entries(trail.users).filter(([id]) => id !== user.id).map(([id, u]) => trailSummary(id, u));
+    send(res, 200, { friends: list });
+    return true;
+  }
+  if (req.method === 'GET' && p === '/api/trail/messages') {
+    const after = q.get('after');
+    let list = trail.messages;
+    if (after) {
+      const idx = list.findIndex((m) => m.id === after);
+      if (idx >= 0) list = list.slice(idx + 1);
+    }
+    send(res, 200, { me: { id: user.id, name: user.name }, messages: list.slice(-200) });
+    return true;
+  }
+  if (req.method === 'POST' && p === '/api/trail/messages') {
+    const body = await readBody(req);
+    const text = String(body.text || '').trim().slice(0, MAX_TEXT);
+    if (!text) throw new HttpError(400, 'message vide');
+    const ref = body.ref && typeof body.ref === 'object' ? { type: String(body.ref.type || '').slice(0, 20), id: String(body.ref.id || '').slice(0, 80), label: String(body.ref.label || '').slice(0, 120) } : undefined;
+    const msg = { id: crypto.randomUUID(), userId: user.id, name: user.name, text, ref, createdAt: new Date().toISOString() };
+    trail.messages.push(msg);
+    if (trail.messages.length > MAX_MESSAGES) trail.messages.splice(0, trail.messages.length - MAX_MESSAGES);
+    saveTrail();
+    send(res, 201, msg);
+    return true;
+  }
+  const del = p.match(/^\/api\/trail\/messages\/([\w-]+)$/);
+  if (req.method === 'DELETE' && del) {
+    const i = trail.messages.findIndex((m) => m.id === del[1]);
+    if (i < 0) throw new HttpError(404, 'introuvable');
+    if (trail.messages[i].userId !== user.id && !user.admin) throw new HttpError(403, 'interdit');
+    trail.messages.splice(i, 1);
+    saveTrail();
+    send(res, 204);
+    return true;
+  }
+  return false;
+}
+
 async function profileRoutes(req, res, p, q, user) {
   if (!p.startsWith('/api/profiles')) return false;
   // Les profils appartiennent au compte admin qui les a créés
@@ -12906,6 +12991,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     if (await twitchRoutes(req, res, p, q, user)) return;
     if (p.startsWith('/api/iptv/') && (await iptvAdminRoutes(req, res, p, user))) return;
     if (await profileRoutes(req, res, p, q, user)) return;
+    if (await trailRoutes(req, res, p, q, user)) return;
     if (await autoRoutes(req, res, p, q, user)) return;
 
     // ——— Moi : droits et quotas ———
