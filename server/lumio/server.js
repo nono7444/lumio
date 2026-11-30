@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.174.0';
+const VERSION = '3.175.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -12346,13 +12346,22 @@ function profileFields(p, b) {
   }
 }
 
-// ——— Lumio Trail : plan d'entraînement, partage entre frères, messages ———
+// ——— Lumio Trail : plan d'entraînement, partage entre frères, messages, Strava, COROS (intervals.icu), analyse IA ———
 // Un état par utilisateur (profil, objectif, planning, retours), écrit par l'appli Lumio Trail.
+// Les secrets (clé intervals.icu, jetons Strava) restent ici et ne sont jamais renvoyés aux autres.
+//
+// Variables d'environnement facultatives :
+//   STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET : appli créée sur https://www.strava.com/settings/api
+//   ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL) : analyse des séances par IA (sinon analyse automatique simple)
 const TRAIL_FILE = path.join(DATA_DIR, 'trail.json');
-let trail = readJson(TRAIL_FILE, { users: {}, messages: [] });
+let trail = readJson(TRAIL_FILE, { users: {}, messages: [], secrets: {} });
 if (!trail.users) trail.users = {};
 if (!Array.isArray(trail.messages)) trail.messages = [];
+if (!trail.secrets) trail.secrets = {};
 const saveTrail = () => persist(TRAIL_FILE, () => trail);
+const trailSecret = (id) => (trail.secrets[id] = trail.secrets[id] || {});
+const stravaStates = new Map();
+const trailCache = new Map();
 
 function trailSummary(id, u) {
   const st = u.state || {};
@@ -12373,14 +12382,224 @@ function trailSummary(id, u) {
     next,
     injury: st.injury && st.injury.active ? { zone: st.injury.zone, pain: st.injury.pain } : null,
     tests: Array.isArray(st.tests) ? st.tests.slice(-10) : [],
+    strava: Boolean(trail.secrets[id]?.strava),
   };
+}
+
+// ——— Jellyfin : connexion depuis l'appli (le serveur parle à Jellyfin en interne) ———
+async function trailJellyfinLogin(username, password) {
+  const auth = `MediaBrowser Client="Lumio Trail", Device="iPhone", DeviceId="lumio-trail-${crypto.createHash('sha1').update(String(username)).digest('hex').slice(0, 12)}", Version="${VERSION}"`;
+  const r = await fetch(`${JELLYFIN_URL}/Users/AuthenticateByName`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: auth, 'X-Emby-Authorization': auth },
+    body: JSON.stringify({ Username: String(username || ''), Pw: String(password || '') }),
+  }).catch(() => { throw new HttpError(502, 'Le serveur Lumio n’arrive pas à joindre Jellyfin'); });
+  if (r.status === 401) throw new HttpError(401, 'Identifiant ou mot de passe incorrect');
+  if (!r.ok) throw new HttpError(502, `Jellyfin a répondu ${r.status}`);
+  const j = await r.json();
+  return { token: j.AccessToken, userId: j.User?.Id, name: j.User?.Name };
+}
+
+// ——— Strava ———
+const stravaOn = () => Boolean(process.env.STRAVA_CLIENT_ID && process.env.STRAVA_CLIENT_SECRET);
+async function stravaToken(id) {
+  const s = trail.secrets[id]?.strava;
+  if (!s) return null;
+  if (s.expiresAt * 1000 > Date.now() + 60_000) return s.accessToken;
+  const r = await fetch('https://www.strava.com/oauth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_id: process.env.STRAVA_CLIENT_ID, client_secret: process.env.STRAVA_CLIENT_SECRET, grant_type: 'refresh_token', refresh_token: s.refreshToken }),
+  });
+  if (!r.ok) return null;
+  const j = await r.json();
+  Object.assign(s, { accessToken: j.access_token, refreshToken: j.refresh_token, expiresAt: j.expires_at });
+  saveTrail();
+  return s.accessToken;
+}
+async function stravaActivities(id, days = 21) {
+  const key = `strava:${id}`;
+  const hit = trailCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.data;
+  const tok = await stravaToken(id);
+  if (!tok) return null;
+  const after = Math.floor((Date.now() - days * 864e5) / 1000);
+  const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${after}&per_page=50`, { headers: { Authorization: `Bearer ${tok}` } });
+  if (!r.ok) return null;
+  const data = (await r.json()).map((a) => ({
+    source: 'strava',
+    id: String(a.id),
+    name: a.name,
+    type: a.sport_type || a.type,
+    date: String(a.start_date_local || '').slice(0, 10),
+    start: a.start_date_local,
+    distanceKm: Math.round((a.distance || 0) / 10) / 100,
+    movingMin: Math.round((a.moving_time || 0) / 60),
+    elapsedMin: Math.round((a.elapsed_time || 0) / 60),
+    dplus: Math.round(a.total_elevation_gain || 0),
+    hrAvg: a.average_heartrate ? Math.round(a.average_heartrate) : null,
+    hrMax: a.max_heartrate ? Math.round(a.max_heartrate) : null,
+    rpe: a.perceived_exertion || null,
+  }));
+  trailCache.set(key, { data, until: Date.now() + 10 * 60_000 });
+  return data;
+}
+
+// ——— intervals.icu (reçoit les activités COROS et envoie les séances au calendrier COROS) ———
+function ivlAuth(id) {
+  const s = trail.secrets[id]?.intervals;
+  if (!s?.key) throw new HttpError(400, 'Ajoute ta clé intervals.icu dans Profil > Connexions');
+  return { athlete: s.athlete || '0', headers: { Authorization: `Basic ${Buffer.from(`API_KEY:${s.key}`).toString('base64')}`, 'Content-Type': 'application/json' } };
+}
+async function ivl(id, p, init = {}) {
+  const { athlete, headers } = ivlAuth(id);
+  const r = await fetch(`https://intervals.icu/api/v1${p.replace('{a}', encodeURIComponent(athlete))}`, { ...init, headers: { ...headers, ...(init.headers || {}) } });
+  if (r.status === 401 || r.status === 403) throw new HttpError(400, 'Clé intervals.icu refusée');
+  if (!r.ok) throw new HttpError(502, `intervals.icu a répondu ${r.status}`);
+  return r.status === 204 ? null : r.json();
+}
+async function ivlActivities(id, days = 21) {
+  const key = `ivl:${id}`;
+  const hit = trailCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.data;
+  const oldest = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  const newest = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  const list = (await ivl(id, `/athlete/{a}/activities?oldest=${oldest}&newest=${newest}`)) || [];
+  const data = list.map((a) => ({
+    source: 'coros',
+    id: String(a.id),
+    name: a.name,
+    type: a.type,
+    date: String(a.start_date_local || '').slice(0, 10),
+    start: a.start_date_local,
+    distanceKm: Math.round((a.distance || 0) / 10) / 100,
+    movingMin: Math.round((a.moving_time || 0) / 60),
+    elapsedMin: Math.round((a.elapsed_time || 0) / 60),
+    dplus: Math.round(a.total_elevation_gain || 0),
+    hrAvg: a.average_heartrate ? Math.round(a.average_heartrate) : null,
+    hrMax: a.max_heartrate ? Math.round(a.max_heartrate) : null,
+    load: a.icu_training_load || null,
+    rpe: a.perceived_exertion || a.icu_rpe || null,
+    zoneTimes: Array.isArray(a.icu_hr_zone_times) ? a.icu_hr_zone_times.map((s) => Math.round(s / 60)) : null,
+  }));
+  trailCache.set(key, { data, until: Date.now() + 5 * 60_000 });
+  return data;
+}
+async function ivlIntervals(id, activityId) {
+  try {
+    const d = await ivl(id, `/activity/${encodeURIComponent(activityId)}/intervals`);
+    return (d?.icu_intervals || []).slice(0, 40).map((x) => ({
+      type: x.type, label: x.label || null, min: Math.round((x.moving_time || x.elapsed_time || 0) / 6) / 10,
+      km: Math.round((x.distance || 0) / 10) / 100, hrAvg: x.average_heartrate ? Math.round(x.average_heartrate) : null,
+      paceKmh: x.average_speed ? Math.round(x.average_speed * 36) / 10 : null, dplus: x.total_elevation_gain ? Math.round(x.total_elevation_gain) : null,
+    }));
+  } catch { return []; }
+}
+
+// ——— Analyse d'une séance ———
+function ruleAnalysis(session, act, profile) {
+  const tips = [];
+  let score = 'ok';
+  const planned = Number(session.minutes) || 0;
+  const real = act.movingMin || 0;
+  if (planned && real < planned * 0.7) { score = 'partiel'; tips.push(`Séance plus courte que prévu (${real} min au lieu de ~${planned}).`); }
+  if (planned && real > planned * 1.35) { score = 'trop'; tips.push(`Séance nettement plus longue que prévu (${real} min au lieu de ~${planned}) : attention à la fatigue.`); }
+  const easy = session.code === 'E' || session.code === 'X';
+  const hrMax = Number(profile?.hrMax) || (profile?.age ? 208 - 0.7 * Number(profile.age) : 0);
+  if (easy && act.hrAvg && hrMax && act.hrAvg > hrMax * 0.82) { score = score === 'ok' ? 'trop' : score; tips.push(`FC moyenne ${act.hrAvg} bpm, élevée pour une sortie facile : ralentis, c'est la « zone grise » qui fatigue sans faire progresser.`); }
+  if (!easy && act.zoneTimes && act.zoneTimes.slice(3).reduce((a, b) => a + b, 0) < 4) { score = score === 'ok' ? 'partiel' : score; tips.push('Peu de temps passé en zone haute : les fractions étaient peut-être trop lentes ou trop courtes.'); }
+  if (!tips.length) tips.push('Durée et intensité cohérentes avec la séance prévue. Bien joué 👌');
+  const verdict = { ok: 'Séance réussie', partiel: 'Séance partiellement réalisée', trop: 'Séance trop intense ou trop longue' }[score];
+  return { verdict, score, text: tips.join('\n'), source: 'auto' };
+}
+
+async function aiAnalysis(session, act, laps, profile, feedback) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return null;
+  const prompt = `Tu es un entraîneur de trail bienveillant et précis. Compare la séance prévue et ce que l'athlète a réellement fait (données de sa montre COROS), puis réponds en français, en 6 à 10 lignes max :
+1) une première ligne « Verdict : réussie / partiellement réussie / à revoir » ;
+2) ce qui est bien ;
+3) ce qui ne correspond pas au plan (allure, durée, intensité, récup) ;
+4) 1 à 3 conseils concrets pour la prochaine fois.
+Pas de diagnostic médical ; si l'athlète signale une douleur > 3/10, conseille de lever le pied et de consulter si ça persiste.
+
+Athlète : niveau ${profile?.level || '?'}, ${profile?.age || '?'} ans, ${profile?.weight || '?'} kg, VMA ${profile?.vma || '?'} km/h.
+Séance prévue : ${JSON.stringify({ titre: session.title, type: session.code, contenu: session.contenu, detail: session.detail, ressentiCible: session.re, dureeMin: session.minutes })}
+Activité réalisée : ${JSON.stringify(act)}
+Tours / intervalles : ${JSON.stringify(laps)}
+Ressenti noté par l'athlète : ${JSON.stringify(feedback || null)}`;
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5', max_tokens: 700, messages: [{ role: 'user', content: prompt }] }),
+  });
+  if (!r.ok) return null;
+  const j = await r.json();
+  const text = (j.content || []).map((c) => c.text || '').join('').trim();
+  if (!text) return null;
+  const first = text.split('\n')[0].toLowerCase();
+  const score = first.includes('revoir') ? 'trop' : first.includes('partiel') ? 'partiel' : 'ok';
+  return { verdict: text.split('\n')[0].replace(/^verdict\s*:\s*/i, ''), score, text: text.split('\n').slice(1).join('\n').trim(), source: 'ia' };
+}
+
+// Routes publiques (sans jeton) : connexion et retour Strava
+async function trailPublicRoutes(req, res, url) {
+  if (req.method === 'POST' && url.pathname === '/trail/login') {
+    const b = await readBody(req);
+    try {
+      send(res, 200, await trailJellyfinLogin(b.username, b.password));
+    } catch (e) {
+      send(res, e instanceof HttpError ? e.status : 502, { error: String(e.message || e) });
+    }
+    return true;
+  }
+  if (req.method === 'GET' && url.pathname === '/trail/strava/start') {
+    const user = await whoAmI(url.searchParams.get('token'));
+    if (!user || !stravaOn()) {
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(`<p style="font:18px system-ui;padding:24px">${!stravaOn() ? 'Strava n’est pas configuré sur le serveur (STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET).' : 'Session expirée, reconnecte-toi dans Lumio Trail.'}</p>`);
+      return true;
+    }
+    const state = crypto.randomUUID();
+    stravaStates.set(state, { id: user.id, until: Date.now() + 10 * 60_000 });
+    const redirect = `${publicUrl() || `https://${req.headers.host}`}/trail/strava/callback`;
+    const q = new URLSearchParams({ client_id: process.env.STRAVA_CLIENT_ID, response_type: 'code', redirect_uri: redirect, approval_prompt: 'auto', scope: 'read,activity:read_all', state });
+    res.writeHead(302, { Location: `https://www.strava.com/oauth/mobile/authorize?${q}` });
+    res.end();
+    return true;
+  }
+  if (req.method === 'GET' && url.pathname === '/trail/strava/callback') {
+    const st = stravaStates.get(url.searchParams.get('state') || '');
+    const page = (msg) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta name="viewport" content="width=device-width"><body style="background:#0c0d0d;color:#f2f3f3;font:20px system-ui;padding:32px;text-align:center"><p>${msg}</p><p style="color:#9ea3a5;font-size:16px">Tu peux revenir dans Lumio Trail.</p></body>`); };
+    if (!st || st.until < Date.now() || url.searchParams.get('error')) { page('Connexion Strava annulée ou expirée.'); return true; }
+    stravaStates.delete(url.searchParams.get('state'));
+    const r = await fetch('https://www.strava.com/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: process.env.STRAVA_CLIENT_ID, client_secret: process.env.STRAVA_CLIENT_SECRET, code: url.searchParams.get('code'), grant_type: 'authorization_code' }),
+    });
+    if (!r.ok) { page('Strava a refusé la connexion.'); return true; }
+    const j = await r.json();
+    trailSecret(st.id).strava = { accessToken: j.access_token, refreshToken: j.refresh_token, expiresAt: j.expires_at, athlete: j.athlete?.firstname || '' };
+    trailCache.delete(`strava:${st.id}`);
+    saveTrail();
+    page('✅ Strava est connecté à Lumio Trail.');
+    return true;
+  }
+  return false;
 }
 
 async function trailRoutes(req, res, p, q, user) {
   if (!p.startsWith('/api/trail/')) return false;
   if (req.method === 'GET' && p === '/api/trail/state') {
     const u = trail.users[user.id];
-    send(res, 200, { me: { id: user.id, name: user.name }, state: u ? u.state : null, updatedAt: u ? u.updatedAt : null });
+    const sec = trail.secrets[user.id] || {};
+    send(res, 200, {
+      me: { id: user.id, name: user.name },
+      state: u ? u.state : null,
+      updatedAt: u ? u.updatedAt : null,
+      links: { strava: Boolean(sec.strava), stravaAvailable: stravaOn(), intervals: Boolean(sec.intervals?.key), ai: Boolean(process.env.ANTHROPIC_API_KEY) },
+    });
     return true;
   }
   if (req.method === 'PUT' && p === '/api/trail/state') {
@@ -12391,9 +12610,68 @@ async function trailRoutes(req, res, p, q, user) {
     send(res, 200, { ok: true, updatedAt: trail.users[user.id].updatedAt });
     return true;
   }
+  if (req.method === 'DELETE' && p === '/api/trail/state') {
+    delete trail.users[user.id];
+    saveTrail();
+    send(res, 204);
+    return true;
+  }
   if (req.method === 'GET' && p === '/api/trail/friends') {
-    const list = Object.entries(trail.users).filter(([id]) => id !== user.id).map(([id, u]) => trailSummary(id, u));
+    const list = await Promise.all(Object.entries(trail.users).filter(([id]) => id !== user.id).map(async ([id, u]) => {
+      const sum = trailSummary(id, u);
+      if (sum.strava) sum.activities = ((await stravaActivities(id, 14).catch(() => null)) || []).slice(0, 8);
+      return sum;
+    }));
     send(res, 200, { friends: list });
+    return true;
+  }
+  // Clé intervals.icu (COROS) : gardée sur le serveur
+  if (req.method === 'PUT' && p === '/api/trail/intervals') {
+    const b = await readBody(req);
+    const key = String(b.key || '').trim();
+    if (!key) { delete trailSecret(user.id).intervals; saveTrail(); send(res, 204); return true; }
+    trailSecret(user.id).intervals = { key, athlete: String(b.athlete || '0').trim() || '0' };
+    trailCache.delete(`ivl:${user.id}`);
+    try { await ivl(user.id, '/athlete/{a}'); } catch (e) { delete trailSecret(user.id).intervals; saveTrail(); throw e; }
+    saveTrail();
+    send(res, 200, { ok: true });
+    return true;
+  }
+  if (req.method === 'POST' && p === '/api/trail/intervals/events') {
+    const b = await readBody(req, 512 * 1024);
+    const events = Array.isArray(b.events) ? b.events.slice(0, 120) : [];
+    if (!events.length) { send(res, 200, { count: 0 }); return true; }
+    await ivl(user.id, '/athlete/{a}/events/bulk?upsert=true', { method: 'POST', body: JSON.stringify(events) });
+    send(res, 200, { count: events.length });
+    return true;
+  }
+  if (req.method === 'DELETE' && p === '/api/trail/strava') {
+    delete trailSecret(user.id).strava;
+    saveTrail();
+    send(res, 204);
+    return true;
+  }
+  if (req.method === 'GET' && p === '/api/trail/activities') {
+    const days = Math.min(60, Number(q.get('days')) || 21);
+    const sec = trail.secrets[user.id] || {};
+    const [c, s] = await Promise.all([
+      sec.intervals?.key ? ivlActivities(user.id, days).catch((e) => ({ error: e.message })) : null,
+      sec.strava ? stravaActivities(user.id, days).catch(() => null) : null,
+    ]);
+    const coros = Array.isArray(c) ? c : [];
+    // Évite les doublons COROS / Strava (même jour, même durée à ±3 min)
+    const strava = (s || []).filter((a) => !coros.some((x) => x.date === a.date && Math.abs(x.movingMin - a.movingMin) <= 3));
+    send(res, 200, { activities: [...coros, ...strava].sort((a, b) => String(b.start).localeCompare(String(a.start))), error: c && c.error ? c.error : null });
+    return true;
+  }
+  if (req.method === 'POST' && p === '/api/trail/analyze') {
+    const b = await readBody(req, 256 * 1024);
+    const session = b.session || {};
+    const act = b.activity || {};
+    const laps = act.source === 'coros' ? await ivlIntervals(user.id, act.id) : [];
+    const profile = trail.users[user.id]?.state?.profile || {};
+    const result = (await aiAnalysis(session, act, laps, profile, b.feedback).catch(() => null)) || ruleAnalysis(session, act, profile);
+    send(res, 200, { ...result, at: new Date().toISOString() });
     return true;
   }
   if (req.method === 'GET' && p === '/api/trail/messages') {
@@ -12956,6 +13234,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     }
   }
 
+  if (url.pathname.startsWith('/trail/') && (await trailPublicRoutes(req, res, url))) return;
   if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'introuvable' });
 
   const user = await whoAmI(req.headers['x-jellyfin-token']);
