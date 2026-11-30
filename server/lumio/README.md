@@ -145,3 +145,11 @@ sudo sh /data/lumio-server/host/install-host-actions.sh   # le bouton « Mettre 
 | GET / PUT | `/api/secour/auto` | Admin : groupe de secours `{ enabled, movie: { root, folder }, tv: { root, folder } }` |
 | POST | `/api/secour/requests/:id` | Admin : passer une demande par Lumio Secour à la main |
 | POST | `/api/secour/grab` | Admin (bouton « DL ») : `{ type, tmdbId, tvdbId?, title, year, poster, seasons? }` → téléchargement direct par Lumio Secour |
+
+## Lumio Trail (facultatif)
+Le module `/api/trail` (appli Lumio Trail) marche sans réglage. Pour aller plus loin, ajoute dans `/data/.env` et le bloc `environment:` du service `lumio` :
+```
+STRAVA_CLIENT_ID=...        # https://www.strava.com/settings/api
+STRAVA_CLIENT_SECRET=...    # « Authorization Callback Domain » = lumio.wawanono.lol
+ANTHROPIC_API_KEY=...       # analyse des séances par IA (sinon analyse automatique simple)
+```
