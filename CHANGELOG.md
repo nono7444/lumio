@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.240 — 1 décembre 2026
+
 - Serveur : Lumio Trail — débrief des séances chiffré (allure et FC de chaque répétition comparées aux cibles, régularité, note sur 5), tours Strava, onglet Communauté avec kudos sur les séances
 
 ## 1.0.239 — 1 décembre 2026
