@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.177.0';
+const VERSION = '3.178.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -12504,36 +12504,135 @@ async function ivlIntervals(id, activityId) {
 }
 
 // ——— Analyse d'une séance ———
-function ruleAnalysis(session, act, profile) {
-  const tips = [];
-  let score = 'ok';
-  const planned = Number(session.minutes) || 0;
-  const real = act.movingMin || 0;
-  if (planned && real < planned * 0.7) { score = 'partiel'; tips.push(`Séance plus courte que prévu (${real} min au lieu de ~${planned}).`); }
-  if (planned && real > planned * 1.35) { score = 'trop'; tips.push(`Séance nettement plus longue que prévu (${real} min au lieu de ~${planned}) : attention à la fatigue.`); }
-  const easy = session.code === 'E' || session.code === 'X';
-  const hrMax = Number(profile?.hrMax) || (profile?.age ? 208 - 0.7 * Number(profile.age) : 0);
-  if (easy && act.hrAvg && hrMax && act.hrAvg > hrMax * 0.82) { score = score === 'ok' ? 'trop' : score; tips.push(`FC moyenne ${act.hrAvg} bpm, élevée pour une sortie facile : ralentis, c'est la « zone grise » qui fatigue sans faire progresser.`); }
-  if (!easy && act.zoneTimes && act.zoneTimes.slice(3).reduce((a, b) => a + b, 0) < 4) { score = score === 'ok' ? 'partiel' : score; tips.push('Peu de temps passé en zone haute : les fractions étaient peut-être trop lentes ou trop courtes.'); }
-  if (!tips.length) tips.push('Durée et intensité cohérentes avec la séance prévue. Bien joué 👌');
-  const verdict = { ok: 'Séance réussie', partiel: 'Séance partiellement réalisée', trop: 'Séance trop intense ou trop longue' }[score];
-  return { verdict, score, text: tips.join('\n'), source: 'auto' };
+// ——— Tours Strava (pour le débrief, comme les intervalles COROS) ———
+async function stravaLaps(id, activityId) {
+  try {
+    const tok = await stravaToken(id);
+    if (!tok) return [];
+    const r = await fetch(`https://www.strava.com/api/v3/activities/${encodeURIComponent(activityId)}/laps`, { headers: { Authorization: `Bearer ${tok}` } });
+    if (!r.ok) return [];
+    return (await r.json()).slice(0, 60).map((x) => ({
+      type: null, label: x.name || null, min: Math.round((x.moving_time || x.elapsed_time || 0) / 6) / 10,
+      km: Math.round((x.distance || 0) / 10) / 100, hrAvg: x.average_heartrate ? Math.round(x.average_heartrate) : null,
+      paceKmh: x.average_speed ? Math.round(x.average_speed * 36) / 10 : null, dplus: x.total_elevation_gain ? Math.round(x.total_elevation_gain) : null,
+    }));
+  } catch { return []; }
 }
 
-async function aiAnalysis(session, act, laps, profile, feedback) {
+// ——— Débrief chiffré : allures et FC des répétitions comparées aux cibles de la séance ———
+const fmtPace = (s) => (s ? `${Math.floor(s / 60)}'${String(Math.round(s % 60)).padStart(2, '0')}/km` : '—');
+const paceSecOf = (kmh) => (kmh > 0 ? Math.round(3600 / kmh) : null);
+function lapMetrics(session, act, laps, targets, profile) {
+  const t = targets && typeof targets === 'object' ? targets : {};
+  const work = t.work || null;
+  const hrMaxP = Number(profile?.hrMax) || (profile?.age ? Math.round(208 - 0.7 * Number(profile.age)) : 0);
+  const list = (Array.isArray(laps) ? laps : []).filter((l) => l && l.min > 0).map((l) => ({ ...l, paceSec: paceSecOf(l.paceKmh) }));
+  // Répétitions d'effort : type WORK (COROS) sinon les tours nettement plus rapides que la médiane (Strava)
+  let reps = list.filter((l) => l.type === 'WORK');
+  if (!reps.length && list.length >= 3) {
+    const sorted = list.map((l) => l.paceSec).filter(Boolean).sort((a, b) => a - b);
+    const med = sorted[Math.floor(sorted.length / 2)];
+    reps = list.filter((l) => l.paceSec && l.paceSec < med * 0.93 && l.min <= 30);
+  }
+  const intense = !['E', 'X', 'M', 'L'].includes(String(session.code || '')) && reps.length >= 2;
+  const out = { reps: [], hrMax: hrMaxP || null };
+  if (intense) {
+    out.reps = reps.slice(0, 20).map((l, i) => {
+      const r = { n: i + 1, min: l.min, km: l.km, pace: l.paceSec, hr: l.hrAvg };
+      if (work?.paceMin && work?.paceMax && l.paceSec) r.paceOk = l.paceSec < work.paceMin * 0.97 ? 'vite' : l.paceSec > work.paceMax * 1.03 ? 'lent' : 'ok';
+      if (work?.hrMin && work?.hrMax && l.hrAvg) r.hrOk = l.hrAvg < work.hrMin - 3 ? 'bas' : l.hrAvg > work.hrMax + 3 ? 'haut' : 'ok';
+      return r;
+    });
+    const paces = out.reps.map((r) => r.pace).filter(Boolean);
+    if (paces.length >= 2) {
+      const mean = paces.reduce((a, b) => a + b, 0) / paces.length;
+      const sd = Math.sqrt(paces.reduce((a, b) => a + (b - mean) ** 2, 0) / paces.length);
+      out.meanPace = Math.round(mean);
+      out.cv = Math.round((sd / mean) * 1000) / 10; // % de variation
+      out.fade = Math.round(((paces[paces.length - 1] - paces[0]) / paces[0]) * 1000) / 10; // + = plus lent à la fin
+    }
+    const hrs = out.reps.map((r) => r.hr).filter(Boolean);
+    if (hrs.length) out.meanHr = Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length);
+    if (Number(t.reps)) out.planned = Number(t.reps);
+    out.inPace = out.reps.filter((r) => r.paceOk === 'ok').length;
+    out.inHr = out.reps.filter((r) => r.hrOk === 'ok').length;
+  }
+  // Sortie facile : temps passé trop haut
+  const easy = t.easy || null;
+  if (!intense && act.zoneTimes && act.zoneTimes.length >= 3) {
+    const tot = act.zoneTimes.reduce((a, b) => a + b, 0);
+    if (tot) out.highPct = Math.round((act.zoneTimes.slice(2).reduce((a, b) => a + b, 0) / tot) * 100);
+  }
+  if (!intense && easy?.hrMax && act.hrAvg) out.easyHr = act.hrAvg > easy.hrMax + 3 ? 'haut' : 'ok';
+  if (!intense && easy?.paceMin && act.paceKmh) out.easyPace = paceSecOf(act.paceKmh);
+  out.intense = intense;
+  const planned = Number(session.minutes) || 0;
+  if (planned && act.movingMin) out.durationPct = Math.round((act.movingMin / planned) * 100);
+  return out;
+}
+function ruleAnalysis(session, act, profile, m = {}, name = '') {
+  const good = [], bad = [], tips = [];
+  let pts = 5;
+  const first = String(name || '').split(/[\s._-]/)[0];
+  if (m.durationPct) {
+    if (m.durationPct < 70) { pts -= 1.5; bad.push(`Séance plus courte que prévu (${act.movingMin} min, ${m.durationPct} % du plan).`); }
+    else if (m.durationPct > 135) { pts -= 1; bad.push(`Séance nettement plus longue que prévu (${act.movingMin} min) : attention à la fatigue.`); }
+    else good.push(`Durée respectée (${act.movingMin} min).`);
+  }
+  if (m.intense) {
+    const n = m.reps.length;
+    if (m.planned && n < m.planned) { pts -= 1; bad.push(`${n} répétitions repérées sur ${m.planned} prévues.`); }
+    else good.push(`${n} répétitions réalisées${m.meanPace ? ` à ${fmtPace(m.meanPace)} de moyenne` : ''}${m.meanHr ? `, FC ${m.meanHr} bpm` : ''}.`);
+    const fast = m.reps.filter((r) => r.paceOk === 'vite').length;
+    const slow = m.reps.filter((r) => r.paceOk === 'lent').length;
+    if (m.reps.some((r) => r.paceOk)) {
+      if (m.inPace >= n * 0.7) good.push(`Allure cible tenue sur ${m.inPace}/${n} répétitions.`);
+      if (fast > n / 3) { pts -= 1; bad.push(`${fast} répétitions trop rapides : tu pars au-dessus de l'allure cible.`); tips.push('Pars un peu plus lentement sur les premières : la séance doit se finir aussi vite qu\'elle a commencé.'); }
+      if (slow > n / 3) { pts -= 1; bad.push(`${slow} répétitions plus lentes que la cible.`); tips.push('Si l\'allure ne vient pas, raccourcis la récup ou choisis un terrain plus roulant ; en côte, fie-toi plutôt à la FC et au ressenti.'); }
+    }
+    if (m.reps.some((r) => r.hrOk)) {
+      const hi = m.reps.filter((r) => r.hrOk === 'haut').length;
+      const lo = m.reps.filter((r) => r.hrOk === 'bas').length;
+      if (m.inHr >= n * 0.7) good.push(`FC dans la zone visée sur ${m.inHr}/${n} répétitions.`);
+      if (hi > n / 3) { pts -= 0.5; bad.push(`FC au-dessus de la cible sur ${hi} répétitions.`); }
+      if (lo > n / 2) bad.push(`FC sous la cible sur ${lo} répétitions (normal sur des fractions très courtes, la FC n'a pas le temps de monter).`);
+    }
+    if (m.cv != null) {
+      if (m.cv <= 3 && !(m.fade > 5)) good.push(`Très régulier (écart ${m.cv} % entre les répétitions).`);
+      else if (m.cv > 6) { pts -= 0.5; bad.push(`Répétitions irrégulières (écart ${m.cv} %).`); }
+    }
+    if (m.fade != null && m.fade > 5) { pts -= 0.5; bad.push(`Tu ralentis de ${m.fade} % entre la première et la dernière.`); tips.push('Gère mieux le départ : vise l\'allure basse de la plage sur la première moitié.'); }
+  } else {
+    const hot = m.easyHr === 'haut' || (m.highPct != null && m.highPct > 25);
+    if (hot) { pts -= 2; bad.push(`FC trop haute pour une sortie facile${act.hrAvg ? ` (${act.hrAvg} bpm de moyenne)` : ''}${m.highPct != null ? `, ${m.highPct} % du temps au-dessus de l'endurance` : ''}.`); tips.push('Ralentis, marche dans les montées : c\'est la « zone grise » qui fatigue sans faire progresser.'); }
+    else if (act.hrAvg || m.highPct != null) good.push(`Intensité bien contrôlée${act.hrAvg ? ` (FC moyenne ${act.hrAvg} bpm)` : ''}.`);
+  }
+  pts = Math.max(1, Math.min(5, Math.round(pts)));
+  const score = pts >= 4 ? 'ok' : pts >= 3 ? 'partiel' : 'trop';
+  const head = pts >= 4 ? `Bravo${first ? ` ${first}` : ''} !` : pts === 3 ? `Pas mal${first ? ` ${first}` : ''}, mais…` : `On ajuste${first ? ` ${first}` : ''}.`;
+  if (!tips.length) tips.push(pts >= 4 ? 'Continue comme ça, et soigne ta récupération (sommeil, glucides après la séance).' : 'Reprends la même séance la semaine prochaine avant d\'augmenter.');
+  const lines = [head, ...good.map((x) => `✓ ${x}`), ...bad.map((x) => `• ${x}`), ...tips.map((x) => `→ ${x}`)];
+  const verdict = { ok: 'Séance réussie', partiel: 'Séance partiellement réalisée', trop: 'Séance à revoir' }[score];
+  return { verdict, score, note: pts, text: lines.join('\n'), source: 'auto' };
+}
+
+async function aiAnalysis(session, act, laps, profile, feedback, m = {}, name = '', targets = null) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return null;
-  const prompt = `Tu es un entraîneur de trail bienveillant et précis. Compare la séance prévue et ce que l'athlète a réellement fait (données de sa montre COROS), puis réponds en français, en 6 à 10 lignes max :
-1) une première ligne « Verdict : réussie / partiellement réussie / à revoir » ;
-2) ce qui est bien ;
-3) ce qui ne correspond pas au plan (allure, durée, intensité, récup) ;
-4) 1 à 3 conseils concrets pour la prochaine fois.
+  const prompt = `Tu es un entraîneur de trail bienveillant et précis, qui tutoie l'athlète (${String(name || '').split(/[\s._-]/)[0] || 'champion'}). Compare la séance prévue et ce qu'il a réellement fait (données de sa montre), en t'appuyant sur les CHIFFRES : allure de chaque répétition face à la plage cible, FC face à la plage cible, régularité (écart entre répétitions, ralentissement fin de séance), temps en zone haute sur les sorties faciles, durée. Cite 2 ou 3 chiffres précis. Sur terrain vallonné, l'allure compte moins que la FC et le ressenti. Réponds en français, 6 à 10 lignes max :
+1) première ligne « Verdict : réussie / partiellement réussie / à revoir — note X/5 » ;
+2) une phrase d'encouragement personnalisée (« Bravo … ! ») ;
+3) ce qui est bien, chiffres à l'appui ;
+4) ce qui ne correspond pas au plan ;
+5) 1 à 3 conseils concrets pour la prochaine fois.
 Pas de diagnostic médical ; si l'athlète signale une douleur > 3/10, conseille de lever le pied et de consulter si ça persiste.
 
 Athlète : niveau ${profile?.level || '?'}, ${profile?.age || '?'} ans, ${profile?.weight || '?'} kg, VMA ${profile?.vma || '?'} km/h.
 Séance prévue : ${JSON.stringify({ titre: session.title, type: session.code, contenu: session.contenu, detail: session.detail, ressentiCible: session.re, dureeMin: session.minutes })}
 Activité réalisée : ${JSON.stringify(act)}
+Cibles chiffrées (allures en s/km, FC en bpm) : ${JSON.stringify(targets)}
 Tours / intervalles : ${JSON.stringify(laps)}
+Mesures calculées (allures en s/km, cv = % de variation entre répétitions, fade = % de ralentissement entre la 1re et la dernière) : ${JSON.stringify(m)}
 Ressenti noté par l'athlète : ${JSON.stringify(feedback || null)}`;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -12546,7 +12645,8 @@ Ressenti noté par l'athlète : ${JSON.stringify(feedback || null)}`;
   if (!text) return null;
   const first = text.split('\n')[0].toLowerCase();
   const score = first.includes('revoir') ? 'trop' : first.includes('partiel') ? 'partiel' : 'ok';
-  return { verdict: text.split('\n')[0].replace(/^verdict\s*:\s*/i, ''), score, text: text.split('\n').slice(1).join('\n').trim(), source: 'ia' };
+  const nm = first.match(/(\d)\s*\/\s*5/);
+  return { verdict: text.split('\n')[0].replace(/^verdict\s*:\s*/i, '').replace(/\s*[—-]\s*note.*$/i, ''), score, note: nm ? Number(nm[1]) : null, text: text.split('\n').slice(1).join('\n').trim(), source: 'ia' };
 }
 
 // ——— Détail d'une activité (carte, profil, km par km) ———
@@ -12724,10 +12824,12 @@ async function trailRoutes(req, res, p, q, user) {
     const days = Math.min(60, Number(q.get('days')) || 14);
     const ids = new Set([user.id, ...Object.keys(trail.users)]);
     const all = [];
+    const avatars = {};
     await Promise.all([...ids].map(async (id) => {
       const sec = trail.secrets[id] || {};
       const st = trail.users[id]?.state || {};
-      const who = { userId: id, userName: trail.users[id]?.name || (id === user.id ? user.name : '?'), avatar: st.profile?.avatar || null };
+      const who = { userId: id, userName: trail.users[id]?.name || (id === user.id ? user.name : '?') };
+      if (st.profile?.avatar) avatars[id] = st.profile.avatar;
       const s = sec.strava ? (await stravaActivities(id, days).catch(() => null)) || [] : [];
       const c = sec.intervals?.key ? await ivlActivities(id, days).catch(() => []) : [];
       const coros = Array.isArray(c) ? c.filter((a) => !s.some((x) => x.date === a.date && Math.abs(x.movingMin - a.movingMin) <= 3)) : [];
@@ -12740,7 +12842,32 @@ async function trailRoutes(req, res, p, q, user) {
       a.kudoed = (trail.kudos[k] || []).includes(user.id);
     }
     all.sort((a, b) => String(b.start).localeCompare(String(a.start)));
-    send(res, 200, { me: { id: user.id }, activities: all.slice(0, 80) });
+    send(res, 200, { me: { id: user.id }, avatars, activities: all.slice(0, 80) });
+    return true;
+  }
+  // Communauté : séances du plan réalisées par chaque membre, avec kudos
+  if (req.method === 'GET' && p === '/api/trail/community') {
+    const days = Math.min(90, Number(q.get('days')) || 30);
+    const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+    const today = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    const avatars = {};
+    const sessions = [];
+    for (const [id, u] of Object.entries(trail.users)) {
+      const st = u.state || {};
+      if (st.profile?.avatar) avatars[id] = st.profile.avatar;
+      for (const s of Array.isArray(st.sessions) ? st.sessions : []) {
+        if (!s?.done || !s.date || s.date < since || s.date > today) continue;
+        const key = `session:${id}:${s.id}`.slice(0, 80);
+        sessions.push({
+          key, userId: id, userName: u.name || '?', date: s.date, title: s.title, code: s.code, minutes: s.minutes,
+          rpe: s.feedback?.re ?? null, pain: s.feedback?.pain ?? null, note: String(s.feedback?.note || '').slice(0, 200),
+          verdict: s.analysis?.verdict || null, score: s.analysis?.score || null, grade: s.analysis?.note ?? null,
+          lumioKudos: (trail.kudos[key] || []).map((x) => trail.users[x]?.name || '?'), kudoed: (trail.kudos[key] || []).includes(user.id),
+        });
+      }
+    }
+    sessions.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    send(res, 200, { me: { id: user.id }, avatars, sessions: sessions.slice(0, 100) });
     return true;
   }
   if (req.method === 'GET' && p === '/api/trail/activity') {
@@ -12803,10 +12930,14 @@ async function trailRoutes(req, res, p, q, user) {
     const b = await readBody(req, 256 * 1024);
     const session = b.session || {};
     const act = b.activity || {};
-    const laps = act.source === 'coros' ? await ivlIntervals(user.id, act.id) : [];
+    const laps = act.source === 'coros' ? await ivlIntervals(user.id, act.id) : act.source === 'strava' ? await stravaLaps(user.id, act.id) : [];
     const profile = trail.users[user.id]?.state?.profile || {};
-    const result = (await aiAnalysis(session, act, laps, profile, b.feedback).catch(() => null)) || ruleAnalysis(session, act, profile);
-    send(res, 200, { ...result, at: new Date().toISOString() });
+    const targets = b.targets && typeof b.targets === 'object' ? b.targets : null;
+    const m = lapMetrics(session, act, laps, targets, profile);
+    const rules = ruleAnalysis(session, act, profile, m, user.name);
+    const ai = await aiAnalysis(session, act, laps, profile, b.feedback, m, user.name, targets).catch(() => null);
+    const result = ai ? { ...ai, note: ai.note || rules.note } : rules;
+    send(res, 200, { ...result, reps: m.reps, metrics: { cv: m.cv ?? null, fade: m.fade ?? null, meanPace: m.meanPace ?? null, meanHr: m.meanHr ?? null, highPct: m.highPct ?? null, durationPct: m.durationPct ?? null }, at: new Date().toISOString() });
     return true;
   }
   if (req.method === 'GET' && p === '/api/trail/messages') {
