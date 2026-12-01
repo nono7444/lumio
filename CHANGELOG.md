@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.242 — 1 décembre 2026
+
 - Accueil : nouvelle ligne « Divertissement & replay » (Star Academy, L'amour est dans le pré… : télé-réalité et émissions françaises du moment), juste après les plateformes.
 
 - Fiche : le bouton « À voir » passe en haut à droite (en face du retour).
