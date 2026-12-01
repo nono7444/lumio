@@ -303,6 +303,7 @@ export default function Player() {
               episode: String(nxt.episode),
               // Épisode suivant en streaming s'il n'est pas sur le serveur
               stream: p.stream,
+              quality: (p as any).quality,
             },
           }),
       };

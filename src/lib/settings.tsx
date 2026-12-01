@@ -132,6 +132,8 @@ export type Settings = {
   liveLang: string;
   /** Matchs : équipes (et joueurs) favoris, rangés en tête de l'onglet Matchs */
   liveTeams?: FavTeam[];
+  /** Séries en streaming : qualité choisie (720, 1080 ou 2160 = 4K) */
+  streamQuality?: number;
   /** VPN (Proton VPN…) piloté par des raccourcis iOS autour de la Live TV */
   liveVpn: LiveVpnConfig;
   /** Calendrier et Chat retirés de la barre du bas (migration faite une fois) */

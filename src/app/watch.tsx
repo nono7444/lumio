@@ -25,6 +25,8 @@ type Params = {
   episode?: string;
   /** « 1 » : épisode absent du serveur → lecture en streaming, sans téléchargement */
   stream?: string;
+  /** Qualité du streaming : 720, 1080 ou 2160 */
+  quality?: string;
 };
 
 /**
@@ -100,7 +102,7 @@ export default function Watch() {
           const season = p.season ? Number(p.season) : ((res as any).season ?? 1);
           const episode = p.episode ? Number(p.episode) : ((res as any).episode ?? 1);
           setStep(`Recherche d’un flux pour S${season}E${episode}…`);
-          const w = await watchNowApi.start(settings, { type: 'tv', tmdbId, season, episode, title: p.title, streamOnly: true });
+          const w = await watchNowApi.start(settings, { type: 'tv', tmdbId, season, episode, title: p.title, streamOnly: true, quality: p.quality ? Number(p.quality) : undefined });
           if (cancelled.current) return;
           router.replace({
             pathname: '/player',
@@ -112,6 +114,7 @@ export default function Watch() {
               subtitle: [w.quality, w.language].filter(Boolean).join(' · ') || 'Streaming',
               start: String(w.position ?? 0),
               stream: '1',
+              quality: p.quality,
               tmdbId: String(tmdbId),
               imdb,
               series: p.title,

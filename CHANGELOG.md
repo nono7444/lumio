@@ -6,6 +6,10 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Fiche : le bouton « À voir » passe en haut à droite (en face du retour).
+- Univers dans l'ordre Films & séries · TV en direct · Livres · Livres audio · Réglages (« Lumio Auto » devient « Réglages »).
+- Séries en streaming : choix de la qualité 720p · 1080p · 4K (4K à la maison pour l'admin, toujours pour la famille par le serveur) (serveur 3.173.2).
+
 ## 1.0.240 — 1 décembre 2026
 
 - Serveur : Lumio Trail — débrief des séances chiffré (allure et FC de chaque répétition comparées aux cibles, régularité, note sur 5), tours Strava, onglet Communauté avec kudos sur les séances

@@ -10,6 +10,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { FocusPressable as Pressable } from '@/components/tv';
 import { Button, SegChip, tap } from '@/components/ui';
 import { C, R } from '@/constants/theme';
+import { lumioPlayBase, serverBase } from '@/lib/chat';
 import { useSettings } from '@/lib/settings';
 import { tmdb, tmdbImg } from '@/lib/tmdb';
 import { watchNowApi } from '@/lib/watch-now';
@@ -21,7 +22,18 @@ type Progress = { last: { season: number; episode: number; pos: number; dur: num
 const done = (x?: { pos: number; dur: number }) => !!x && x.dur > 0 && x.pos / x.dur > 0.93;
 
 export function StreamSeries({ tmdbId, title, imdb, seasons }: { tmdbId: number; title: string; imdb?: string; seasons: Season[] }) {
-  const { settings } = useSettings();
+  const { settings, update } = useSettings();
+  // Qualité : 720p / 1080p / 4K. La 4K : toujours pour la famille (par le serveur), à la maison seulement pour l'admin
+  const [home, setHome] = useState(false);
+  useEffect(() => {
+    lumioPlayBase(settings)
+      .then((b) => setHome(b !== serverBase(settings.chatUrl ?? '')))
+      .catch(() => setHome(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.chatUrl]);
+  const admin = settings.jellyfin?.isAdmin === true;
+  const qualities = [720, 1080, ...(!admin || home ? [2160] : [])];
+  const q = qualities.includes(settings.streamQuality ?? 1080) ? (settings.streamQuality ?? 1080) : 1080;
   const list = seasons.filter((s) => s.season_number > 0 && s.episode_count > 0);
   const [prog, setProg] = useState<Progress | null>(null);
   const [season, setSeason] = useState<number | null>(null);
@@ -56,7 +68,7 @@ export function StreamSeries({ tmdbId, title, imdb, seasons }: { tmdbId: number;
     tap();
     router.push({
       pathname: '/watch',
-      params: { type: 'tv', tmdbId: String(tmdbId), imdb: imdb ?? '', title, stream: '1', ...(s != null && e != null ? { season: String(s), episode: String(e) } : {}) },
+      params: { type: 'tv', tmdbId: String(tmdbId), imdb: imdb ?? '', title, stream: '1', quality: String(q), ...(s != null && e != null ? { season: String(s), episode: String(e) } : {}) },
     });
   };
 
@@ -78,6 +90,14 @@ export function StreamSeries({ tmdbId, title, imdb, seasons }: { tmdbId: number;
 
   return (
     <View style={{ gap: 14 }}>
+      {/* Qualité du streaming, gardée pour la prochaine fois */}
+      <View style={styles.qRow}>
+        {qualities.map((x) => (
+          <Pressable key={x} onPress={() => (tap(), update({ streamQuality: x }))} style={[styles.q, q === x && styles.qOn]}>
+            <Text style={[styles.qText, q === x && { color: '#000' }]}>{x === 2160 ? '4K' : `${x}p`}</Text>
+          </Pressable>
+        ))}
+      </View>
       <Button
         title={next ? `${resumeMin ? 'Continuer' : 'Lire'} S${next.s} · É${next.e}${resumeMin ? ` · ${resumeMin} min` : ''}` : 'Lire S1 · É1'}
         icon="play"
@@ -135,6 +155,10 @@ export function StreamSeries({ tmdbId, title, imdb, seasons }: { tmdbId: number;
 }
 
 const styles = StyleSheet.create({
+  qRow: { flexDirection: 'row', padding: 3, borderRadius: 12, backgroundColor: C.surfaceHigh },
+  q: { flex: 1, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  qOn: { backgroundColor: '#fff' },
+  qText: { color: C.text, fontSize: 13, fontWeight: '800' },
   ep: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 6, borderRadius: R.md },
   epNext: { backgroundColor: C.surface },
   thumb: { width: 128, aspectRatio: 16 / 9, borderRadius: 10, overflow: 'hidden', backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },

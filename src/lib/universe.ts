@@ -7,13 +7,13 @@ import { useSyncExternalStore } from 'react';
 import { IS_AUDIO, IS_BOOKS } from './variant';
 
 export type Universe = 'media' | 'auto' | 'books' | 'audio' | 'tv';
-export const UNIVERSES: { id: Universe; label: string; icon: 'film' | 'headset' | 'library' | 'tv' | 'flash'; home: string; admin?: boolean }[] = [
+export const UNIVERSES: { id: Universe; label: string; icon: 'film' | 'headset' | 'library' | 'tv' | 'flash' | 'settings'; home: string; admin?: boolean }[] = [
   { id: 'media', label: 'Films & séries', icon: 'film', home: 'index' },
-  // Lumio Auto (ancienne appli à part) : gestion du serveur, torrents, demandes, rediffusions Twitch — réservé à l'admin
-  { id: 'auto', label: 'Lumio Auto', icon: 'flash', home: 'perf', admin: true },
+  { id: 'tv', label: 'TV en direct', icon: 'tv', home: 'live' },
   { id: 'books', label: 'Livres', icon: 'library', home: 'shelf' },
   { id: 'audio', label: 'Livres audio', icon: 'headset', home: 'listen' },
-  { id: 'tv', label: 'TV', icon: 'tv', home: 'live' },
+  // Réglages (ex-Lumio Auto) : gestion du serveur, torrents, demandes, rediffusions Twitch — réservé à l'admin
+  { id: 'auto', label: 'Réglages', icon: 'settings', home: 'perf', admin: true },
 ];
 /** Onglets de chaque univers (le Profil est commun). */
 export const UNIVERSE_TABS: Record<Universe, string[]> = {

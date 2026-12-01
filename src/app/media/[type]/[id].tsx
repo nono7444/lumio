@@ -419,7 +419,6 @@ export default function MediaScreen() {
           {!Platform.isTV && jfChecked && release !== undefined && onServer && !streamSeries ? (
             <View style={styles.actionBar}>
               <Button title="Lire" icon="play" small onPress={play} style={{ flex: 1 }} />
-              <WatchlistButton item={wlItem} variant="icon" />
               {/* Admin : « DL » → qualité (4K / 1080p), puis fichiers Wawacity téléchargés par le serveur (AllDebrid) */}
               {settings.chatUrl && settings.jellyfin?.isAdmin === true ? <DlButton type={details.kind} tmdbId={tmdbId} title={title} imdb={imdbId ?? undefined} /> : null}
               {/* Déplacer (admin) : titre rangé dans le mauvais dossier → Radarr / Sonarr le déplacent */}
@@ -441,7 +440,6 @@ export default function MediaScreen() {
               notOut={notOut}
               extra={
                 <>
-                  <WatchlistButton item={wlItem} variant="icon" />
                   {settings.chatUrl && settings.jellyfin?.isAdmin === true ? <DlButton type={details.kind} tmdbId={tmdbId} title={title} imdb={imdbId ?? undefined} /> : null}
                 </>
               }
@@ -612,6 +610,12 @@ export default function MediaScreen() {
       <Pressable onPress={() => router.back()} style={[styles.back, { top: insets.top + 8 }]} hitSlop={10}>
         <Ionicons name="chevron-back" size={24} color={C.text} />
       </Pressable>
+      {/* « À voir » : en haut à droite, toujours visible */}
+      {!Platform.isTV && wlItem ? (
+        <View style={{ position: 'absolute', right: 16, top: insets.top + 8 }}>
+          <WatchlistButton item={wlItem} variant="float" />
+        </View>
+      ) : null}
     </View>
   );
 }

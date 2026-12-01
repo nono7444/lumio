@@ -3371,7 +3371,8 @@ async function watchNow(user, b) {
   if (!user.admin && config.watchMembers === false) throw new HttpError(403, 'Le streaming est réservé à l’admin : utilise « Demander ».');
   const member = !user.admin;
   // Streaming : 1080p ou 720p (la 4K est retirée, trop lourde à relayer)
-  const quality = [1080, 720].includes(Number(b.quality)) ? Number(b.quality) : Number(b.quality) === 2160 ? 1080 : null;
+  // Streaming : 720p, 1080p ou 4K (la 4K est proposée par l'appli : membres via le serveur, admin à la maison)
+  const quality = [2160, 1080, 720].includes(Number(b.quality)) ? Number(b.quality) : null;
   const qLabel = quality ? (quality === 2160 ? '4K' : `${quality}p`) : null;
   // Déjà sur Jellyfin (streaming choisi pour une autre qualité) : rien à télécharger en arrière-plan
   const present = await watchPresent(type, tmdbId, season, episode).catch(() => false);

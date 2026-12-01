@@ -9,7 +9,7 @@ import { Button, tap } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { useInWatchlist, type WatchItem } from '@/lib/watchlist';
 
-export function WatchlistButton({ item, variant = 'pill' }: { item: Omit<WatchItem, 'addedAt' | 'status'> | null; variant?: 'icon' | 'pill' }) {
+export function WatchlistButton({ item, variant = 'pill' }: { item: Omit<WatchItem, 'addedAt' | 'status'> | null; variant?: 'icon' | 'pill' | 'float' }) {
   const { on, toggle, available } = useInWatchlist(item);
   if (!available || Platform.isTV) return null;
   const press = async () => {
@@ -21,6 +21,13 @@ export function WatchlistButton({ item, variant = 'pill' }: { item: Omit<WatchIt
       toast(e?.message ?? String(e), 'error');
     }
   };
+  // En haut à droite de la fiche, en face du bouton retour
+  if (variant === 'float')
+    return (
+      <Pressable onPress={press} hitSlop={10} accessibilityLabel={on ? 'Retirer de « À voir »' : 'Ajouter à « À voir »'} style={floatStyle}>
+        <Ionicons name={on ? 'bookmark' : 'bookmark-outline'} size={20} color={on ? C.accent : C.text} />
+      </Pressable>
+    );
   if (variant === 'icon')
     return (
       <Button
@@ -45,3 +52,12 @@ const styles = StyleSheet.create({
   pillOn: { backgroundColor: '#fff' },
   text: { color: C.text, fontSize: 14, fontWeight: '700' },
 });
+
+const floatStyle = {
+  width: 40,
+  height: 40,
+  borderRadius: 20,
+  backgroundColor: 'rgba(0,0,0,0.45)',
+  alignItems: 'center' as const,
+  justifyContent: 'center' as const,
+};
