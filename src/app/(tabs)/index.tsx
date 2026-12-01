@@ -315,6 +315,39 @@ function SeasonTmdbRow({ nonce }: { nonce: number }) {
   );
 }
 
+/** Divertissement & replay : télé-réalité et émissions françaises du moment (Star Academy, L'amour est dans le pré…). */
+function ReplayRow({ nonce }: { nonce: number }) {
+  const { settings } = useSettings();
+  const badge = useLibrary();
+  const { data, loading, error } = useAsync(async () => {
+    if (!hasTmdb(settings)) return [];
+    const since = new Date(Date.now() - 120 * 86400e3).toISOString().slice(0, 10);
+    // Télé-réalité (10764) et talk-shows (10767) français, en cours de diffusion d'abord, puis les plus populaires
+    const q = (extra: Record<string, string | number>) =>
+      tmdbCall<{ results: any[] }>(settings, '/discover/tv', {
+        with_genres: '10764|10767',
+        with_origin_country: 'FR',
+        include_adult: 'false',
+        sort_by: 'popularity.desc',
+        ...extra,
+      }).then((r) => r.results ?? []);
+    const [airing, popular] = await Promise.all([q({ 'air_date.gte': since }), q({ 'vote_count.gte': 3 })]);
+    const seen = new Set<number>();
+    return [...airing, ...popular].filter((r) => r.poster_path && !seen.has(r.id) && seen.add(r.id)).slice(0, 30);
+  }, [settings.tmdbKey, nonce]);
+  const items: PosterItem[] = (data ?? []).map((r: any) => ({
+    key: `tv:${r.id}`,
+    title: r.name,
+    poster: tmdbImg(r.poster_path),
+    backdrop: r.backdrop_path ? tmdbImg(r.backdrop_path, 'w1280') : undefined,
+    ids: { tmdb: r.id, type: 'tv' },
+    badge: badge('tv', r.id),
+    onPress: () => openMedia('tv', r.id),
+  }));
+  if (!loading && !items.length) return null;
+  return <Row title="📺 Divertissement & replay" subtitle="Star Academy, L’amour est dans le pré…" items={items} loading={loading} error={error} />;
+}
+
 /** Titres les mieux notés par la famille (notes en étoiles du serveur Lumio). */
 function FamilyTopRow({ nonce }: { nonce: number }) {
   const { settings } = useSettings();
@@ -476,7 +509,13 @@ function Home() {
         {ordered.map((r, idx) => {
           const spacer = idx === 1 && withHero ? <View key="sp" style={{ height: 20 }} /> : null;
           // Plateformes (Netflix, Disney+…) : juste après le carrousel du haut
-          const platforms = (withHero ? idx === 1 : idx === 0) ? <PlatformsRow key="pf" /> : null;
+          const platforms = (withHero ? idx === 1 : idx === 0) ? (
+            <View key="pf">
+              <PlatformsRow />
+              {/* Divertissement & replay : juste après les plateformes */}
+              {!IS_AUTO ? <ReplayRow nonce={nonce} /> : null}
+            </View>
+          ) : null;
           let el: React.ReactNode = null;
           switch (r.kind) {
             case 'hero': {

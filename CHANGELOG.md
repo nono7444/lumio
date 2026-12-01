@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Accueil : nouvelle ligne « Divertissement & replay » (Star Academy, L'amour est dans le pré… : télé-réalité et émissions françaises du moment), juste après les plateformes.
+
 - Fiche : le bouton « À voir » passe en haut à droite (en face du retour).
 - Univers dans l'ordre Films & séries · TV en direct · Livres · Livres audio · Réglages (« Lumio Auto » devient « Réglages »).
 - Séries en streaming : choix de la qualité 720p · 1080p · 4K (4K à la maison pour l'admin, toujours pour la famille par le serveur) (serveur 3.178.1).
