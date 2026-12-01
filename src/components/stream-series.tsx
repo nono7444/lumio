@@ -86,6 +86,13 @@ export function StreamSeries({ tmdbId, title, imdb, seasons }: { tmdbId: number;
       }
     }
   }
+  // Fiche ouverte : l'épisode à lire est préparé tout de suite (le flux est prêt quand on touche « Lire »)
+  const prepKey = prog ? `${next?.s ?? 1}:${next?.e ?? 1}:${q}` : null;
+  useEffect(() => {
+    if (!prepKey) return;
+    watchNowApi.prepare(settings, { type: 'tv', tmdbId, season: next?.s ?? 1, episode: next?.e ?? 1, title, quality: q });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prepKey]);
   const resumeMin = last && next && next.s === last.season && next.e === last.episode && last.pos > 30 ? Math.round(last.pos / 60) : 0;
 
   return (

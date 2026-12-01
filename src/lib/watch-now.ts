@@ -35,6 +35,9 @@ export const watchNowApi = {
   /** Série en streaming : dernier épisode regardé et progression de chaque épisode (« saison:épisode ») */
   series: (s: Settings, tmdbId: number) =>
     serverCall<{ last: { season: number; episode: number; pos: number; dur: number } | null; eps: Record<string, { pos: number; dur: number }> }>(s, `/api/watch/series?tmdbId=${tmdbId}`),
+  /** Préparer un épisode en avance : la recherche du flux part tout de suite, « Lire » le retrouve prêt */
+  prepare: (s: Settings, body: { type: 'tv'; tmdbId: number; season: number; episode: number; title?: string; quality?: number }) =>
+    serverCall<{ ok: boolean }>(s, '/api/watch/prepare', { method: 'POST', body: JSON.stringify(body) }).catch(() => null),
   /** Admin : sources du streaming, allumées / éteintes */
   sources: (s: Settings, change?: { id: string; on: boolean }) =>
     serverCall<{ sources: { id: string; name: string; on: boolean }[] }>(s, '/api/watch/sources', change ? { method: 'PUT', body: JSON.stringify(change) } : undefined),

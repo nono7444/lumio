@@ -227,6 +227,7 @@ export default function Player() {
     noteTwitchProgress(p.twitch, pos, len);
     twitchApi.progress(settings, p.twitch, pos, len).catch(() => {});
   };
+  const nextPrepared = useRef(false);
   const onTime = (pos: number, paused: boolean) => {
     position.current = pos;
     const now = Date.now();
@@ -238,6 +239,13 @@ export default function Player() {
     if (p.stream === '1' && now - lastReport.current >= 20_000) {
       lastReport.current = now;
       reportStream(pos);
+      // Après 3 min d'un épisode en streaming : l'épisode suivant est préparé, il démarrera tout de suite
+      if (pos > 180 && !nextPrepared.current && p.tmdbId && p.season && p.episode) {
+        nextPrepared.current = true;
+        tmdbNextEpisode(settings, Number(p.tmdbId), Number(p.season), Number(p.episode))
+          .then((n) => n && watchNowApi.prepare(settings, { type: 'tv', tmdbId: Number(p.tmdbId), season: n.season, episode: n.episode, title: p.series ?? p.title, quality: (p as any).quality ? Number((p as any).quality) : undefined }))
+          .catch(() => {});
+      }
       return;
     }
     if (!target.current || now - lastReport.current < 10_000) return;

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.179.0';
+const VERSION = '3.179.1';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3377,7 +3377,16 @@ async function smartTmdbSearch(type, query, page) {
   return all.filter((x) => x.score >= 0.4 || first.includes(x.r)).sort((a, b) => b.score - a.score).map((x) => x.r);
 }
 
-async function watchNow(user, b) {
+// Même épisode demandé deux fois (préparation en avance puis « Lire », ou téléphone puis TV) : une seule recherche
+const watchInflight = new Map();
+function watchNow(user, b) {
+  const k = `${user.id}:${b.type}:${b.tmdbId}:${b.season || ''}:${b.episode || ''}:${b.quality || ''}`;
+  if (watchInflight.has(k)) return watchInflight.get(k);
+  const pr = watchNowRun(user, b).finally(() => setTimeout(() => watchInflight.delete(k), 1000));
+  watchInflight.set(k, pr);
+  return pr;
+}
+async function watchNowRun(user, b) {
   if (config.watchNow === false) throw new HttpError(400, 'Le bouton « Lire » des titres absents est coupé sur le serveur');
   const type = b.type === 'tv' || b.type === 'series' ? 'tv' : 'movie';
   const tmdbId = Number(b.tmdbId);
@@ -14698,6 +14707,14 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
       const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(\d+\.\d+\.\d+\.\d+|localhost)(:\d+)?$/.test(host) ? 'http' : 'https');
       return send(res, 200, await watchProbe(user, { ...(await readBody(req)), _base: host ? `${proto}://${host}` : null }));
+    }
+    // Préparer en avance (fiche ouverte, fin d'un épisode) : la recherche du flux part tout de suite, « Lire » la retrouve prête
+    if (req.method === 'POST' && p === '/api/watch/prepare') {
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+      const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(\d+\.\d+\.\d+\.\d+|localhost)(:\d+)?$/.test(host) ? 'http' : 'https');
+      const b = await readBody(req);
+      watchNow(user, { ...b, streamOnly: true, _base: host ? `${proto}://${host}` : null }).catch(() => {});
+      return send(res, 200, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/watch/now') {
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
