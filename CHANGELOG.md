@@ -5,6 +5,9 @@ Les nouveautés en préparation s'écrivent sous « À venir » : à la publicat
 automatiquement avec le numéro de version et la date, et sert de notes dans l'appli, dans FlareStore et sur la Release GitHub.
 
 ## À venir
+
+## 1.0.238 — 1 décembre 2026
+
 - Serveur : module Lumio Trail (plan d'entraînement sauvegardé sur le serveur, programme du frère, messages)
 - Serveur : Lumio Trail — connexion simplifiée, Strava, activités COROS (intervals.icu) et analyse des séances par IA
 - Serveur : Lumio Trail — fil d'activités (Strava + COROS) avec tracés et kudos, données de forme (charge, sommeil, VFC)
