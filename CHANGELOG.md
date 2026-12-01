@@ -7,6 +7,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 ## À venir
 - Serveur : module Lumio Trail (plan d'entraînement sauvegardé sur le serveur, programme du frère, messages)
 - Serveur : Lumio Trail — connexion simplifiée, Strava, activités COROS (intervals.icu) et analyse des séances par IA
+- Serveur : Lumio Trail — fil d'activités (Strava + COROS) avec tracés et kudos, données de forme (charge, sommeil, VFC)
 
 ## 1.0.235 — 29 novembre 2026
 

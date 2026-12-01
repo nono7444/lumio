@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.175.0';
+const VERSION = '3.176.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -12358,6 +12358,7 @@ let trail = readJson(TRAIL_FILE, { users: {}, messages: [], secrets: {} });
 if (!trail.users) trail.users = {};
 if (!Array.isArray(trail.messages)) trail.messages = [];
 if (!trail.secrets) trail.secrets = {};
+if (!trail.kudos) trail.kudos = {};
 const saveTrail = () => persist(TRAIL_FILE, () => trail);
 const trailSecret = (id) => (trail.secrets[id] = trail.secrets[id] || {});
 const stravaStates = new Map();
@@ -12383,6 +12384,7 @@ function trailSummary(id, u) {
     injury: st.injury && st.injury.active ? { zone: st.injury.zone, pain: st.injury.pain } : null,
     tests: Array.isArray(st.tests) ? st.tests.slice(-10) : [],
     strava: Boolean(trail.secrets[id]?.strava),
+    avatar: st.profile?.avatar || null,
   };
 }
 
@@ -12440,6 +12442,9 @@ async function stravaActivities(id, days = 21) {
     hrAvg: a.average_heartrate ? Math.round(a.average_heartrate) : null,
     hrMax: a.max_heartrate ? Math.round(a.max_heartrate) : null,
     rpe: a.perceived_exertion || null,
+    polyline: a.map?.summary_polyline || null,
+    paceKmh: a.average_speed ? Math.round(a.average_speed * 36) / 10 : null,
+    kudos: a.kudos_count || 0,
   }));
   trailCache.set(key, { data, until: Date.now() + 10 * 60_000 });
   return data;
@@ -12649,6 +12654,65 @@ async function trailRoutes(req, res, p, q, user) {
     delete trailSecret(user.id).strava;
     saveTrail();
     send(res, 204);
+    return true;
+  }
+  // Fil d'activités : Strava (et COROS) de tous les membres, avec tracé et kudos Lumio
+  if (req.method === 'GET' && p === '/api/trail/feed') {
+    const days = Math.min(60, Number(q.get('days')) || 14);
+    const ids = new Set([user.id, ...Object.keys(trail.users)]);
+    const all = [];
+    await Promise.all([...ids].map(async (id) => {
+      const sec = trail.secrets[id] || {};
+      const st = trail.users[id]?.state || {};
+      const who = { userId: id, userName: trail.users[id]?.name || (id === user.id ? user.name : '?'), avatar: st.profile?.avatar || null };
+      const s = sec.strava ? (await stravaActivities(id, days).catch(() => null)) || [] : [];
+      const c = sec.intervals?.key ? await ivlActivities(id, days).catch(() => []) : [];
+      const coros = Array.isArray(c) ? c.filter((a) => !s.some((x) => x.date === a.date && Math.abs(x.movingMin - a.movingMin) <= 3)) : [];
+      for (const a of [...s, ...coros]) all.push({ ...a, ...who });
+    }));
+    for (const a of all) {
+      const k = `${a.source}:${a.id}`;
+      a.key = k;
+      a.lumioKudos = (trail.kudos[k] || []).map((id) => trail.users[id]?.name || '?');
+      a.kudoed = (trail.kudos[k] || []).includes(user.id);
+    }
+    all.sort((a, b) => String(b.start).localeCompare(String(a.start)));
+    send(res, 200, { me: { id: user.id }, activities: all.slice(0, 80) });
+    return true;
+  }
+  if (req.method === 'POST' && p === '/api/trail/kudos') {
+    const b = await readBody(req);
+    const k = String(b.key || '').slice(0, 80);
+    if (!k) throw new HttpError(400, 'activité manquante');
+    const list = trail.kudos[k] || [];
+    trail.kudos[k] = list.includes(user.id) ? list.filter((x) => x !== user.id) : [...list, user.id];
+    saveTrail();
+    send(res, 200, { kudoed: trail.kudos[k].includes(user.id), count: trail.kudos[k].length });
+    return true;
+  }
+  // Données de forme (intervals.icu : charge, forme, sommeil, VFC, FC repos, poids) + km par semaine
+  if (req.method === 'GET' && p === '/api/trail/wellness') {
+    const days = Math.min(180, Number(q.get('days')) || 84);
+    const oldest = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+    const newest = new Date().toISOString().slice(0, 10);
+    const sec = trail.secrets[user.id] || {};
+    let wellness = [];
+    let acts = [];
+    let error = null;
+    if (sec.intervals?.key) {
+      try {
+        const w = (await ivl(user.id, `/athlete/{a}/wellness?oldest=${oldest}&newest=${newest}`)) || [];
+        wellness = w.map((x) => ({
+          date: x.id, ctl: x.ctl ?? null, atl: x.atl ?? null, ramp: x.rampRate ?? null,
+          restingHR: x.restingHR ?? null, hrv: x.hrv ?? x.hrvSDNN ?? null, sleepMin: x.sleepSecs ? Math.round(x.sleepSecs / 60) : null,
+          sleepScore: x.sleepScore ?? null, weight: x.weight ?? null, steps: x.steps ?? null, stress: x.stress ?? null, vo2max: x.vo2max ?? null,
+        }));
+        acts = await ivlActivities(user.id, days);
+      } catch (e) { error = e.message; }
+    } else if (sec.strava) {
+      acts = (await stravaActivities(user.id, days).catch(() => null)) || [];
+    } else error = 'Connecte COROS (intervals.icu) ou Strava pour voir tes données';
+    send(res, 200, { wellness, activities: acts.map(({ polyline, ...a }) => a), error });
     return true;
   }
   if (req.method === 'GET' && p === '/api/trail/activities') {
