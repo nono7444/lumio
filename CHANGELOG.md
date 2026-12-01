@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.244 — 1 décembre 2026
+
 - Streaming plus rapide : l'épisode à lire est préparé dès l'ouverture de la fiche, et l'épisode suivant pendant qu'on regarde (serveur 3.179.1).
 
 ## 1.0.243 — 1 décembre 2026
