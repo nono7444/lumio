@@ -6,6 +6,10 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- « À voir » : filtres Films · Séries · Animés · Dessins animés (Disney, Pixar…).
+- Streaming : la source s'affiche à nouveau au lancement et dans le lecteur (TorBox · YGG, AllDebrid · Wawacity · 1fichier…).
+- Réglages → Streaming : les sources du streaming avec un interrupteur vert (ON) / rouge (OFF) (serveur 3.179.0).
+
 ## 1.0.242 — 1 décembre 2026
 
 - Accueil : nouvelle ligne « Divertissement & replay » (Star Academy, L'amour est dans le pré… : télé-réalité et émissions françaises du moment), juste après les plateformes.

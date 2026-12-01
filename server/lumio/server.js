@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.178.1';
+const VERSION = '3.179.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3002,11 +3002,28 @@ async function watchCands(type, tmdbId, season, episode, title, tried, quality) 
   }
   return cands;
 }
+// Sources du streaming allumées / éteintes par l'admin (Réglages → Streaming) : config.streamOff = ['torbox', 'wawacity', …]
+const STREAM_SOURCES = [
+  ['torbox', 'TorBox (cache torrents)'],
+  ['alldebrid', 'AllDebrid (cache torrents)'],
+  ['wawacity', 'Wawacity'],
+  ['zone-telechargement', 'Zone-Téléchargement'],
+  ['webshare', 'Webshare'],
+  ['movix', 'Movix'],
+  ['free-telecharger', 'Free-Telecharger'],
+  ['darki', 'Darki'],
+];
+const streamOn = (id) => !(config.streamOff || []).includes(id);
+const secourSourceId = (src) => {
+  const x = String(src || '').toLowerCase();
+  return STREAM_SOURCES.map(([id]) => id).find((id) => x.replace(/[\s_]+/g, '-').includes(id.split('-')[0])) || x;
+};
 async function watchFind(type, tmdbId, season, episode, title, tried, quality = null, first = 'torbox') {
+  if (!streamOn('torbox') && !streamOn('alldebrid')) return null;
   const cands = await watchCands(type, tmdbId, season, episode, title, tried, quality);
   if (!cands) return null;
   const tryTorbox = async () => {
-  if (torboxKey()) {
+  if (torboxKey() && streamOn('torbox')) {
     try {
       const d = await tb('/torrents/checkcached', { query: { hash: cands.map((c) => c.hash).join(','), format: 'list', list_files: 'false' } });
       const cached = new Set((Array.isArray(d) ? d.map((x) => x && x.hash) : Object.keys(d || {})).map((h) => String(h || '').toLowerCase()));
@@ -3020,7 +3037,7 @@ async function watchFind(type, tmdbId, season, episode, title, tried, quality = 
   };
   // AllDebrid : les empreintes sont proposées, celles qui ne sont pas prêtes tout de suite sont retirées aussitôt
   const tryAlldebrid = async () => {
-  if (secourDebridKey()) {
+  if (secourDebridKey() && streamOn('alldebrid')) {
     try {
       const u = await ad('/v4/magnet/upload', { magnets: cands.map((c) => `magnet:?xt=urn:btih:${c.hash}`) });
       const ms = (u && u.magnets) || [];
@@ -3143,7 +3160,7 @@ async function watchWawacity(type, tmdbId, season, episode, quality = null) {
   const found = await secour(`/lumio/links?${new URLSearchParams(query)}`, { timeout: 90000 });
   const resOf = (l) => (/2160|4k|uhd/i.test(String(l.quality || '')) ? 2160 : /1080/.test(String(l.quality || '')) ? 1080 : /720/.test(String(l.quality || '')) ? 720 : 0);
   // Toutes les sources du moteur (fork de WAStream) : Wawacity d'abord, puis les autres sites
-  const all = rankSecourLinks((found && found.links) || []).filter((l) => (quality ? resOf(l) === quality : resOf(l) !== 2160));
+  const all = rankSecourLinks((found && found.links) || []).filter((l) => streamOn(secourSourceId(l.source)) && (quality ? resOf(l) === quality : resOf(l) !== 2160));
   const links = [...all.filter((l) => /wawa/i.test(String(l.source || ''))), ...all.filter((l) => !/wawa/i.test(String(l.source || '')))].slice(0, 5);
   for (const l of links) {
     try {
@@ -14688,6 +14705,19 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       return send(res, 200, await watchNow(user, { ...(await readBody(req)), _base: host ? `${proto}://${host}` : null }));
     }
     if (req.method === 'POST' && p === '/api/watch/progress') return send(res, 200, watchProgress(user, await readBody(req)));
+    // Admin : sources du streaming, interrupteur par source (vert = allumée, rouge = éteinte)
+    if (p === '/api/watch/sources' && (req.method === 'GET' || req.method === 'PUT')) {
+      if (!user.admin) return send(res, 403, { error: 'Réservé à l’admin' });
+      if (req.method === 'PUT') {
+        const b = await readBody(req);
+        const off = new Set(config.streamOff || []);
+        if (b.id && STREAM_SOURCES.some(([id]) => id === b.id)) b.on ? off.delete(b.id) : off.add(b.id);
+        config.streamOff = [...off];
+        saveConfig();
+        watchCache.clear();
+      }
+      return send(res, 200, { sources: STREAM_SOURCES.map(([id, name]) => ({ id, name, on: streamOn(id) })) });
+    }
     // Série en streaming : le dernier épisode regardé (pour « Continuer ») et la progression de chaque épisode
     if (req.method === 'GET' && p === '/api/watch/series') {
       const tmdbId = Number(q.get('tmdbId'));

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AnnouncementEditor } from '@/components/announcement';
 import { AppVersionSection } from '@/components/app-version';
+import { StreamSources } from '@/components/stream-sources';
 import { Button, Field, ScreenTitle, Section, SectionCollapse, SectionGroup } from '@/components/ui';
 import { C, TAB_SPACE } from '@/constants/theme';
 import { serverCall } from '@/lib/chat';
@@ -47,6 +48,13 @@ export function AutoServerScreen() {
           keyboardShouldPersistTaps="handled">
           <ScreenTitle title="Réglages" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
           <AppVersionSection />
+
+          <SectionGroup title="Streaming" id="la-grp-streaming">
+            <Section title="Sources du streaming" id="la-stream-sources">
+              <Text style={styles.help}>Vert : la source sert au streaming. Rouge : elle est sautée. Ordre : caches TorBox / AllDebrid, puis les sites.</Text>
+              <StreamSources />
+            </Section>
+          </SectionGroup>
 
           <SectionGroup title="Torrents" id="la-grp-torrents">
             <Section title="Lumio Auto" id="la-reglages">

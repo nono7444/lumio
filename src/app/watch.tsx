@@ -104,6 +104,7 @@ export default function Watch() {
           setStep(`Recherche d’un flux pour S${season}E${episode}…`);
           const w = await watchNowApi.start(settings, { type: 'tv', tmdbId, season, episode, title: p.title, streamOnly: true, quality: p.quality ? Number(p.quality) : undefined });
           if (cancelled.current) return;
+          toast(`Streaming : ${[w.service === 'torbox' ? 'TorBox' : 'AllDebrid', w.source, w.hoster].filter(Boolean).join(' · ')}`, 'info', 3500);
           router.replace({
             pathname: '/player',
             params: {
@@ -111,7 +112,14 @@ export default function Watch() {
               uri: w.url,
               hls: w.hls ? '1' : undefined,
               title: `${p.title} · S${season}E${episode}`,
-              subtitle: [w.quality, w.language].filter(Boolean).join(' · ') || 'Streaming',
+              // D'où vient le flux : « TorBox · YGG » / « AllDebrid · Wawacity · 1fichier », puis qualité et langue
+              subtitle: [
+                [w.service === 'torbox' ? 'TorBox' : w.service === 'alldebrid' ? 'AllDebrid' : w.service, w.source, w.hoster].filter(Boolean).join(' · '),
+                w.quality,
+                w.language,
+              ]
+                .filter(Boolean)
+                .join(' · ') || 'Streaming',
               start: String(w.position ?? 0),
               stream: '1',
               quality: p.quality,

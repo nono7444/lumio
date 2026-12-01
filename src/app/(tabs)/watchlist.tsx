@@ -4,23 +4,40 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FocusPressable as Pressable } from '@/components/tv';
 import { ScreenTitle, tap } from '@/components/ui';
 import { C, TAB_SPACE } from '@/constants/theme';
 import { openMedia } from '@/lib/navigation';
-import { useSettings } from '@/lib/settings';
+import { useSettings, type Settings } from '@/lib/settings';
+import { tmdb } from '@/lib/tmdb';
 import { watchlist, useWatchlist, type WatchItem } from '@/lib/watchlist';
 
-type Filter = 'all' | 'movie' | 'tv';
+type Filter = 'all' | 'movie' | 'tv' | 'anime' | 'cartoon';
 const FILTERS: [Filter, string][] = [
   ['all', 'Tout'],
   ['movie', 'Films'],
   ['tv', 'Séries'],
+  ['anime', 'Animés'],
+  ['cartoon', 'Dessins animés'],
 ];
+
+// Genre de chaque titre (TMDB, gardé pour la session) : animé japonais, dessin animé (Disney, Pixar…), ou rien
+type Kind = 'anime' | 'cartoon' | null;
+const kindCache = new Map<string, Kind>();
+async function kindOf(s: Settings, x: WatchItem): Promise<Kind> {
+  const k = `${x.type}:${x.tmdbId}`;
+  if (kindCache.has(k)) return kindCache.get(k)!;
+  const d: any = await (x.type === 'tv' ? tmdb.tv(s, x.tmdbId) : tmdb.movie(s, x.tmdbId)).catch(() => null);
+  const g = new Set(((d?.genres ?? []) as { id: number }[]).map((y) => y.id));
+  const jp = d?.original_language === 'ja' || (d?.origin_country ?? []).includes('JP');
+  const v: Kind = d && g.has(16) ? (jp ? 'anime' : 'cartoon') : null;
+  if (d) kindCache.set(k, v);
+  return v;
+}
 
 /** « 12 déc. » si la date est à venir, sinon rien */
 const soon = (d?: string | null) => {
@@ -47,7 +64,36 @@ export default function WatchlistScreen() {
   const cols = width > 1000 ? 6 : width > 700 ? 5 : 3;
   const gap = 10;
   const cardW = Math.floor((width - 32 - (cols - 1) * gap) / cols);
-  const list = useMemo(() => (items ?? []).filter((x) => filter === 'all' || x.type === filter), [items, filter]);
+  // Genres chargés en arrière-plan (une seule fois par titre)
+  const [kinds, setKinds] = useState<Record<string, Kind>>({});
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      for (const x of items ?? []) {
+        const k = `${x.type}:${x.tmdbId}`;
+        if (k in kinds) continue;
+        const v = await kindOf(settings, x);
+        if (!alive) return;
+        setKinds((o) => ({ ...o, [k]: v }));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
+  const kindOfItem = (x: WatchItem) => kinds[`${x.type}:${x.tmdbId}`] ?? null;
+  const list = useMemo(
+    () =>
+      (items ?? []).filter((x) => {
+        const k = kindOfItem(x);
+        if (filter === 'all') return true;
+        if (filter === 'anime' || filter === 'cartoon') return k === filter;
+        return x.type === filter && !k;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, filter, kinds]
+  );
   // Le dernier ajouté, en grand (avec une image de fond)
   const hero = useMemo(() => [...list].filter((x) => x.backdrop).sort((a, b) => b.addedAt.localeCompare(a.addedAt))[0] ?? null, [list]);
   const grid = useMemo(() => list.filter((x) => x !== hero), [list, hero]);
@@ -63,13 +109,13 @@ export default function WatchlistScreen() {
   const header = (
     <View style={{ paddingBottom: 14 }}>
       <ScreenTitle title="À voir" />
-      <View style={styles.seg}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 16 }}>
         {FILTERS.map(([id, label]) => (
-          <Pressable key={id} onPress={() => (tap(), setFilter(id))} style={[styles.segBtn, filter === id && styles.segOn]}>
+          <Pressable key={id} onPress={() => (tap(), setFilter(id))} style={[styles.chip, filter === id && styles.segOn]}>
             <Text style={[styles.segText, filter === id && { color: '#000' }]}>{label}</Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
       {hero ? (
         <Pressable onPress={() => openMedia(hero.type, hero.tmdbId)} onLongPress={() => remove(hero)} style={({ pressed }) => [styles.hero, pressed && { transform: [{ scale: 0.985 }] }]}>
           <Image source={{ uri: hero.backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
@@ -153,6 +199,7 @@ const styles = StyleSheet.create({
   seg: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 16, padding: 3, borderRadius: 12, backgroundColor: C.surfaceHigh },
   segBtn: { flex: 1, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: '#fff' },
+  chip: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   segText: { color: C.text, fontSize: 14, fontWeight: '700' },
   hero: { marginHorizontal: 16, aspectRatio: 16 / 9, borderRadius: 22, overflow: 'hidden', backgroundColor: C.surface, justifyContent: 'flex-end' },
   heroPoster: { width: 74, height: 111, borderRadius: 10, margin: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)' },
