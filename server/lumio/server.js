@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.176.0';
+const VERSION = '3.177.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -12484,6 +12484,8 @@ async function ivlActivities(id, days = 21) {
     hrAvg: a.average_heartrate ? Math.round(a.average_heartrate) : null,
     hrMax: a.max_heartrate ? Math.round(a.max_heartrate) : null,
     load: a.icu_training_load || null,
+    calories: a.calories || null,
+    paceKmh: a.average_speed ? Math.round(a.average_speed * 36) / 10 : null,
     rpe: a.perceived_exertion || a.icu_rpe || null,
     zoneTimes: Array.isArray(a.icu_hr_zone_times) ? a.icu_hr_zone_times.map((s) => Math.round(s / 60)) : null,
   }));
@@ -12545,6 +12547,67 @@ Ressenti noté par l'athlète : ${JSON.stringify(feedback || null)}`;
   const first = text.split('\n')[0].toLowerCase();
   const score = first.includes('revoir') ? 'trop' : first.includes('partiel') ? 'partiel' : 'ok';
   return { verdict: text.split('\n')[0].replace(/^verdict\s*:\s*/i, ''), score, text: text.split('\n').slice(1).join('\n').trim(), source: 'ia' };
+}
+
+// ——— Détail d'une activité (carte, profil, km par km) ———
+// Les flux (position, altitude, distance, temps, FC) sont réduits pour rester légers sur le téléphone.
+function activityDetailFrom({ lat, lng, alt, dist, time, hr }) {
+  const n = Math.max(lat?.length || 0, dist?.length || 0);
+  const step = Math.max(1, Math.ceil(n / 500));
+  const points = [];
+  if (lat && lng) for (let i = 0; i < lat.length; i += step) if (lat[i] != null && lng[i] != null) points.push([Math.round(lat[i] * 1e5) / 1e5, Math.round(lng[i] * 1e5) / 1e5]);
+  const profile = [];
+  if (alt && dist) for (let i = 0; i < alt.length; i += step) if (alt[i] != null && dist[i] != null) profile.push([Math.round(dist[i]) / 1000, Math.round(alt[i])]);
+  const splits = [];
+  if (dist && time) {
+    let km = 1, i0 = 0;
+    for (let i = 0; i < dist.length; i++) {
+      if (dist[i] >= km * 1000 || i === dist.length - 1) {
+        const d = (dist[i] - dist[i0]) / 1000;
+        const t = time[i] - time[i0];
+        if (d > 0.3 && t > 0) {
+          const hrs = hr ? hr.slice(i0, i + 1).filter(Boolean) : [];
+          const ups = alt ? alt.slice(i0, i + 1).reduce((acc, v, k, arr) => (k && v - arr[k - 1] > 0 ? acc + v - arr[k - 1] : acc), 0) : 0;
+          splits.push({ km: splits.length + 1, dist: Math.round(d * 100) / 100, sec: Math.round(t / d), hr: hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null, up: Math.round(ups) });
+        }
+        i0 = i;
+        km++;
+      }
+    }
+  }
+  const best = splits.filter((x) => x.dist >= 0.95).sort((a, b) => a.sec - b.sec)[0] || null;
+  return { points, profile, splits, bestKmSec: best ? best.sec : null };
+}
+
+async function activityDetail(ownerId, source, id) {
+  const key = `detail:${source}:${id}`;
+  const hit = trailCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.data;
+  let data = null;
+  if (source === 'coros') {
+    const st = await ivl(ownerId, `/activity/${encodeURIComponent(id)}/streams?types=latlng,altitude,distance,time,heartrate`).catch(() => null);
+    const get = (t) => (Array.isArray(st) ? st.find((x) => x.type === t) : null);
+    const ll = get('latlng');
+    data = activityDetailFrom({ lat: ll?.data, lng: ll?.data2, alt: get('altitude')?.data, dist: get('distance')?.data, time: get('time')?.data, hr: get('heartrate')?.data });
+    const list = (await ivlActivities(ownerId, 60).catch(() => [])) || [];
+    data.summary = list.find((a) => a.id === String(id)) || null;
+  } else if (source === 'strava') {
+    const tok = await stravaToken(ownerId);
+    if (!tok) throw new HttpError(400, 'Strava non connecté');
+    const h = { Authorization: `Bearer ${tok}` };
+    const [ar, sr] = await Promise.all([
+      fetch(`https://www.strava.com/api/v3/activities/${encodeURIComponent(id)}`, { headers: h }),
+      fetch(`https://www.strava.com/api/v3/activities/${encodeURIComponent(id)}/streams?keys=latlng,altitude,distance,time,heartrate&key_by_type=true`, { headers: h }),
+    ]);
+    const a = ar.ok ? await ar.json() : {};
+    const st = sr.ok ? await sr.json() : {};
+    const ll = st.latlng?.data || [];
+    data = activityDetailFrom({ lat: ll.map((p) => p[0]), lng: ll.map((p) => p[1]), alt: st.altitude?.data, dist: st.distance?.data, time: st.time?.data, hr: st.heartrate?.data });
+    if (!data.points.length && a.map?.polyline) data.polyline = a.map.polyline;
+    data.summary = { calories: a.calories || null, hrMax: a.max_heartrate || null, description: a.description || null, device: a.device_name || null };
+  }
+  trailCache.set(key, { data, until: Date.now() + 30 * 60_000 });
+  return data;
 }
 
 // Routes publiques (sans jeton) : connexion et retour Strava
@@ -12678,6 +12741,14 @@ async function trailRoutes(req, res, p, q, user) {
     }
     all.sort((a, b) => String(b.start).localeCompare(String(a.start)));
     send(res, 200, { me: { id: user.id }, activities: all.slice(0, 80) });
+    return true;
+  }
+  if (req.method === 'GET' && p === '/api/trail/activity') {
+    const owner = String(q.get('user') || user.id);
+    if (!trail.users[owner] && owner !== user.id) throw new HttpError(404, 'inconnu');
+    const [source, id] = String(q.get('key') || '').split(':');
+    if (!['coros', 'strava'].includes(source) || !id) throw new HttpError(400, 'activité manquante');
+    send(res, 200, await activityDetail(owner, source, id));
     return true;
   }
   if (req.method === 'POST' && p === '/api/trail/kudos') {
