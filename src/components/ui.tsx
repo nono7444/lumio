@@ -171,6 +171,7 @@ export function Row({
   loading,
   error,
   accent,
+  action,
 }: {
   title: string;
   subtitle?: string;
@@ -179,8 +180,10 @@ export function Row({
   error?: string | null;
   /** Couleur de thème (sélections de saison) */
   accent?: string;
+  /** Petit bouton à droite du titre (ex. « Modifier ») */
+  action?: { label: string; onPress: () => void };
 }) {
-  if (!loading && !error && items.length === 0) return null;
+  if (!loading && !error && items.length === 0 && !action) return null;
   return (
     <View style={{ marginBottom: 28 }}>
       <View style={styles.rowHead}>
@@ -190,7 +193,11 @@ export function Row({
           </Text>
           {subtitle ? <Text style={styles.rowSub}>{subtitle}</Text> : null}
         </View>
-          {!loading && !error && (
+          {action ? (
+          <Pressable onPress={action.onPress} hitSlop={10} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.1)' }}>
+            <Text style={{ color: C.text, fontSize: 12, fontWeight: '700' }}>{action.label}</Text>
+          </Pressable>
+        ) : !loading && !error && (
           <View style={styles.rowMore}>
             <Ionicons name="chevron-forward" size={15} color={C.textDim} />
           </View>

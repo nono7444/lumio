@@ -431,7 +431,7 @@ export default function MediaScreen() {
           {/* Titre absent : un seul bouton, « Lire » (streaming ou demande) ; la section des demandes ne reste que pour une série déjà en partie sur le serveur (saisons manquantes) */}
           {/* Série : « Continuer » en streaming et les épisodes ; « Télécharger » reste en dessous */}
           {streamSeries && details.kind === 'tv' ? (
-            <StreamSeries tmdbId={tmdbId} title={title} imdb={imdbId ?? undefined} seasons={details.data.seasons} />
+            <StreamSeries tmdbId={tmdbId} title={title} imdb={imdbId ?? undefined} seasons={details.data.seasons} show={(d.genres ?? []).some((g: any) => g.id === 10764 || g.id === 10767)} />
           ) : null}
           {serverReq && !Platform.isTV && jfChecked && release !== undefined ? (
             <RequestSection

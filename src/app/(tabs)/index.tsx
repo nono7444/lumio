@@ -1,3 +1,4 @@
+import { ReplayEditor } from '@/components/replay-editor';
 import { HomeShortcuts } from '@/components/home-shortcuts';
 import { PlatformsRow } from '@/components/platforms-row';
 import { ProfileRank } from '@/components/rank-shield';
@@ -335,7 +336,11 @@ function ReplayRow({ nonce }: { nonce: number }) {
     const seen = new Set<number>();
     return [...airing, ...popular].filter((r) => r.poster_path && !seen.has(r.id) && seen.add(r.id)).slice(0, 30);
   }, [settings.tmdbKey, nonce]);
-  const items: PosterItem[] = (data ?? []).map((r: any) => ({
+  const [edit, setEdit] = useState(false);
+  const mine = settings.replayShows ?? [];
+  // Émissions choisies : seules elles s'affichent (sinon la sélection automatique)
+  const src: any[] = mine.length ? mine.map((m) => ({ id: m.id, name: m.name, poster_path: m.poster })) : (data ?? []);
+  const items: PosterItem[] = src.map((r: any) => ({
     key: `tv:${r.id}`,
     title: r.name,
     poster: tmdbImg(r.poster_path),
@@ -344,8 +349,19 @@ function ReplayRow({ nonce }: { nonce: number }) {
     badge: badge('tv', r.id),
     onPress: () => openMedia('tv', r.id),
   }));
-  if (!loading && !items.length) return null;
-  return <Row title="📺 Divertissement & replay" subtitle="Star Academy, L’amour est dans le pré…" items={items} loading={loading} error={error} />;
+  return (
+    <>
+      <Row
+        title="📺 Divertissement & replay"
+        subtitle={mine.length ? 'Mes émissions' : 'Star Academy, L’amour est dans le pré…'}
+        items={items}
+        loading={!mine.length && loading}
+        error={mine.length ? null : error}
+        action={{ label: 'Modifier', onPress: () => setEdit(true) }}
+      />
+      <ReplayEditor visible={edit} onClose={() => setEdit(false)} suggestions={(data ?? []).map((r: any) => ({ id: r.id, name: r.name, poster: r.poster_path ?? null }))} />
+    </>
+  );
 }
 
 /** Titres les mieux notés par la famille (notes en étoiles du serveur Lumio). */

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.179.1';
+const VERSION = '3.180.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2959,6 +2959,53 @@ function streamToken(url, who, name) {
 }
 /** Versions du site pour ce titre : la mieux classée qui est en cache TorBox (lien direct) ou AllDebrid (relayé) → { rel, hash, via, adId } ou null.
  *  Seule l'empreinte part chez TorBox / AllDebrid, jamais le .torrent ni la clé du site. */
+// Liste des épisodes trouvés sur les indexeurs (numérotation des sites), gardée 1 h
+const watchEpsCache = new Map();
+async function watchIndexerEpisodes(tmdbId, title) {
+  const key = `${tmdbId}:${title.toLowerCase()}`;
+  const hit = watchEpsCache.get(key);
+  if (hit && Date.now() - hit.at < 3600e3) return hit.out;
+  let item = findItem('tv', tmdbId);
+  if (!item) {
+    item = { id: 'watch', type: 'tv', tmdbId, title: title || `#${tmdbId}`, seasons: [], requestIds: [] };
+    try { await autoMeta(item, true); } catch {}
+  }
+  const names = [...new Set([title, item.title, item.originalTitle].filter(Boolean))];
+  const norm = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const wanted = names.map(norm).filter(Boolean);
+  const eps = new Map(); // saison → Map(épisode → nb de versions)
+  const ixs = autoIndexers().filter((ix) => ix.enabled !== false && ix.search !== false);
+  await Promise.all(ixs.map(async (ix) => {
+    try {
+      await idxCaps(ix);
+      const steps = [];
+      const byId = autoIdQuery(ix, item, { kind: 'series' });
+      if (byId) steps.push(byId);
+      for (const n of names.slice(0, 2)) steps.push({ mode: 'search', q: n });
+      for (const st of steps) {
+        for (const offset of [0, 100]) {
+          const r = await idxQuery(ix, { q: st.q || '', cats: catsFor(ix, item), mode: st.mode, ids: st.ids || {}, offset });
+          for (const rel of r.items || []) {
+            const pr = autoParse(rel.title);
+            if (pr.season == null || pr.episode == null || pr.pack) continue;
+            // Recherche par nom : le nom de la version doit commencer par le titre de l’émission
+            const nt = norm(rel.title);
+            if (!st.ids && !wanted.some((w) => nt.startsWith(w))) continue;
+            if (!eps.has(pr.season)) eps.set(pr.season, new Map());
+            const m = eps.get(pr.season);
+            for (let e = pr.episode; e <= (pr.episodeEnd || pr.episode); e++) m.set(e, (m.get(e) || 0) + 1);
+          }
+          if (!r.items || r.items.length < 100) break;
+        }
+      }
+    } catch {}
+  }));
+  const seasons = [...eps.entries()].sort((a, b) => b[0] - a[0]).map(([season, m]) => ({ season, episodes: [...m.entries()].sort((a, b) => a[0] - b[0]).map(([episode, count]) => ({ episode, count })) }));
+  const out = { seasons };
+  if (seasons.length) watchEpsCache.set(key, { at: Date.now(), out });
+  return out;
+}
+
 async function watchCands(type, tmdbId, season, episode, title, tried, quality) {
   let item = findItem(type, tmdbId);
   if (!item) {
@@ -14736,6 +14783,10 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       return send(res, 200, { sources: STREAM_SOURCES.map(([id, name]) => ({ id, name, on: streamOn(id) })) });
     }
     // Série en streaming : le dernier épisode regardé (pour « Continuer ») et la progression de chaque épisode
+    // Émissions (Star Academy…) : saisons / épisodes tels que les sites les numérotent (C411 : S14E01…), pas TMDB
+    if (req.method === 'GET' && p === '/api/watch/episodes') {
+      return send(res, 200, await watchIndexerEpisodes(Number(q.get('tmdbId')), String(q.get('title') || '')));
+    }
     if (req.method === 'GET' && p === '/api/watch/series') {
       const tmdbId = Number(q.get('tmdbId'));
       const eps = {};

@@ -21,7 +21,7 @@ type Progress = { last: { season: number; episode: number; pos: number; dur: num
 
 const done = (x?: { pos: number; dur: number }) => !!x && x.dur > 0 && x.pos / x.dur > 0.93;
 
-export function StreamSeries({ tmdbId, title, imdb, seasons }: { tmdbId: number; title: string; imdb?: string; seasons: Season[] }) {
+export function StreamSeries({ tmdbId, title, imdb, seasons, show }: { tmdbId: number; title: string; imdb?: string; seasons: Season[]; show?: boolean }) {
   const { settings, update } = useSettings();
   // Qualité : 720p / 1080p / 4K. La 4K : toujours pour la famille (par le serveur), à la maison seulement pour l'admin
   const [home, setHome] = useState(false);
@@ -34,7 +34,20 @@ export function StreamSeries({ tmdbId, title, imdb, seasons }: { tmdbId: number;
   const admin = settings.jellyfin?.isAdmin === true;
   const qualities = [720, 1080, ...(!admin || home ? [2160] : [])];
   const q = qualities.includes(settings.streamQuality ?? 1080) ? (settings.streamQuality ?? 1080) : 1080;
-  const list = seasons.filter((s) => s.season_number > 0 && s.episode_count > 0);
+  // Émission (Star Academy…) : saisons et épisodes tels que les sites les numérotent (S14E01…), TMDB ne suit pas
+  const [idx, setIdx] = useState<{ season: number; episodes: { episode: number; count: number }[] }[] | null>(show ? null : []);
+  useEffect(() => {
+    if (!show) return;
+    watchNowApi
+      .episodes(settings, tmdbId, title)
+      .then((r) => setIdx(r.seasons ?? []))
+      .catch(() => setIdx([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, tmdbId]);
+  const fromIdx = !!idx && idx.length > 0;
+  const list: Season[] = fromIdx
+    ? idx!.map((x) => ({ season_number: x.season, episode_count: Math.max(...x.episodes.map((e) => e.episode)) }))
+    : seasons.filter((s) => s.season_number > 0 && s.episode_count > 0);
   const [prog, setProg] = useState<Progress | null>(null);
   const [season, setSeason] = useState<number | null>(null);
   const [eps, setEps] = useState<Ep[] | null>(null);
@@ -51,18 +64,23 @@ export function StreamSeries({ tmdbId, title, imdb, seasons }: { tmdbId: number;
   );
   // Saison affichée : celle en cours, sinon la première
   useEffect(() => {
-    if (season == null && prog) setSeason(prog.last?.season && list.some((s) => s.season_number === prog.last!.season) ? prog.last.season : (list[0]?.season_number ?? 1));
+    if (season == null && prog && idx) setSeason(prog.last?.season && list.some((s) => s.season_number === prog.last!.season) ? prog.last.season : (list[0]?.season_number ?? 1));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prog]);
+  }, [prog, idx]);
   useEffect(() => {
     if (season == null) return;
     setEps(null);
+    if (fromIdx) {
+      const ss = idx!.find((x) => x.season === season);
+      setEps((ss?.episodes ?? []).slice().reverse().map((e) => ({ episode_number: e.episode, name: `Épisode ${e.episode}`, overview: `${e.count} version${e.count > 1 ? 's' : ''} trouvée${e.count > 1 ? 's' : ''}` })));
+      return;
+    }
     tmdb
       .season(settings, tmdbId, season)
       .then((s: any) => setEps((s?.episodes ?? []) as Ep[]))
       .catch(() => setEps([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [season, tmdbId]);
+  }, [season, tmdbId, fromIdx]);
 
   const open = (s?: number, e?: number) => {
     tap();
@@ -86,8 +104,10 @@ export function StreamSeries({ tmdbId, title, imdb, seasons }: { tmdbId: number;
       }
     }
   }
+  // Émission jamais regardée : la saison en cours (la plus récente), dès son premier épisode trouvé
+  if (!next && fromIdx) next = { s: idx![0].season, e: idx![0].episodes[0]?.episode ?? 1 };
   // Fiche ouverte : l'épisode à lire est préparé tout de suite (le flux est prêt quand on touche « Lire »)
-  const prepKey = prog ? `${next?.s ?? 1}:${next?.e ?? 1}:${q}` : null;
+  const prepKey = prog && idx ? `${next?.s ?? 1}:${next?.e ?? 1}:${q}` : null;
   useEffect(() => {
     if (!prepKey) return;
     watchNowApi.prepare(settings, { type: 'tv', tmdbId, season: next?.s ?? 1, episode: next?.e ?? 1, title, quality: q });

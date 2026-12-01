@@ -6,6 +6,9 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Accueil « Divertissement & replay » : bouton Modifier pour choisir ses émissions (ex. Star Academy seule).
+- Émissions (Star Academy…) : saisons et épisodes numérotés comme sur les sites (S14E01…), pour trouver les liens du streaming (serveur 3.180.0).
+
 ## 1.0.244 — 1 décembre 2026
 
 - Streaming plus rapide : l'épisode à lire est préparé dès l'ouverture de la fiche, et l'épisode suivant pendant qu'on regarde (serveur 3.179.1).
