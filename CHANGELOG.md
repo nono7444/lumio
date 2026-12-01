@@ -5,6 +5,9 @@ Les nouveautés en préparation s'écrivent sous « À venir » : à la publicat
 automatiquement avec le numéro de version et la date, et sert de notes dans l'appli, dans FlareStore et sur la Release GitHub.
 
 ## À venir
+
+## 1.0.239 — 1 décembre 2026
+
 - Serveur : Lumio Trail — détail des activités (carte, altitude, km par km) pour COROS et Strava
 
 ## 1.0.238 — 1 décembre 2026
