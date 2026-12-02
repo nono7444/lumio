@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Épisode encore listé par Jellyfin mais disparu du disque (Lire, liste des épisodes, Reprendre) : lecture en streaming automatique, et Jellyfin refait le tour de la bibliothèque (serveur 3.181.0).
+
 ## 1.0.250 — 2 décembre 2026
 
 - Série en partie sur le serveur : si un épisode listé par Jellyfin ne se lit plus (fichier supprimé), Lumio passe tout seul en streaming.

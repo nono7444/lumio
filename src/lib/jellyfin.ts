@@ -443,6 +443,17 @@ export const jf = {
     return run(new Date().getFullYear());
   },
 
+  /** Le fichier vidéo existe-t-il encore sur le disque ? (Jellyfin garde les épisodes supprimés tant qu'il n'a pas refait le tour) */
+  fileExists: async (s: Settings, id: string) => {
+    const { j } = api(s);
+    try {
+      const r = await fetch(`${j.url}/Videos/${id}/stream?static=true&api_key=${j.token}`, { headers: { Range: 'bytes=0-0' } });
+      return r.ok;
+    } catch {
+      return true; // serveur injoignable : ce n'est pas un fichier disparu
+    }
+  },
+
   item: (s: Settings, id: string) => {
     const { j, get } = api(s);
     return get<JfItem>(`/Users/${j.userId}/Items/${id}`);

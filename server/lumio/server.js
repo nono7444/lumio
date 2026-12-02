@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.180.2';
+const VERSION = '3.181.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -474,6 +474,7 @@ let libraryPending = null;
 
 // ——— Contenu déjà présent dans Jellyfin (y compris ce qui n'est pas géré par Radarr / Sonarr) ———
 let jfIndexToken = null;
+let missingScanAt = 0;
 let jfAdminToken = null; // jeton d'un admin (sous-titres : il faut le droit de les gérer)
 async function loadJfIndex() {
   const token = process.env.JELLYFIN_API_KEY || jfIndexToken;
@@ -14237,6 +14238,15 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     // Jellyfin : redémarrage et scan via son API, avec le jeton de l'admin.
     // Machine : le conteneur ne peut pas redémarrer le PC lui-même ; il dépose une demande dans DATA_DIR/host-actions/,
     // qu'un petit service systemd de la machine surveille (voir README du serveur : lumio-host-actions).
+    // Un membre tombe sur un fichier disparu du disque : Jellyfin refait le tour de la bibliothèque (au plus toutes les 10 min)
+    if (req.method === 'POST' && p === '/api/library/missing') {
+      const token = process.env.JELLYFIN_API_KEY || jfAdminToken || jfIndexToken;
+      if (token && Date.now() - missingScanAt > 600e3) {
+        missingScanAt = Date.now();
+        fetch(`${JELLYFIN_URL}/Library/Refresh`, { method: 'POST', headers: jfHeaders(token) }).catch(() => {});
+      }
+      return send(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && p === '/api/admin/jellyfin/scan') {
       requireAdmin(user);
       const r = await fetch(`${JELLYFIN_URL}/Library/Refresh`, { method: 'POST', headers: jfHeaders(user.token) });

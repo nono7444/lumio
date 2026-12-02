@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CastIcon, CastingScreen, guessContentType, useCasting } from '@/components/players/cast';
 import { MpvPlayer } from '@/components/players/mpv-player';
 import { NativePlayer } from '@/components/players/native-player';
-import { Toasts } from '@/components/toast';
+import { Toasts, toast } from '@/components/toast';
 import { GOOGLE_COLORS, GoogleSpinner } from '@/components/google-spinner';
 import { noteTwitchProgress, twitchApi } from '@/lib/twitch';
 import { Button } from '@/components/ui';
@@ -183,7 +183,7 @@ export default function Player() {
           throw new Error('Aucune source à lire');
         }
       } catch (e: any) {
-        if (!cancelled && !streamInstead()) setError(e?.message ?? String(e));
+        if (!cancelled && !streamInstead(e?.message ?? String(e))) setError(e?.message ?? String(e));
       }
     })();
     return () => {
@@ -192,15 +192,35 @@ export default function Player() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, attempt, quality, altIdx]);
 
-  // Fichier Jellyfin illisible (série supprimée du disque mais encore listée) : on relance l'épisode en streaming
+  // Fichier Jellyfin illisible (série retirée du disque mais encore listée par Jellyfin) : l'épisode repart en streaming
   const fellBack = useRef(false);
-  function streamInstead() {
-    if (p.kind !== 'jellyfin' || p.fallback !== '1' || !p.tmdbId || !p.season || fellBack.current) return false;
+  function streamInstead(msg: string) {
+    if (p.kind !== 'jellyfin' || !p.itemId || fellBack.current || !settings.chatUrl) return false;
     fellBack.current = true;
-    router.replace({
-      pathname: '/watch',
-      params: { type: 'tv', tmdbId: p.tmdbId, imdb: p.imdb ?? '', title: p.series ?? p.title ?? '', season: p.season, episode: p.episode ?? '1', stream: '1', nojf: '1', quality: p.quality },
-    });
+    (async () => {
+      // Le fichier est bien là (souci de format…) : on garde l'écran d'erreur et ses solutions
+      if (await jf.fileExists(settings, p.itemId!)) throw new Error('fichier présent');
+      toast('Fichier absent du serveur : lecture en streaming', 'info', 3000);
+      serverCall(settings, '/api/library/missing', { method: 'POST' }).catch(() => {});
+      let tmdbId = p.fallback === '1' ? p.tmdbId : undefined;
+      let season = p.season;
+      let episode = p.episode;
+      let series = p.series;
+      if (!tmdbId) {
+        const ep = await jf.item(settings, p.itemId!);
+        if (ep.Type !== 'Episode' || !ep.SeriesId) throw new Error('pas un épisode');
+        const sh = await jf.item(settings, ep.SeriesId);
+        tmdbId = sh.ProviderIds?.Tmdb;
+        season = String(ep.ParentIndexNumber ?? 1);
+        episode = String(ep.IndexNumber ?? 1);
+        series = sh.Name;
+      }
+      if (!tmdbId) throw new Error('série inconnue');
+      router.replace({
+        pathname: '/watch',
+        params: { type: 'tv', tmdbId, imdb: p.imdb ?? '', title: series ?? p.title ?? '', season: season ?? '1', episode: episode ?? '1', stream: '1', nojf: '1', quality: p.quality },
+      });
+    })().catch(() => setError(msg));
     return true;
   }
 
@@ -210,7 +230,7 @@ export default function Player() {
       setAltIdx((i) => i + 1);
       return;
     }
-    if (streamInstead()) return;
+    if (streamInstead(msg)) return;
     setError(msg);
   };
 
