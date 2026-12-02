@@ -23,7 +23,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Sans le module Gradle « foojay » (inutile ici : Java 17 est déjà installé, et son dépôt tombe parfois)
+      - name: "Sans le module Gradle foojay (Java 17 est déjà installé, son dépôt tombe parfois)"
         run: sed -i '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
       - run: npm run typecheck
 
@@ -47,7 +47,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Sans le module Gradle « foojay » (inutile ici : Java 17 est déjà installé, et son dépôt tombe parfois)
+      - name: "Sans le module Gradle foojay (Java 17 est déjà installé, son dépôt tombe parfois)"
         run: sed -i '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
       - name: Numéro de version (1.0.<n° de build>) pour la détection des mises à jour
         run: |
@@ -113,7 +113,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm ci
-      - name: Sans le module Gradle « foojay » (inutile ici : Java 17 est déjà installé, et son dépôt tombe parfois)
+      - name: "Sans le module Gradle foojay (Java 17 est déjà installé, son dépôt tombe parfois)"
         run: sed -i '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
       - name: Numéro de version (1.0.<n° de build>)
         run: node -e "const f='app.json';const a=require('./'+f);a.expo.version='1.0.${{ github.run_number }}';a.expo.android.versionCode=${{ github.run_number }};require('fs').writeFileSync(f,JSON.stringify(a,null,2))"
