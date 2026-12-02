@@ -27,6 +27,8 @@ type Params = {
   stream?: string;
   /** Qualité du streaming : 720, 1080 ou 2160 */
   quality?: string;
+  /** « 1 » : ne pas lire le fichier Jellyfin (il vient d'échouer) */
+  nojf?: string;
 };
 
 /**
@@ -73,7 +75,7 @@ export default function Watch() {
         if (cancelled.current) return;
 
         // ——— Disponible sur Jellyfin (bouton « Lire ») ———
-        if (res.kind === 'jellyfin') {
+        if (res.kind === 'jellyfin' && p.nojf !== '1') {
           const it = res.item;
           // Commencé en streaming avant l'arrivée du fichier : on reprend à la position gardée par le serveur
           let streamPos = 0;
@@ -92,6 +94,10 @@ export default function Watch() {
               title: it.Type === 'Episode' ? `${it.SeriesName ?? p.title} · S${it.ParentIndexNumber}E${it.IndexNumber}` : it.Name,
               subtitle: it.Type === 'Episode' ? it.Name : String(it.ProductionYear ?? ''),
               start: res.resume ? String((it.UserData?.PlaybackPositionTicks ?? 0) / 10_000_000) : String(streamPos),
+              // Lancé depuis la liste du streaming : si le fichier ne se lit pas, retour au streaming
+              ...(p.stream === '1' && it.Type === 'Episode'
+                ? { fallback: '1', tmdbId: String(tmdbId), imdb, series: p.title, season: String(it.ParentIndexNumber ?? 1), episode: String(it.IndexNumber ?? 1), quality: p.quality }
+                : {}),
             },
           });
           return;

@@ -49,6 +49,9 @@ type Params = {
   series?: string;
   season?: string;
   episode?: string;
+  /** « 1 » : épisode lancé depuis le streaming mais trouvé sur Jellyfin → si le fichier ne se lit pas, on repasse en streaming */
+  fallback?: string;
+  quality?: string;
 };
 
 type NextUp = { label: string; go: () => void };
@@ -180,7 +183,7 @@ export default function Player() {
           throw new Error('Aucune source à lire');
         }
       } catch (e: any) {
-        if (!cancelled) setError(e?.message ?? String(e));
+        if (!cancelled && !streamInstead()) setError(e?.message ?? String(e));
       }
     })();
     return () => {
@@ -189,12 +192,25 @@ export default function Player() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, attempt, quality, altIdx]);
 
+  // Fichier Jellyfin illisible (série supprimée du disque mais encore listée) : on relance l'épisode en streaming
+  const fellBack = useRef(false);
+  function streamInstead() {
+    if (p.kind !== 'jellyfin' || p.fallback !== '1' || !p.tmdbId || !p.season || fellBack.current) return false;
+    fellBack.current = true;
+    router.replace({
+      pathname: '/watch',
+      params: { type: 'tv', tmdbId: p.tmdbId, imdb: p.imdb ?? '', title: p.series ?? p.title ?? '', season: p.season, episode: p.episode ?? '1', stream: '1', nojf: '1', quality: p.quality },
+    });
+    return true;
+  }
+
   // Erreur de lecture : on passe à la source suivante s'il y en a une, sinon on affiche l'erreur
   const onPlayError = (msg: string) => {
     if (p.kind !== 'jellyfin' && altIdx < sourceCount - 1) {
       setAltIdx((i) => i + 1);
       return;
     }
+    if (streamInstead()) return;
     setError(msg);
   };
 
