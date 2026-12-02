@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.250 — 2 décembre 2026
+
 - Série en partie sur le serveur : si un épisode listé par Jellyfin ne se lit plus (fichier supprimé), Lumio passe tout seul en streaming.
 
 - Lumio TV et appli : une série dont les fichiers ont été supprimés n'est plus « Disponible » et se lit en streaming (serveur 3.180.2).
