@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.180.0';
+const VERSION = '3.180.1';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3016,9 +3016,27 @@ async function watchCands(type, tmdbId, season, episode, title, tried, quality) 
   // Qualité choisie : copie du titre avec sa propre résolution (le suivi de Lumio Auto n'est pas touché)
   if (quality) item = { ...item, _res: quality };
   const want = type === 'movie' ? { kind: 'movie' } : { kind: 'episode', season, episode };
-  const { results } = await autoSearch(item, want);
   // Pour lire un épisode, un pack de la bonne saison convient aussi (le bon fichier est choisi dedans)
   const packOk = (r) => type === 'tv' && r.reasons.length === 1 && /^pack de saison/.test(r.reasons[0]) && ((r.parsed.pack && r.parsed.season === season) || (r.parsed.seasons || []).includes(season));
+  let { results } = await autoSearch(item, want);
+  // Rien pour « S01E03 » : souvent seule la saison complète existe (« S01 », « Saison 1 ») → on cherche la saison, puis le titre seul
+  if (type === 'tv' && !results.some((r) => !r.rejected || packOk(r))) {
+    const seen = new Set(results.map((r) => r.guid));
+    const add = (list) => {
+      for (const r of list) if (!seen.has(r.guid)) seen.add(r.guid), results.push(autoScore(r, item, want));
+    };
+    add((await autoSearch(item, { kind: 'season', season })).results);
+    if (!results.some((r) => !r.rejected || packOk(r))) {
+      const names = [...new Set([item.title, item.originalTitle].filter(Boolean))];
+      for (const ix of autoIndexers().filter((x) => x.enabled !== false && x.search !== false)) {
+        for (const n of names) {
+          const r = await idxQuery(ix, { q: n, cats: catsFor(ix, item), mode: 'search' }).catch(() => ({ items: [] }));
+          add(r.items || []);
+        }
+      }
+    }
+    results.sort((a, b) => (a.rejected ? 1 : 0) - (b.rejected ? 1 : 0) || b.score - a.score);
+  }
   // Streaming : les règles de téléchargement (VF, 1080p, H.265, taille, sources) sont assouplies en second choix ;
   // seuls « autre titre / autre épisode / liste noire / mauvaise version » restent bloquants. VF d'abord, puis VOSTFR.
   const SOFT = /VOSTFR|version française|langue non acceptée|VF2|VFQ|\d+p \(|résolution inconnue|H\.265|Go \(max|source \(minimum|Dolby Vision|^pack de saison/;

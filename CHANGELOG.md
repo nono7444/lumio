@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Streaming des séries : si l'épisode seul n'existe pas, Lumio cherche la saison complète puis le titre seul (serveur 3.180.1).
+
 ## 1.0.245 — 1 décembre 2026
 
 - Accueil « Divertissement & replay » : bouton Modifier pour choisir ses émissions (ex. Star Academy seule).
