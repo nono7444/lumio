@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Nouvel écran de chargement avant la lecture : le symbole Lumio se remplit, sans texte.
+
 - Séries en streaming : un épisode touché lance directement le flux, sans passer d'abord par un ancien fichier Jellyfin.
 
 ## 1.0.254 — 2 décembre 2026

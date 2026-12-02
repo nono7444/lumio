@@ -2,10 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { LoadingMark } from '@/components/loading-mark';
 import { toast, Toasts } from '@/components/toast';
 import { Button, Fade } from '@/components/ui';
 import { C } from '@/constants/theme';
@@ -166,20 +167,18 @@ export default function Watch() {
       <Fade height={400} />
 
       <View style={styles.center}>
-        <Text style={styles.title} numberOfLines={2}>
-          {p.title}
-        </Text>
         {failure ? (
           <View style={{ alignItems: 'center', gap: 14, width: '100%', maxWidth: 420 }}>
+            <Text style={styles.title} numberOfLines={2}>
+              {p.title}
+            </Text>
             <Ionicons name="alert-circle-outline" size={40} color={C.text} />
             <Text style={styles.msg}>{failure}</Text>
             <Button title="Fermer" variant="glass" onPress={() => router.back()} style={{ alignSelf: 'stretch' }} />
           </View>
         ) : (
-          <>
-            <ActivityIndicator size="large" color="#fff" />
-            <Text style={styles.msg}>{step}</Text>
-          </>
+          // Chargement sans texte : le symbole Lumio se remplit
+          <LoadingMark label={step} />
         )}
       </View>
 
