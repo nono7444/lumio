@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Séries en streaming : un épisode touché lance directement le flux, sans passer d'abord par un ancien fichier Jellyfin.
+
 ## 1.0.254 — 2 décembre 2026
 
 - Séries : la fiche part toujours sur le streaming. Pour une série demandée sur le disque, un choix « Streaming / Sur le serveur » apparaît. « Disponible » / « Partiel » ne s'affichent plus pour les anciennes séries jamais demandées.

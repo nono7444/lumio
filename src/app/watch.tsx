@@ -51,9 +51,12 @@ export default function Watch() {
     cancelled.current = false;
     (async () => {
       try {
-        const details = type === 'movie' ? await tmdb.movie(settings, tmdbId) : await tmdb.tv(settings, tmdbId);
-        setBackdrop(tmdbImg(details.backdrop_path, 'w1280'));
-        const imdb = p.imdb || (type === 'movie' ? (details as any).imdb_id : (details as any).external_ids?.imdb_id);
+        // Streaming d'un épisode précis : on lance la recherche du flux tout de suite (l'image de fond arrive à côté)
+        const direct = type === 'tv' && p.stream === '1' && Boolean(p.season && p.episode);
+        const detailsP = type === 'movie' ? tmdb.movie(settings, tmdbId) : tmdb.tv(settings, tmdbId);
+        detailsP.then((d) => setBackdrop(tmdbImg(d.backdrop_path, 'w1280'))).catch(() => {});
+        const details = direct && p.imdb ? null : await detailsP;
+        const imdb = p.imdb || (type === 'movie' ? (details as any)?.imdb_id : (details as any)?.external_ids?.imdb_id);
 
         const ask = () =>
           resolveWatch(settings, {
@@ -64,7 +67,8 @@ export default function Watch() {
             season: p.season ? Number(p.season) : undefined,
             episode: p.episode ? Number(p.episode) : undefined,
           });
-        let res = await ask();
+        // Liste du streaming : on ne passe pas par Jellyfin (fichiers d'avant souvent supprimés) → flux direct
+        let res = direct ? ({ kind: 'none' } as unknown as Awaited<ReturnType<typeof ask>>) : await ask();
         // Titre tout juste arrivé sur le serveur : Jellyfin finit parfois de l'indexer, on réessaie quelques secondes
         for (let i = 0; i < 4 && p.stream !== '1' && res.kind !== 'jellyfin' && !cancelled.current; i++) {
           setStep('Arrivée dans ta bibliothèque…');
@@ -75,7 +79,7 @@ export default function Watch() {
         if (cancelled.current) return;
 
         // ——— Disponible sur Jellyfin (bouton « Lire ») ———
-        if (res.kind === 'jellyfin' && p.nojf !== '1') {
+        if (res.kind === 'jellyfin' && p.nojf !== '1' && p.stream !== '1') {
           const it = res.item;
           // Commencé en streaming avant l'arrivée du fichier : on reprend à la position gardée par le serveur
           let streamPos = 0;
