@@ -531,7 +531,8 @@ export default function MediaScreen() {
 
           {/* ——— Saisons ——— */}
           {/* ——— Saisons (serveur Lumio) : statut de chaque saison + « Demander » à côté de celles qui manquent ——— */}
-          {details.kind === 'tv' && serverReq ? (
+          {/* Série en streaming jamais demandée : pas de statut du serveur (restes d'anciens fichiers) */}
+          {details.kind === 'tv' && serverReq && !(streamSeries && !requested) ? (
             <SeasonRequests tmdbId={tmdbId} show={details.data} reloadKey={mediaKey} onChange={() => setMediaKey((k) => k + 1)} />
           ) : null}
 
