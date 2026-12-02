@@ -270,8 +270,11 @@ export default function Player() {
   };
   const nextPrepared = useRef(false);
   const onTime = (pos: number, paused: boolean) => {
-    // Certains lecteurs ne signalent pas « prêt » : la première position qui avance suffit
-    if (pos > 0.3 && !shown) setShown(true);
+    // Le voile part quand la lecture avance vraiment (première image affichée), pas au simple « prêt »
+    if (!shown) {
+      if (firstPos.current == null) firstPos.current = pos;
+      else if (pos - firstPos.current > 0.25 && !paused) setShown(true);
+    }
     position.current = pos;
     const now = Date.now();
     if (p.twitch && now - lastReport.current >= 20_000) {
@@ -326,8 +329,8 @@ export default function Player() {
     return () => clearTimeout(t);
   }, [shown, veil]);
 
+  const firstPos = useRef<number | null>(null);
   const onReady = (pos: number) => {
-    setShown(true);
     ready.current = true;
     position.current = pos;
     if (target.current) playback.start(settings, { target: target.current, positionSeconds: pos });

@@ -8,7 +8,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## 1.0.255 — 2 décembre 2026
 
-- Nouvel écran de chargement avant la lecture : le symbole Lumio se remplit, sans texte, et s'efface en fondu sur la vidéo quand elle démarre (plus d'écran noir entre les deux).
+- Nouvel écran de chargement avant la lecture : le symbole Lumio se remplit, sans texte, et s'efface en fondu sur la vidéo quand elle démarre (plus d'écran noir entre les deux, la fiche ne réapparaît plus au passage).
 
 - Séries en streaming : un épisode touché lance directement le flux, sans passer d'abord par un ancien fichier Jellyfin.
 

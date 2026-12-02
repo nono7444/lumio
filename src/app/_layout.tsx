@@ -77,7 +77,15 @@ function Root() {
       <Stack.Screen name="reader" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }} />
       <Stack.Screen name="audiobook/[id]" options={{ animation: 'fade_from_bottom' }} />
       <Stack.Screen name="listening" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="player" options={{ animation: 'fade', presentation: 'fullScreenModal', gestureEnabled: false }} />
+      {/* Venu de l'écran de chargement (même fond, même logo) : aucune animation, sinon la fiche réapparaît entre les deux */}
+      <Stack.Screen
+        name="player"
+        options={({ route }) => ({
+          animation: (route.params as { veil?: string } | undefined)?.veil ? 'none' : 'fade',
+          presentation: 'fullScreenModal',
+          gestureEnabled: false,
+        })}
+      />
     </Stack>
     </TvScaleRoot>
   );
