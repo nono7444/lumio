@@ -57,7 +57,8 @@ jobs:
         run: npx expo prebuild --platform ios --no-install --clean
       - name: Installe les pods
         working-directory: ios
-        run: pod install
+        # Maven coupe parfois le téléchargement des composants React Native : jusqu'à 3 essais
+        run: for i in 1 2 3; do pod install && exit 0; echo "pod install raté (essai $i), nouvel essai dans 20 s"; sleep 20; done; exit 1
       - name: Compile l'app (non signée)
         run: |
           xcodebuild \
