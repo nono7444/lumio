@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Série supprimée du serveur mais encore « Disponible » : la fiche repasse en streaming (épisodes et Lire) au lieu d'une erreur.
+
 - Streaming des séries : si l'épisode seul n'existe pas, Lumio cherche la saison complète puis le titre seul (serveur 3.180.1).
 
 ## 1.0.245 — 1 décembre 2026

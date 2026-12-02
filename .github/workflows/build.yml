@@ -24,7 +24,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: "Sans le module Gradle foojay (Java 17 est déjà installé, son dépôt tombe parfois)"
-        run: sed -i '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
+        run: sed -i.bak '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
       - run: npm run typecheck
 
   # Une seule appli : Lumio (films et séries, livres audio, livres, Twitch et Lumio Auto pour l'admin)
@@ -48,7 +48,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: "Sans le module Gradle foojay (Java 17 est déjà installé, son dépôt tombe parfois)"
-        run: sed -i '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
+        run: sed -i.bak '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
       - name: Numéro de version (1.0.<n° de build>) pour la détection des mises à jour
         run: |
           node -e "const f='app.json';const a=require('./'+f);a.expo.version='1.0.${{ github.run_number }}';a.expo.ios=a.expo.ios||{};a.expo.ios.buildNumber='${{ github.run_number }}';require('fs').writeFileSync(f,JSON.stringify(a,null,2))"
@@ -114,7 +114,7 @@ jobs:
           java-version: 17
       - run: npm ci
       - name: "Sans le module Gradle foojay (Java 17 est déjà installé, son dépôt tombe parfois)"
-        run: sed -i '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
+        run: sed -i.bak '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
       - name: Numéro de version (1.0.<n° de build>)
         run: node -e "const f='app.json';const a=require('./'+f);a.expo.version='1.0.${{ github.run_number }}';a.expo.android.versionCode=${{ github.run_number }};require('fs').writeFileSync(f,JSON.stringify(a,null,2))"
       - name: Génère le projet Android

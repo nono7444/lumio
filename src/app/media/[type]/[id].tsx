@@ -104,6 +104,15 @@ export default function MediaScreen() {
   const [jfChecked, setJfChecked] = useState(false);
   const [jfEpCount, setJfEpCount] = useState<number | null>(null);
   const [showRate, setShowRate] = useState(false);
+  // Série dans Jellyfin : nombre d'épisodes vraiment présents (une série supprimée garde parfois sa fiche vide)
+  useEffect(() => {
+    setJfEpCount(null);
+    if (!jfItem || jfItem.Type !== 'Series') return;
+    jf.allEpisodes(settings, jfItem.Id)
+      .then((eps) => setJfEpCount(eps.filter((e: any) => e.LocationType !== 'Virtual' && !e.IsMissing).length))
+      .catch(() => setJfEpCount(0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jfItem?.Id]);
   // Statut de chaque saison (serveur Lumio) et demande d'une saison en cours d'envoi
   // Une saison demandée depuis la liste : le bloc de demande se recharge (et inversement)
   const [mediaKey, setMediaKey] = useState(0);
@@ -221,7 +230,7 @@ export default function MediaScreen() {
   const date = details.kind === 'movie' ? details.data.release_date : details.data.first_air_date;
   // « Disponible le … » si le titre n'est pas encore sorti (et pas déjà sur le serveur)
   // Déjà sur le serveur (Jellyfin l'a, ou le serveur Lumio le dit disponible pendant que la recherche Jellyfin se termine)
-  const onServer = Boolean(jfItem) || (details.kind === 'movie' && mediaStatus === MediaStatus.AVAILABLE);
+  const onServer = (Boolean(jfItem) && !(details.kind === 'tv' && jfEpCount === 0)) || (details.kind === 'movie' && mediaStatus === MediaStatus.AVAILABLE);
   const tmdbUpcoming = upcomingRelease(details.kind, details.data);
   const notOut = release ? release.state === 'upcoming' : Boolean(tmdbUpcoming);
   const upcoming = onServer ? null : release ? release.label : tmdbUpcoming;
