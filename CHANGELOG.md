@@ -6,7 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
-- Nouvel écran de chargement avant la lecture : le symbole Lumio se remplit, sans texte.
+- Nouvel écran de chargement avant la lecture : le symbole Lumio se remplit, sans texte, et s'efface en fondu sur la vidéo quand elle démarre (plus d'écran noir entre les deux).
 
 - Séries en streaming : un épisode touché lance directement le flux, sans passer d'abord par un ancien fichier Jellyfin.
 

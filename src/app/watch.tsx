@@ -40,9 +40,12 @@ export default function Watch() {
   const p = useLocalSearchParams<Params>();
   const { settings } = useSettings();
   const insets = useSafeAreaInsets();
+  // Niveau du logo et image de fond, repris tels quels par le lecteur (transition sans coupure)
+  const level = useRef(0);
   const [step, setStep] = useState('Recherche dans ta bibliothèque…');
   const [failure, setFailure] = useState<string | null>(null);
   const [backdrop, setBackdrop] = useState<string | undefined>();
+  const backdropRef = useRef<string | undefined>(undefined);
   const cancelled = useRef(false);
 
   const tmdbId = Number(p.tmdbId);
@@ -55,7 +58,12 @@ export default function Watch() {
         // Streaming d'un épisode précis : on lance la recherche du flux tout de suite (l'image de fond arrive à côté)
         const direct = type === 'tv' && p.stream === '1' && Boolean(p.season && p.episode);
         const detailsP = type === 'movie' ? tmdb.movie(settings, tmdbId) : tmdb.tv(settings, tmdbId);
-        detailsP.then((d) => setBackdrop(tmdbImg(d.backdrop_path, 'w1280'))).catch(() => {});
+        detailsP
+          .then((d) => {
+            backdropRef.current = tmdbImg(d.backdrop_path, 'w1280') ?? undefined;
+            setBackdrop(backdropRef.current);
+          })
+          .catch(() => {});
         const details = direct && p.imdb ? null : await detailsP;
         const imdb = p.imdb || (type === 'movie' ? (details as any)?.imdb_id : (details as any)?.external_ids?.imdb_id);
 
@@ -94,6 +102,8 @@ export default function Watch() {
           router.replace({
             pathname: '/player',
             params: {
+              veil: String(level.current),
+              backdrop: backdropRef.current,
               kind: 'jellyfin',
               itemId: it.Id,
               title: it.Type === 'Episode' ? `${it.SeriesName ?? p.title} · S${it.ParentIndexNumber}E${it.IndexNumber}` : it.Name,
@@ -119,6 +129,8 @@ export default function Watch() {
           router.replace({
             pathname: '/player',
             params: {
+              veil: String(level.current),
+              backdrop: backdropRef.current,
               kind: 'url',
               uri: w.url,
               hls: w.hls ? '1' : undefined,
@@ -178,7 +190,7 @@ export default function Watch() {
           </View>
         ) : (
           // Chargement sans texte : le symbole Lumio se remplit
-          <LoadingMark label={step} />
+          <LoadingMark label={step} levelRef={level} />
         )}
       </View>
 

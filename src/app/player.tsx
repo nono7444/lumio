@@ -4,13 +4,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Animated, Easing, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CastIcon, CastingScreen, guessContentType, useCasting } from '@/components/players/cast';
 import { MpvPlayer } from '@/components/players/mpv-player';
 import { NativePlayer } from '@/components/players/native-player';
+import { LoadingMark } from '@/components/loading-mark';
 import { Toasts, toast } from '@/components/toast';
 import { GOOGLE_COLORS, GoogleSpinner } from '@/components/google-spinner';
 import { noteTwitchProgress, twitchApi } from '@/lib/twitch';
@@ -52,6 +54,9 @@ type Params = {
   /** « 1 » : épisode lancé depuis le streaming mais trouvé sur Jellyfin → si le fichier ne se lit pas, on repasse en streaming */
   fallback?: string;
   quality?: string;
+  /** Arrivée depuis l'écran de chargement : niveau du logo (0 → 1) et image de fond, gardés jusqu'à la première image */
+  veil?: string;
+  backdrop?: string;
 };
 
 type NextUp = { label: string; go: () => void };
@@ -265,6 +270,8 @@ export default function Player() {
   };
   const nextPrepared = useRef(false);
   const onTime = (pos: number, paused: boolean) => {
+    // Certains lecteurs ne signalent pas « prêt » : la première position qui avance suffit
+    if (pos > 0.3 && !shown) setShown(true);
     position.current = pos;
     const now = Date.now();
     if (p.twitch && now - lastReport.current >= 20_000) {
@@ -301,7 +308,26 @@ export default function Player() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
 
+  // Voile de chargement (même fond, même logo que l'écran précédent) qui s'efface en fondu quand la vidéo démarre
+  const [shown, setShown] = useState(false);
+  const veil = useRef(new Animated.Value(1)).current;
+  const [veilGone, setVeilGone] = useState(false);
+  useEffect(() => {
+    // Jamais de voile coincé sur une vidéo qui tourne : au plus 30 s
+    const t = setTimeout(() => setShown(true), 30_000);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!shown) return;
+    const t = setTimeout(
+      () => Animated.timing(veil, { toValue: 0, duration: 500, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => setVeilGone(true)),
+      280
+    );
+    return () => clearTimeout(t);
+  }, [shown, veil]);
+
   const onReady = (pos: number) => {
+    setShown(true);
     ready.current = true;
     position.current = pos;
     if (target.current) playback.start(settings, { target: target.current, positionSeconds: pos });
@@ -544,11 +570,21 @@ export default function Player() {
             autoPip={pipRequested.current}
           />
         )
-      ) : !error ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#fff" />
-          {p.title ? <Text style={styles.loadingTitle}>{p.title}</Text> : null}
-        </View>
+      ) : null}
+
+      {!error && !veilGone && !casting ? (
+        <Animated.View pointerEvents={shown ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, { opacity: veil, backgroundColor: '#000' }]}>
+          {p.backdrop ? <Image source={{ uri: p.backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} /> : null}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
+          <View style={styles.center}>
+            <LoadingMark from={Number(p.veil) || 0} done={shown} />
+          </View>
+          {!Platform.isTV ? (
+            <Pressable onPress={() => router.back()} hitSlop={12} style={[styles.veilClose, { top: insets.top + 8 }]}>
+              <Ionicons name="close" size={24} color="#fff" />
+            </Pressable>
+          ) : null}
+        </Animated.View>
       ) : null}
 
       {error && (
@@ -627,6 +663,7 @@ export default function Player() {
 }
 
 const styles = StyleSheet.create({
+  veilClose: { position: 'absolute', left: 14, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   root: { flex: 1, backgroundColor: '#000' },
   qualityBtn: { paddingHorizontal: 10, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   qualityText: { color: '#fff', fontSize: 13, fontWeight: '800' },

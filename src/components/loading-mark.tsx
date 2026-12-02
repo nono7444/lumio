@@ -9,16 +9,32 @@ const W = 110;
 const H = Math.round((W * 442) / 480);
 const MARK = require('@/assets/images/splash-mark-fill.png');
 
-export function LoadingMark({ done = false, label }: { done?: boolean; label?: string }) {
-  const fill = useRef(new Animated.Value(0)).current;
+export function LoadingMark({
+  done = false,
+  label,
+  from = 0,
+  levelRef,
+}: {
+  done?: boolean;
+  label?: string;
+  /** Niveau de départ (0 → 1) : le lecteur reprend là où l'écran précédent s'est arrêté */
+  from?: number;
+  /** Niveau actuel, lu par l'écran pour le passer au suivant */
+  levelRef?: { current: number };
+}) {
+  const fill = useRef(new Animated.Value(from)).current;
   const glow = useRef(new Animated.Value(0)).current;
   const shine = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    const id = fill.addListener(({ value }) => {
+      if (levelRef) levelRef.current = value;
+    });
     // Un tiers tout de suite, puis on approche lentement de la fin sans jamais l'atteindre tant que rien n'est prêt
+    const top = Math.max(0.92, from + 0.06);
     Animated.sequence([
-      Animated.timing(fill, { toValue: 0.35, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
-      Animated.timing(fill, { toValue: 0.92, duration: 20000, easing: Easing.out(Easing.quad), useNativeDriver: false }),
+      ...(from < 0.35 ? [Animated.timing(fill, { toValue: 0.35, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false })] : []),
+      Animated.timing(fill, { toValue: Math.min(top, 0.97), duration: from > 0.35 ? 8000 : 20000, easing: Easing.out(Easing.quad), useNativeDriver: false }),
     ]).start();
     Animated.loop(
       Animated.sequence([
@@ -27,6 +43,7 @@ export function LoadingMark({ done = false, label }: { done?: boolean; label?: s
       ])
     ).start();
     Animated.loop(Animated.timing(shine, { toValue: 1, duration: 1600, easing: Easing.linear, useNativeDriver: true })).start();
+    return () => fill.removeListener(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
