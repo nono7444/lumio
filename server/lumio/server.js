@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.180.1';
+const VERSION = '3.180.2';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -478,13 +478,14 @@ let jfAdminToken = null; // jeton d'un admin (sous-titres : il faut le droit de 
 async function loadJfIndex() {
   const token = process.env.JELLYFIN_API_KEY || jfIndexToken;
   if (!token) return null;
-  const get = async (types, fields) => {
-    const q = new URLSearchParams({ Recursive: 'true', IncludeItemTypes: types, Fields: fields, EnableImages: 'false', EnableUserData: 'false' });
+  const get = async (types, fields, extra = {}) => {
+    const q = new URLSearchParams({ Recursive: 'true', IncludeItemTypes: types, Fields: fields, EnableImages: 'false', EnableUserData: 'false', ...extra });
     const r = await fetch(`${JELLYFIN_URL}/Items?${q}`, { headers: jfHeaders(token) });
     if (!r.ok) throw new Error(`Jellyfin HTTP ${r.status}`);
     return (await r.json()).Items || [];
   };
-  const [items, seasons] = await Promise.all([get('Movie,Series', 'ProviderIds,Path'), get('Season', 'ChildCount')]);
+  // Épisodes vraiment présents sur le disque (une série supprimée garde parfois ses saisons vides ou « manquantes »)
+  const [items, episodes] = await Promise.all([get('Movie,Series', 'ProviderIds,Path'), get('Episode', 'ParentId', { IsMissing: 'false', LocationTypes: 'FileSystem' })]);
   const idx = { movies: new Set(), moviesImdb: new Set(), series: new Map(), seriesTvdb: new Map(), seriesById: new Map(), seriesJf: new Map(), seriesJfTvdb: new Map() };
   for (const i of items) {
     const p = i.ProviderIds || {};
@@ -500,10 +501,14 @@ async function loadJfIndex() {
       if (p.Tvdb) idx.seriesJfTvdb.set(Number(p.Tvdb), { id: i.Id, path: i.Path || null });
     }
   }
-  // Saisons qui ont au moins un épisode dans Jellyfin
-  for (const s of seasons) {
-    const set = idx.seriesById.get(s.SeriesId);
-    if (set && s.IndexNumber > 0 && (s.ChildCount == null || s.ChildCount > 0)) set.add(s.IndexNumber);
+  // Saisons qui ont au moins un épisode (fichier) dans Jellyfin ; une série sans aucun épisode n'est plus « sur le serveur »
+  for (const e of episodes) {
+    const set = idx.seriesById.get(e.SeriesId);
+    if (set && e.ParentIndexNumber > 0) set.add(e.ParentIndexNumber);
+  }
+  for (const set of idx.seriesById.values()) {
+    if (set.size) continue;
+    for (const m of [idx.series, idx.seriesTvdb]) for (const [k, v] of m) if (v === set) m.delete(k);
   }
   return idx;
 }

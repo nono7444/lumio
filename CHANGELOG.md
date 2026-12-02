@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Lumio TV et appli : une série dont les fichiers ont été supprimés n'est plus « Disponible » et se lit en streaming (serveur 3.180.2).
+
 ## 1.0.248 — 2 décembre 2026
 
 - Série supprimée du serveur mais encore « Disponible » : la fiche repasse en streaming (épisodes et Lire) au lieu d'une erreur.
