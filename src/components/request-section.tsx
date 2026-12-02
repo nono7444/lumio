@@ -33,6 +33,7 @@ export function RequestSection({
   notOut,
   extra,
   soft,
+  hideStatus,
 }: {
   target: RequestTarget;
   onChange?: () => void;
@@ -50,6 +51,8 @@ export function RequestSection({
   extra?: ReactNode;
   /** Série lue en streaming : « Télécharger la série » devient un bouton secondaire */
   soft?: boolean;
+  /** Série lue en streaming et jamais demandée : on ne montre pas « Disponible » / « Partiel » du serveur */
+  hideStatus?: boolean;
 }) {
   const { settings } = useSettings();
   const [media, setMedia] = useState<MediaInfo | null>(null);
@@ -156,7 +159,7 @@ export function RequestSection({
 
   return (
     <View style={{ gap: 10 }}>
-      {lab && isTv && !active ? (
+      {lab && isTv && !active && !hideStatus ? (
         <View style={[styles.status, { borderColor: lab.color }]}>
           <Ionicons name={lab.icon as keyof typeof Ionicons.glyphMap} size={18} color={lab.color} />
           <Text style={[styles.statusText, { color: lab.color }]}>{lab.label}</Text>

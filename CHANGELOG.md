@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Séries : la fiche part toujours sur le streaming. Pour une série demandée sur le disque, un choix « Streaming / Sur le serveur » apparaît. « Disponible » / « Partiel » ne s'affichent plus pour les anciennes séries jamais demandées.
+
 - Épisode encore listé par Jellyfin mais disparu du disque (Lire, liste des épisodes, Reprendre) : lecture en streaming automatique, et Jellyfin refait le tour de la bibliothèque (serveur 3.181.0).
 
 ## 1.0.250 — 2 décembre 2026

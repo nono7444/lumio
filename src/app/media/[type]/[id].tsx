@@ -77,6 +77,9 @@ export default function MediaScreen() {
   const [fullOverview, setFullOverview] = useState(false);
   // Statut sur le serveur Lumio (disponible, partiel…) : le bouton « DL » ne s'affiche que si le titre manque
   const [mediaStatus, setMediaStatus] = useState<number | null>(null);
+  // Série demandée sur le disque (une demande existe) : choix « Streaming / Sur le serveur » ; sinon streaming seulement
+  const [requested, setRequested] = useState(false);
+  const [serverMode, setServerMode] = useState(false);
   // Sortie du titre (calendrier puis TMDB, côté serveur) : « Télécharger » s'il est sorti, sinon « Demander » avec la date
   // undefined = en cours de chargement, null = inconnue (pas de serveur Lumio)
   const [release, setRelease] = useState<Release | null | undefined>(settings.chatUrl ? undefined : null);
@@ -133,19 +136,11 @@ export default function MediaScreen() {
   // Serveur Lumio : demandes façon Seerr pour tout le monde (admin compris)
   const serverReq = useServerRequests();
   const canStream = useCanStream(settings);
-  // Série sur le serveur : combien d'épisodes y sont (pour savoir s'il en manque)
-  useEffect(() => {
-    if (!jfItem || jfItem.Type !== 'Series') return setJfEpCount(null);
-    jf.allEpisodes(settings, jfItem.Id)
-      .then((l) => setJfEpCount(l.filter((e) => (e.ParentIndexNumber ?? 0) > 0).length))
-      .catch(() => setJfEpCount(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jfItem?.Id]);
   useEffect(() => {
     if (!settings.chatUrl) return;
     requestsApi
       .media(settings, isTv ? 'tv' : 'movie', Number(id))
-      .then((m) => setMediaStatus(m.status))
+      .then((m) => (setMediaStatus(m.status), setRequested((m.requests ?? []).length > 0)))
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.chatUrl, id, mediaKey]);
@@ -230,20 +225,15 @@ export default function MediaScreen() {
   const date = details.kind === 'movie' ? details.data.release_date : details.data.first_air_date;
   // « Disponible le … » si le titre n'est pas encore sorti (et pas déjà sur le serveur)
   // Déjà sur le serveur (Jellyfin l'a, ou le serveur Lumio le dit disponible pendant que la recherche Jellyfin se termine)
-  const onServer = (Boolean(jfItem) && !(details.kind === 'tv' && jfEpCount === 0)) || (details.kind === 'movie' && mediaStatus === MediaStatus.AVAILABLE);
+  // Séries : le streaming d'abord ; ce qui est sur le disque ne compte que si la série a été demandée et que « Sur le serveur » est choisi
+  const canPickServer = details.kind === 'tv' && requested && Boolean(jfItem) && (jfEpCount ?? 0) > 0;
+  const tvServer = details.kind === 'tv' && (!canStream || Platform.isTV || (canPickServer && serverMode));
+  const onServer = details.kind === 'tv' ? Boolean(jfItem) && (jfEpCount ?? 1) > 0 && tvServer : Boolean(jfItem) || mediaStatus === MediaStatus.AVAILABLE;
   const tmdbUpcoming = upcomingRelease(details.kind, details.data);
   const notOut = release ? release.state === 'upcoming' : Boolean(tmdbUpcoming);
   const upcoming = onServer ? null : release ? release.label : tmdbUpcoming;
   const play = () => router.push({ pathname: '/watch', params: { type: details.kind, tmdbId: String(tmdbId), imdb: imdbId ?? '', title } });
-  // Série absente, ou en partie sur le serveur : « Continuer » en streaming + liste d'épisodes (sans téléchargement)
-  const airedCount = (() => {
-    if (details.kind !== 'tv') return 0;
-    const l = (details.data as any).last_episode_to_air as { season_number: number; episode_number: number } | null | undefined;
-    const ss = details.data.seasons.filter((x) => x.season_number > 0);
-    if (!l) return ss.reduce((n, x) => n + x.episode_count, 0);
-    return ss.filter((x) => x.season_number < l.season_number).reduce((n, x) => n + x.episode_count, 0) + l.episode_number;
-  })();
-  const streamSeries = details.kind === 'tv' && canStream && !Platform.isTV && jfChecked && (!jfItem || (jfEpCount != null && jfEpCount < airedCount));
+  const streamSeries = details.kind === 'tv' && canStream && !Platform.isTV && jfChecked && !tvServer;
   const seasonsList = details.kind === 'tv' ? details.data.seasons.filter((s) => s.season_number > 0) : [];
 
 
@@ -425,6 +415,19 @@ export default function MediaScreen() {
         <View style={[{ paddingHorizontal: 16, gap: 20, marginTop: 4 }, Platform.isTV && { width: '100%', maxWidth: 1100, alignSelf: 'flex-start', paddingLeft: 48 }]}>
           {/* ——— Barre d'actions : « Lire » si le titre est sur le serveur ; sinon « Télécharger » ou « Demander » (en dessous) ——— */}
           {!Platform.isTV && !(jfChecked && release !== undefined) ? <View style={[styles.actionBar, { height: 46 }]} /> : null}
+          {canPickServer && canStream && !Platform.isTV ? (
+            <View style={styles.modePick}>
+              {[
+                { on: false, label: 'Streaming', icon: 'cloud-outline' as const },
+                { on: true, label: 'Sur le serveur', icon: 'server-outline' as const },
+              ].map((m) => (
+                <Pressable key={m.label} onPress={() => setServerMode(m.on)} style={[styles.modeBtn, serverMode === m.on && styles.modeOn]}>
+                  <Ionicons name={m.icon} size={15} color={serverMode === m.on ? '#000' : C.text} />
+                  <Text style={[styles.modeTxt, serverMode === m.on && { color: '#000' }]}>{m.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           {!Platform.isTV && jfChecked && release !== undefined && onServer && !streamSeries ? (
             <View style={styles.actionBar}>
               <Button title="Lire" icon="play" small onPress={play} style={{ flex: 1 }} />
@@ -445,6 +448,7 @@ export default function MediaScreen() {
           {serverReq && !Platform.isTV && jfChecked && release !== undefined ? (
             <RequestSection
               soft={streamSeries}
+              hideStatus={streamSeries && !requested}
               inJellyfin={onServer}
               notOut={notOut}
               extra={
@@ -652,6 +656,10 @@ function MoveButton({ path, title }: { path: string; title: string }) {
 }
 
 const styles = StyleSheet.create({
+  modePick: { flexDirection: 'row', gap: 6, padding: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', alignSelf: 'flex-start' },
+  modeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999 },
+  modeOn: { backgroundColor: '#fff' },
+  modeTxt: { color: C.text, fontSize: 13, fontWeight: '700' },
   move: { width: 46, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   actionBar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   heroContentTv: { position: 'absolute', left: 48, bottom: 36, width: '48%', alignItems: 'flex-start', gap: 10 },
