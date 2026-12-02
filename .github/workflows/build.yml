@@ -125,7 +125,13 @@ jobs:
       - name: Compile l'APK
         working-directory: android
         run: |
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a > gradle.log 2>&1 || {
+          # Dépôts de modules parfois injoignables depuis GitHub : si c'est ça (et pas le code), jusqu'à 3 essais
+          for i in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a > gradle.log 2>&1 && break
+            grep -qE "could not resolve plugin artifact|Could not GET|Could not resolve|Connection reset|timed out" gradle.log || break
+            echo "Téléchargement Gradle raté (essai $i), nouvel essai dans 30 s"; sleep 30
+          done
+          grep -q "BUILD SUCCESSFUL" gradle.log || {
             # Échec : les erreurs remontent en annotations (journaux GitHub parfois illisibles)
             # GitHub ne garde que 10 annotations par étape : tout est réuni en une seule
             msg=$( { grep -A14 "issues were found when checking AAR metadata" gradle.log; grep -E "^e: |error:|What went wrong|Execution failed" -A2 gradle.log; } | grep -v "^--$" | awk '!seen[$0]++' | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
