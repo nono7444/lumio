@@ -207,7 +207,7 @@ class Settings(BaseSettings):
     # ===========================
     LUMIO_API_KEY: Optional[str] = None  # clé partagée avec le serveur Lumio (en-tête X-Lumio-Key)
     # Sources utilisées par Lumio (recherches et contrôle de nuit) ; vide = toutes celles qui ont une adresse
-    LUMIO_SOURCES: List[str] = ["movix", "wawacity"]
+    LUMIO_SOURCES: List[str] = ["wawacity", "zone-telechargement", "movix", "webshare"]
 
     # ===========================
     # Kitsu Configuration

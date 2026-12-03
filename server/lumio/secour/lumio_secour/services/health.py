@@ -56,7 +56,7 @@ def _get_sources_config() -> Dict[str, Optional[str]]:
         "Webshare": settings.WEBSHARE_URL,
         "Zone-Telechargement": settings.ZONE_TELECHARGEMENT_URL,
     }
-    # Lumio : seulement les sources retenues (LUMIO_SOURCES, par défaut Movix)
+    # Lumio : seulement les sources retenues (LUMIO_SOURCES)
     wanted = {s.strip().lower() for s in (settings.LUMIO_SOURCES or []) if s and s.strip()}
     if not wanted:
         return all_sources
