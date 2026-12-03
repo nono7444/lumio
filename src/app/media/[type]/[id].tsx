@@ -35,6 +35,7 @@ import { arrReady, hasTmdb, isManager, useSettings } from '@/lib/settings';
 import { pickLogo, tmdb, tmdbImg, upcomingRelease, type TmdbMovie, type TmdbTv } from '@/lib/tmdb';
 import { adminUI } from '@/lib/variant';
 import { autoApi } from '@/lib/auto';
+import { UhdSwitch } from '@/components/uhd-switch';
 import { toast } from '@/components/toast';
 
 type Details =
@@ -490,6 +491,12 @@ export default function MediaScreen() {
                 flavor: mediaFlavor(details.data),
               }}
             />
+          ) : null}
+          {/* Série (admin) : 4K H.265 en plus du 1080p, même si elle est déjà sur le serveur */}
+          {settings.chatUrl && settings.jellyfin?.isAdmin === true && details.kind === 'tv' && !Platform.isTV && jfChecked ? (
+            <View style={{ flexDirection: 'row' }}>
+              <UhdSwitch type="tv" tmdbId={tmdbId} title={title} />
+            </View>
           ) : null}
 
           {!streamSeries ? overview : null}
