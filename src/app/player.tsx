@@ -24,10 +24,11 @@ import type { SkipSegment, SubtitleFinder } from '@/components/players/types';
 import { serverCall } from '@/lib/chat';
 import { watchNowApi } from '@/lib/watch-now';
 import { tmdbNextEpisode } from '@/lib/smart-play';
+import { tmdb, tmdbImg } from '@/lib/tmdb';
 import { useSettings } from '@/lib/settings';
 
 type Params = {
-  kind: 'jellyfin' | 'url';
+  kind: 'jellyfin' | 'url' | 'stream';
   itemId?: string;
   uri?: string;
   headers?: string;
@@ -77,9 +78,89 @@ function openExternal(app: 'vlc' | 'infuse', uri: string) {
   Linking.openURL(url).catch(() => Linking.openURL(uri).catch(() => {}));
 }
 
+// Une seule page : pour une série en streaming (kind « stream »), le lecteur cherche lui-même le flux derrière le voile
+// (fond flou + logo qui se remplit), puis la vidéo prend sa place en fondu — sans écran intermédiaire.
 export default function Player() {
+  const raw = useLocalSearchParams<Params>();
+  const [resolved, setResolved] = useState<Params | null>(raw.kind === 'stream' ? null : raw);
+  if (!resolved) return <StreamResolve raw={raw} onReady={setResolved} />;
+  return <PlayerInner key={resolved.uri ?? resolved.itemId} p={resolved} />;
+}
+
+function StreamResolve({ raw, onReady }: { raw: Params; onReady: (p: Params) => void }) {
+  const { settings } = useSettings();
+  const insets = useSafeAreaInsets();
+  const level = useRef(Number(raw.veil) || 0);
+  const [backdrop, setBackdrop] = useState(raw.backdrop);
+  const backdropRef = useRef(raw.backdrop);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const tmdbId = Number(raw.tmdbId);
+    const season = Number(raw.season ?? 1);
+    const episode = Number(raw.episode ?? 1);
+    if (!raw.backdrop)
+      tmdb
+        .tv(settings, tmdbId)
+        .then((d) => {
+          backdropRef.current = tmdbImg(d.backdrop_path, 'w1280') ?? undefined;
+          if (alive) setBackdrop(backdropRef.current);
+        })
+        .catch(() => {});
+    watchNowApi
+      .start(settings, { type: 'tv', tmdbId, season, episode, title: raw.series ?? raw.title, streamOnly: true, quality: raw.quality ? Number(raw.quality) : undefined })
+      .then((w) => {
+        if (!alive) return;
+        const from = [w.service === 'torbox' ? 'TorBox' : w.service === 'alldebrid' ? 'AllDebrid' : w.service, w.source, w.hoster].filter(Boolean).join(' · ');
+        toast(`Streaming : ${from}`, 'info', 3500);
+        onReady({
+          ...raw,
+          kind: 'url',
+          uri: w.url,
+          hls: w.hls ? '1' : undefined,
+          title: `${raw.series ?? raw.title} · S${season}E${episode}`,
+          subtitle: [from, w.quality, w.language].filter(Boolean).join(' · ') || 'Streaming',
+          start: String(w.position ?? 0),
+          stream: '1',
+          series: raw.series ?? raw.title,
+          season: String(season),
+          episode: String(episode),
+          veil: String(level.current),
+          backdrop: backdropRef.current,
+        });
+      })
+      .catch((e: any) => alive && setFailure(e?.message ?? String(e)));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      {backdrop ? <Image source={{ uri: backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} /> : null}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
+      <View style={styles.center}>
+        {failure ? (
+          <View style={{ alignItems: 'center', gap: 14, width: '100%', maxWidth: 420, paddingHorizontal: 24 }}>
+            <Ionicons name="alert-circle-outline" size={40} color="#fff" />
+            <Text style={{ color: '#fff', fontSize: 15, textAlign: 'center', lineHeight: 21 }}>{failure}</Text>
+          </View>
+        ) : (
+          <LoadingMark from={Number(raw.veil) || 0} levelRef={level} />
+        )}
+      </View>
+      {!Platform.isTV ? (
+        <Pressable onPress={() => router.back()} hitSlop={12} style={[styles.veilClose, { top: insets.top + 8 }]}>
+          <Ionicons name="close" size={24} color="#fff" />
+        </Pressable>
+      ) : null}
+      <Toasts />
+    </View>
+  );
+}
+
+function PlayerInner({ p }: { p: Params }) {
   useKeepAwake();
-  const p = useLocalSearchParams<Params>();
   const { settings } = useSettings();
   const insets = useSafeAreaInsets();
   const [engine, setEngine] = useState<'mpv' | 'native'>(
@@ -222,8 +303,8 @@ export default function Player() {
       }
       if (!tmdbId) throw new Error('série inconnue');
       router.replace({
-        pathname: '/watch',
-        params: { type: 'tv', tmdbId, imdb: p.imdb ?? '', title: series ?? p.title ?? '', season: season ?? '1', episode: episode ?? '1', stream: '1', nojf: '1', quality: p.quality },
+        pathname: '/player',
+        params: { kind: 'stream', veil: '0.3', tmdbId, imdb: p.imdb ?? '', series: series ?? p.title ?? '', title: series ?? p.title ?? '', season: season ?? '1', episode: episode ?? '1', quality: p.quality, backdrop: p.backdrop },
       });
     })().catch(() => setError(msg));
     return true;
@@ -365,20 +446,16 @@ export default function Player() {
       return {
         label: `S${nxt.season}E${nxt.episode}`,
         go: () =>
-          router.replace({
-            pathname: '/watch',
-            params: {
-              type: 'tv',
-              tmdbId: p.tmdbId!,
-              imdb: p.imdb,
-              title: p.series ?? p.title ?? '',
-              season: String(nxt.season),
-              episode: String(nxt.episode),
-              // Épisode suivant en streaming s'il n'est pas sur le serveur
-              stream: p.stream,
-              quality: (p as any).quality,
-            },
-          }),
+          p.stream === '1'
+            ? // Streaming : l'épisode suivant s'ouvre dans le lecteur même (voile + logo, sans écran intermédiaire)
+              router.replace({
+                pathname: '/player',
+                params: { kind: 'stream', veil: '0.01', tmdbId: p.tmdbId!, imdb: p.imdb, series: p.series ?? p.title ?? '', title: p.series ?? p.title ?? '', season: String(nxt.season), episode: String(nxt.episode), quality: p.quality, backdrop: p.backdrop },
+              })
+            : router.replace({
+                pathname: '/watch',
+                params: { type: 'tv', tmdbId: p.tmdbId!, imdb: p.imdb, title: p.series ?? p.title ?? '', season: String(nxt.season), episode: String(nxt.episode), quality: p.quality },
+              }),
       };
     }
     return null;

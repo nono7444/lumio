@@ -9,7 +9,7 @@ import { Button, tap } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { useInWatchlist, type WatchItem } from '@/lib/watchlist';
 
-export function WatchlistButton({ item, variant = 'pill' }: { item: Omit<WatchItem, 'addedAt' | 'status'> | null; variant?: 'icon' | 'pill' | 'float' }) {
+export function WatchlistButton({ item, variant = 'pill' }: { item: Omit<WatchItem, 'addedAt' | 'status'> | null; variant?: 'icon' | 'pill' | 'float' | 'round' }) {
   const { on, toggle, available } = useInWatchlist(item);
   if (!available || Platform.isTV) return null;
   const press = async () => {
@@ -25,6 +25,17 @@ export function WatchlistButton({ item, variant = 'pill' }: { item: Omit<WatchIt
   if (variant === 'float')
     return (
       <Pressable onPress={press} hitSlop={10} accessibilityLabel={on ? 'Retirer de « À voir »' : 'Ajouter à « À voir »'} style={floatStyle}>
+        <Ionicons name={on ? 'bookmark' : 'bookmark-outline'} size={20} color={on ? C.accent : C.text} />
+      </Pressable>
+    );
+  // Rond, dans la rangée « Lire · qualité · À voir » des séries
+  if (variant === 'round')
+    return (
+      <Pressable
+        onPress={press}
+        hitSlop={6}
+        accessibilityLabel={on ? 'Retirer de « À voir »' : 'Ajouter à « À voir »'}
+        style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }}>
         <Ionicons name={on ? 'bookmark' : 'bookmark-outline'} size={20} color={on ? C.accent : C.text} />
       </Pressable>
     );

@@ -234,6 +234,16 @@ export default function MediaScreen() {
   const upcoming = onServer ? null : release ? release.label : tmdbUpcoming;
   const play = () => router.push({ pathname: '/watch', params: { type: details.kind, tmdbId: String(tmdbId), imdb: imdbId ?? '', title } });
   const streamSeries = details.kind === 'tv' && canStream && !Platform.isTV && jfChecked && !tvServer;
+  // Résumé (sous « Lire » ; pour une série en streaming, entre les boutons et les épisodes)
+  const overview =
+    d.overview && !Platform.isTV ? (
+      <Pressable onPress={() => setFullOverview((x) => !x)} focusable={false}>
+        <Text style={styles.overview} numberOfLines={fullOverview ? undefined : 3}>
+          {d.overview}
+        </Text>
+        {d.overview.length > 160 ? <Text style={[styles.dim, { color: C.accent, fontWeight: '700', marginTop: 4 }]}>{fullOverview ? 'Moins' : 'Plus'}</Text> : null}
+      </Pressable>
+    ) : null;
   const seasonsList = details.kind === 'tv' ? details.data.seasons.filter((s) => s.season_number > 0) : [];
 
 
@@ -443,7 +453,16 @@ export default function MediaScreen() {
           {/* Titre absent : un seul bouton, « Lire » (streaming ou demande) ; la section des demandes ne reste que pour une série déjà en partie sur le serveur (saisons manquantes) */}
           {/* Série : « Continuer » en streaming et les épisodes ; « Télécharger » reste en dessous */}
           {streamSeries && details.kind === 'tv' ? (
-            <StreamSeries tmdbId={tmdbId} title={title} imdb={imdbId ?? undefined} seasons={details.data.seasons} show={(d.genres ?? []).some((g: any) => g.id === 10764 || g.id === 10767)} />
+            <StreamSeries
+              tmdbId={tmdbId}
+              title={title}
+              imdb={imdbId ?? undefined}
+              seasons={details.data.seasons}
+              show={(d.genres ?? []).some((g: any) => g.id === 10764 || g.id === 10767)}
+              backdrop={tmdbImg(d.backdrop_path, 'w1280')}
+              aside={wlItem ? <WatchlistButton item={wlItem} variant="round" /> : null}
+              middle={overview}
+            />
           ) : null}
           {serverReq && !Platform.isTV && jfChecked && release !== undefined ? (
             <RequestSection
@@ -473,14 +492,7 @@ export default function MediaScreen() {
             />
           ) : null}
 
-          {d.overview && !Platform.isTV ? (
-            <Pressable onPress={() => setFullOverview((x) => !x)} focusable={false}>
-              <Text style={styles.overview} numberOfLines={fullOverview ? undefined : 3}>
-                {d.overview}
-              </Text>
-              {d.overview.length > 160 ? <Text style={[styles.dim, { color: C.accent, fontWeight: '700', marginTop: 4 }]}>{fullOverview ? 'Moins' : 'Plus'}</Text> : null}
-            </Pressable>
-          ) : null}
+          {!streamSeries ? overview : null}
 
           {/* ——— Série dans Jellyfin : choix de la saison et de l'épisode ——— */}
           {jfItem && details.kind === 'tv' && !streamSeries ? <JfEpisodes seriesId={jfItem.Id} /> : null}
@@ -625,7 +637,7 @@ export default function MediaScreen() {
         <Ionicons name="chevron-back" size={24} color={C.text} />
       </Pressable>
       {/* « À voir » : en haut à droite, toujours visible */}
-      {!Platform.isTV && wlItem ? (
+      {!Platform.isTV && wlItem && !streamSeries ? (
         <View style={{ position: 'absolute', right: 16, top: insets.top + 8 }}>
           <WatchlistButton item={wlItem} variant="float" />
         </View>

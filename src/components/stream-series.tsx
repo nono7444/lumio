@@ -5,10 +5,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { FocusPressable as Pressable } from '@/components/tv';
-import { Button, SegChip, tap } from '@/components/ui';
+import { toast } from '@/components/toast';
+import { tap } from '@/components/ui';
 import { C, R } from '@/constants/theme';
 import { lumioPlayBase, serverBase } from '@/lib/chat';
 import { useSettings } from '@/lib/settings';
@@ -21,7 +22,28 @@ type Progress = { last: { season: number; episode: number; pos: number; dur: num
 
 const done = (x?: { pos: number; dur: number }) => !!x && x.dur > 0 && x.pos / x.dur > 0.93;
 
-export function StreamSeries({ tmdbId, title, imdb, seasons, show }: { tmdbId: number; title: string; imdb?: string; seasons: Season[]; show?: boolean }) {
+export function StreamSeries({
+  tmdbId,
+  title,
+  imdb,
+  seasons,
+  show,
+  backdrop,
+  aside,
+  middle,
+}: {
+  tmdbId: number;
+  title: string;
+  imdb?: string;
+  seasons: Season[];
+  show?: boolean;
+  backdrop?: string | null;
+  /** À droite de « Lire » (bouton À voir) */
+  aside?: React.ReactNode;
+  /** Entre les boutons et les épisodes (résumé) */
+  middle?: React.ReactNode;
+}) {
+  const [pick, setPick] = useState(false);
   const { settings, update } = useSettings();
   // Qualité : 720p / 1080p / 4K. La 4K : toujours pour la famille (par le serveur), à la maison seulement pour l'admin
   const [home, setHome] = useState(false);
@@ -84,9 +106,20 @@ export function StreamSeries({ tmdbId, title, imdb, seasons, show }: { tmdbId: n
 
   const open = (s?: number, e?: number) => {
     tap();
+    // Une seule page : le lecteur s'ouvre tout de suite et cherche le flux derrière son voile
     router.push({
-      pathname: '/watch',
-      params: { type: 'tv', tmdbId: String(tmdbId), imdb: imdb ?? '', title, stream: '1', quality: String(q), ...(s != null && e != null ? { season: String(s), episode: String(e) } : {}) },
+      pathname: '/player',
+      params: {
+        kind: 'stream',
+        tmdbId: String(tmdbId),
+        imdb: imdb ?? '',
+        series: title,
+        title,
+        quality: String(q),
+        backdrop: backdrop ?? undefined,
+        season: String(s ?? next?.s ?? list[0]?.season_number ?? 1),
+        episode: String(e ?? next?.e ?? 1),
+      },
     });
   };
 
@@ -115,30 +148,50 @@ export function StreamSeries({ tmdbId, title, imdb, seasons, show }: { tmdbId: n
   }, [prepKey]);
   const resumeMin = last && next && next.s === last.season && next.e === last.episode && last.pos > 30 ? Math.round(last.pos / 60) : 0;
 
+  const curSeason = list.find((x) => x.season_number === season);
+  const seasonName = (x: Season) => (x.name && !/^saison \d+$/i.test(x.name) ? x.name : `Saison ${x.season_number}`);
+  // Qualité : un appui passe à la suivante (720p → 1080p → 4K)
+  const cycleQuality = () => {
+    tap();
+    const i = qualities.indexOf(q);
+    const nq = qualities[(i + 1) % qualities.length];
+    update({ streamQuality: nq });
+    toast(`Qualité du streaming : ${nq === 2160 ? '4K' : `${nq}p`}`);
+  };
+
   return (
-    <View style={{ gap: 14 }}>
-      {/* Qualité du streaming, gardée pour la prochaine fois */}
-      <View style={styles.qRow}>
-        {qualities.map((x) => (
-          <Pressable key={x} onPress={() => (tap(), update({ streamQuality: x }))} style={[styles.q, q === x && styles.qOn]}>
-            <Text style={[styles.qText, q === x && { color: '#000' }]}>{x === 2160 ? '4K' : `${x}p`}</Text>
+    <View style={{ gap: 16 }}>
+      {/* Lire · qualité · À voir */}
+      <View style={styles.actions}>
+        <Pressable onPress={() => (next ? open(next.s, next.e) : open())} style={({ pressed }) => [styles.play, pressed && { opacity: 0.85 }]}>
+          <Ionicons name="play" size={18} color="#000" />
+          <Text style={styles.playText} numberOfLines={1}>
+            {next ? `${resumeMin ? 'Continuer' : 'Lire'} S${next.s} · É${next.e}${resumeMin ? ` · ${resumeMin} min` : ''}` : 'Lire S1 · É1'}
+          </Text>
+        </Pressable>
+        {qualities.length > 1 ? (
+          <Pressable onPress={cycleQuality} style={styles.qPill} accessibilityLabel="Qualité du streaming">
+            <Text style={styles.qPillText}>{q === 2160 ? '4K' : `${q}p`}</Text>
           </Pressable>
-        ))}
+        ) : null}
+        {aside}
       </View>
-      <Button
-        title={next ? `${resumeMin ? 'Continuer' : 'Lire'} S${next.s} · É${next.e}${resumeMin ? ` · ${resumeMin} min` : ''}` : 'Lire S1 · É1'}
-        icon="play"
-        onPress={() => (next ? open(next.s, next.e) : open())}
-      />
-      {list.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {list.map((s) => (
-            <SegChip key={s.season_number} label={s.name && !/^saison \d+$/i.test(s.name) ? s.name : `Saison ${s.season_number}`} on={season === s.season_number} onPress={() => setSeason(s.season_number)} />
-          ))}
-        </ScrollView>
+
+      {middle}
+
+      {/* Saison ▾ (n épisodes) */}
+      {curSeason ? (
+        <Pressable onPress={() => list.length > 1 && (tap(), setPick(true))} style={styles.seasonBtn} disabled={list.length < 2}>
+          <Text style={styles.seasonTitle}>{seasonName(curSeason)}</Text>
+          {list.length > 1 ? <Ionicons name="chevron-down" size={18} color={C.text} /> : null}
+          <Text style={styles.seasonCount}>
+            ({eps?.length ?? curSeason.episode_count} épisode{(eps?.length ?? curSeason.episode_count) > 1 ? 's' : ''})
+          </Text>
+        </Pressable>
       ) : null}
+
       {!eps ? <ActivityIndicator color={C.text} style={{ marginVertical: 20 }} /> : null}
-      <View style={{ gap: 4 }}>
+      <View style={{ gap: 10 }}>
         {(eps ?? []).map((ep) => {
           const k = `${season}:${ep.episode_number}`;
           const pr = prog?.eps[k];
@@ -155,15 +208,20 @@ export function StreamSeries({ tmdbId, title, imdb, seasons, show }: { tmdbId: n
               <View style={styles.thumb}>
                 {ep.still_path ? <Image source={{ uri: tmdbImg(ep.still_path, 'w342') }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
                 <View style={styles.playDot}>
-                  <Ionicons name={seen ? 'checkmark' : 'play'} size={14} color="#000" style={seen ? undefined : { marginLeft: 1 }} />
+                  <Ionicons name={seen ? 'checkmark' : 'play'} size={16} color="#000" style={seen ? undefined : { marginLeft: 2 }} />
                 </View>
+                {ep.runtime ? (
+                  <View style={styles.dur}>
+                    <Text style={styles.durText}>{ep.runtime}m</Text>
+                  </View>
+                ) : null}
                 {pct > 0 && !seen ? (
                   <View style={styles.bar}>
                     <View style={[styles.barFill, { width: `${pct * 100}%` }]} />
                   </View>
                 ) : null}
               </View>
-              <View style={{ flex: 1, gap: 3 }}>
+              <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.epTitle} numberOfLines={2}>
                   {ep.episode_number}. {ep.name}
                 </Text>
@@ -177,21 +235,55 @@ export function StreamSeries({ tmdbId, title, imdb, seasons, show }: { tmdbId: n
           );
         })}
       </View>
+
+      {/* Choix de la saison */}
+      <Modal visible={pick} transparent animationType="fade" onRequestClose={() => setPick(false)}>
+        <Pressable style={styles.sheetBack} onPress={() => setPick(false)}>
+          <View style={styles.sheet}>
+            <ScrollView contentContainerStyle={{ paddingVertical: 8 }}>
+              {list.map((x) => (
+                <Pressable
+                  key={x.season_number}
+                  onPress={() => (tap(), setSeason(x.season_number), setPick(false))}
+                  style={({ pressed }) => [styles.sheetRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
+                  <Text style={[styles.sheetText, season === x.season_number && { color: C.text, fontWeight: '800' }]}>{seasonName(x)}</Text>
+                  <Text style={styles.seasonCount}>{x.episode_count} ép.</Text>
+                  {season === x.season_number ? <Ionicons name="checkmark" size={18} color={C.text} /> : null}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  play: { flex: 1, height: 46, borderRadius: 23, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
+  playText: { color: '#000', fontSize: 16, fontWeight: '800' },
+  qPill: { height: 46, minWidth: 74, paddingHorizontal: 16, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
+  qPillText: { color: C.text, fontSize: 15, fontWeight: '800' },
+  seasonBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 },
+  seasonTitle: { color: C.text, fontSize: 19, fontWeight: '800' },
+  seasonCount: { color: C.textDim, fontSize: 14, fontWeight: '600' },
+  sheetBack: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 32 },
+  sheet: { maxHeight: '70%', borderRadius: 18, backgroundColor: C.surface, overflow: 'hidden' },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingVertical: 14 },
+  sheetText: { flex: 1, color: C.textDim, fontSize: 16, fontWeight: '600' },
+  dur: { position: 'absolute', left: 6, bottom: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.7)' },
+  durText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   qRow: { flexDirection: 'row', padding: 3, borderRadius: 12, backgroundColor: C.surfaceHigh },
   q: { flex: 1, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   qOn: { backgroundColor: '#fff' },
   qText: { color: C.text, fontSize: 13, fontWeight: '800' },
-  ep: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 6, borderRadius: R.md },
+  ep: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 4, borderRadius: R.md },
   epNext: { backgroundColor: C.surface },
-  thumb: { width: 128, aspectRatio: 16 / 9, borderRadius: 10, overflow: 'hidden', backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
-  playDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' },
+  thumb: { width: 132, aspectRatio: 16 / 9, borderRadius: 12, overflow: 'hidden', backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
+  playDot: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.95)', alignItems: 'center', justifyContent: 'center' },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: 'rgba(255,255,255,0.25)' },
   barFill: { height: 3, backgroundColor: C.accent },
-  epTitle: { color: C.text, fontSize: 14, fontWeight: '700', lineHeight: 18 },
-  epMeta: { color: C.textDim, fontSize: 12 },
+  epTitle: { color: C.text, fontSize: 15, fontWeight: '800', lineHeight: 19 },
+  epMeta: { color: C.textDim, fontSize: 13 },
 });
