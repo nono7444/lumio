@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.182.0';
+const VERSION = '3.182.1';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2727,7 +2727,7 @@ async function arrHandOff(r) {
 // ——— Adresse connue d'un site, posée une fois dans le moteur quand le site a déménagé sans redirection ———
 // Une seule fois par adresse : ensuite l'admin (ou le suivi automatique) peut la changer sans être écrasé.
 // Sources : toutes celles qui ont une adresse (chacune se coupe dans Réglages → Streaming → Sources du streaming)
-const SECOUR_SEED = { MOVIX_URL: 'https://movix.miami', WAWACITY_URL: 'https://www.wawacity.rentals', LUMIO_SOURCES: ['wawacity', 'zone-telechargement', 'movix', 'webshare'] };
+const SECOUR_SEED = { MOVIX_URL: 'https://movix.miami', WAWACITY_URL: 'https://www.wawacity.rentals', FREE_TELECHARGER_URL: 'https://www.free-telecharger.one', LUMIO_SOURCES: ['wawacity', 'zone-telechargement', 'free-telecharger', 'movix', 'webshare'] };
 const secourSeedTimer = setInterval(async () => {
   const todo = Object.entries(SECOUR_SEED).filter(([k, v]) => JSON.stringify((config.secourSeeded || {})[k]) !== JSON.stringify(v));
   if (!todo.length) return clearInterval(secourSeedTimer);

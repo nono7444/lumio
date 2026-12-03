@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     # Source Configuration
     # ===========================
     WAWACITY_URL: Optional[str] = "https://www.wawacity.rentals"
-    FREE_TELECHARGER_URL: Optional[str] = None
+    FREE_TELECHARGER_URL: Optional[str] = "https://www.free-telecharger.one"
     DARKI_API_URL: Optional[str] = None
     DARKI_API_KEY: Optional[str] = None
     MOVIX_URL: Optional[str] = "https://movix.miami"
@@ -207,7 +207,7 @@ class Settings(BaseSettings):
     # ===========================
     LUMIO_API_KEY: Optional[str] = None  # clé partagée avec le serveur Lumio (en-tête X-Lumio-Key)
     # Sources utilisées par Lumio (recherches et contrôle de nuit) ; vide = toutes celles qui ont une adresse
-    LUMIO_SOURCES: List[str] = ["wawacity", "zone-telechargement", "movix", "webshare"]
+    LUMIO_SOURCES: List[str] = ["wawacity", "zone-telechargement", "free-telecharger", "movix", "webshare"]
 
     # ===========================
     # Kitsu Configuration

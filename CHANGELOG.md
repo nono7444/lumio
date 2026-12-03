@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Lumio Secour : Free-Telecharger ajouté (free-telecharger.one) (serveur 3.182.1).
+
 - Lumio Secour (WAStream) : Zone-Téléchargement et Webshare sont maintenant utilisés en plus de Wawacity et Movix (serveur 3.182.0).
 
 ## 1.0.257 — 3 décembre 2026
