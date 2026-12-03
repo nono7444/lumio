@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Séries et animés : téléchargés uniquement en H.265 (Lumio Auto et Lumio Secour), jamais en H.264, pour gagner de la place (serveur 3.185.0).
+
 - Streaming retiré de Lumio et Lumio TV : une série se lit depuis le serveur si elle y est, sinon « Télécharger » / « Demander » (serveur 3.184.0, streaming coupé).
 - Réglages : « Sites WAStream (Lumio Secour) » garde l'état des sites et le ON / OFF ; les réglages du streaming sont retirés.
 

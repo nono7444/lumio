@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.184.0';
+const VERSION = '3.185.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3693,6 +3693,8 @@ async function secourGrab(r, item, target, folder, baseName, query) {
     const rq = r.secour.quality;
     pool = pool.filter((l) => (rq === 2160 ? /2160|4k|uhd/i : rq === 1080 ? /1080/ : /720/).test(String(l.quality || '')));
   }
+  // Séries : H.265 obligatoire (place sur le disque) — un lien H.264 n'est jamais pris
+  if (!picked && query.type === 'tv') pool = pool.filter((l) => /x\.?265|h\.?265|hevc/i.test([l.quality, l.name, l.title, l.filename].filter(Boolean).join(' ')));
   let candidates = picked ? [picked] : rankSecourLinks(pool).slice(0, 6);
   // Série en 4K : la version choisie pour la saison (qualité, langue, hébergeur) passe devant
   const tpl = r.secour && r.secour.templates && query.season ? r.secour.templates[Number(query.season)] : null;
@@ -8405,7 +8407,8 @@ function autoProfileFor(item) {
   const pf = autoProfile();
   // Streaming de l'admin : qualité choisie dans le menu (2160 / 1080 / 720), tous codecs, fichiers plus gros acceptés
   if (item && item._res) return { ...pf, resolution: item._res, allowLower: false, h265: 'preferred', maxMovieGb: item._res === 2160 ? 90 : 40, maxEpisodeGb: item._res === 2160 ? 25 : 8, uhd: item._res === 2160 };
-  if (!isUhd(item)) return pf;
+  // Séries (et animés) : H.265 obligatoire pour gagner un max de place — jamais de H.264, même en attendant
+  if (!isUhd(item)) return item && item.type === 'tv' ? { ...pf, h265: 'required' } : pf;
   return { ...pf, resolution: 2160, h265: 'required', allowLower: false, maxMovieGb: Math.max(pf.maxMovieGb, pf.uhdMaxMovieGb || 40), maxEpisodeGb: Math.max(pf.maxEpisodeGb, pf.uhdMaxEpisodeGb || 10), uhd: true };
 }
 /** Date de sortie de ce qu'on cherche (film : sortie vidéo ; épisode / saison : diffusion). */
