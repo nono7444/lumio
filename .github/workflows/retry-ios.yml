@@ -26,8 +26,8 @@ jobs:
           ios=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" -q '.jobs[] | select(.name | startswith("ios")) | {c: .conclusion, ran: ([.steps[]? | select(.conclusion == "success" or .conclusion == "failure")] | length)}')
           echo "iOS : $ios"
           # Build remplacé par un plus récent (nouveau push) : on ne relance pas l'ancien
-          head=$(gh api "repos/$REPO/commits/main" -q .sha)
-          if [ "$head" != "${{ github.event.workflow_run.head_sha }}" ]; then echo "Build dépassé par un plus récent"; exit 0; fi
+          last=$(gh api "repos/$REPO/actions/workflows/${{ github.event.workflow_run.workflow_id }}/runs?per_page=1" -q '.workflow_runs[0].id')
+          if [ "$last" != "$RUN_ID" ]; then echo "Build dépassé par un plus récent"; exit 0; fi
           if echo "$ios" | grep -q '"c":"cancelled"' && echo "$ios" | grep -q '"ran":0'; then
             echo "Pas de Mac libre : relance dans 2 min"
             sleep 120
