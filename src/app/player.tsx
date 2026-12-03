@@ -13,6 +13,7 @@ import { CastIcon, CastingScreen, guessContentType, useCasting } from '@/compone
 import { MpvPlayer } from '@/components/players/mpv-player';
 import { NativePlayer } from '@/components/players/native-player';
 import { LoadingMark } from '@/components/loading-mark';
+import { STREAMING_REMOVED } from '@/components/quality-menu';
 import { Toasts, toast } from '@/components/toast';
 import { GOOGLE_COLORS, GoogleSpinner } from '@/components/google-spinner';
 import { noteTwitchProgress, twitchApi } from '@/lib/twitch';
@@ -281,6 +282,7 @@ function PlayerInner({ p }: { p: Params }) {
   // Fichier Jellyfin illisible (série retirée du disque mais encore listée par Jellyfin) : l'épisode repart en streaming
   const fellBack = useRef(false);
   function streamInstead(msg: string) {
+    if (STREAMING_REMOVED) return false;
     if (p.kind !== 'jellyfin' || !p.itemId || fellBack.current || !settings.chatUrl) return false;
     fellBack.current = true;
     (async () => {

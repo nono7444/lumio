@@ -1,6 +1,6 @@
 // Réglages → Streaming → « Sites WAStream » : chaque site de Lumio Secour (WAStream) avec son état
 // (en ligne / hors ligne), son adresse modifiable, et un interrupteur pour l'ajouter ou l'enlever.
-// Enlever un site : il n'est plus cherché du tout (téléchargements et streaming).
+// Enlever un site : il n'est plus cherché du tout.
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -10,7 +10,6 @@ import { tap } from '@/components/ui';
 import { C, R } from '@/constants/theme';
 import { secourAdminApi, type SecourField, type SecourHealth } from '@/lib/secour';
 import { useSettings } from '@/lib/settings';
-import { watchNowApi } from '@/lib/watch-now';
 
 // id (LUMIO_SOURCES) · nom affiché par le contrôle · réglage de l'adresse · id du streaming
 const SITES = [
@@ -82,8 +81,6 @@ export function WastreamSites() {
     const on = isOn(site.id);
     const base = all ? SITES.map((x) => x.id as string) : used;
     const next = on ? base.filter((x) => x !== site.id) : [...base, site.id];
-    // Allumé ici = utilisé aussi pour le streaming
-    if (!on) watchNowApi.sources(settings, { id: site.stream, on: true }).catch(() => {});
     await save({ LUMIO_SOURCES: next }, site.id);
   };
 
@@ -136,7 +133,7 @@ export function WastreamSites() {
           </View>
         );
       })}
-      <Text style={styles.help}>Touche un site pour changer son adresse. OFF = le site n’est plus cherché (ni streaming, ni téléchargement).</Text>
+      <Text style={styles.help}>Touche un site pour changer son adresse. OFF = le site n’est plus cherché.</Text>
 
       <Modal visible={!!edit} transparent animationType="fade" onRequestClose={() => setEdit(null)}>
         <View style={styles.back}>

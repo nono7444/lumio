@@ -15,9 +15,12 @@ export function useCanStream(settings: Settings) {
   return st.can;
 }
 /** Droit au streaming + état des services (ok : au moins un service marche ; null : pas encore vérifié). Revérifié chaque minute. */
+// Streaming retiré de Lumio (3 déc. 2026) : plus aucun bouton ni liste de streaming. Le code reste, coupé ici.
+export const STREAMING_REMOVED = true;
 export function useStreamStatus(settings: Settings) {
   const [st, setSt] = useState<{ can: boolean; ok: boolean | null }>({ can: false, ok: null });
   useEffect(() => {
+    if (STREAMING_REMOVED) return;
     if (!settings.chatUrl) return setSt({ can: false, ok: null });
     const load = () =>
       watchNowApi

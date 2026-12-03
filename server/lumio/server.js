@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.183.0';
+const VERSION = '3.184.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2835,7 +2835,9 @@ async function sendOrSecour(r) {
 //    La validation lance le téléchargement (cache AllDebrid / TorBox sous 2,0 de ratio, sinon torrent C411).
 // 3. La position de lecture est gardée ici, puis recopiée dans Jellyfin quand le fichier arrive : on reprend au même endroit.
 const watchCacheOn = () => Boolean(torboxKey() || secourDebridKey()) && autoOn();
-const watchNowOn = () => config.watchNow !== false && watchCacheOn();
+// Streaming retiré de Lumio et Lumio TV (3 déc. 2026) : coupé ici, le code reste (remettre à false pour le rallumer)
+const STREAMING_REMOVED = true;
+const watchNowOn = () => !STREAMING_REMOVED && config.watchNow !== false && watchCacheOn();
 // enabled : le bouton « Lire » s'affiche sur un titre absent, même sans TorBox (il envoie alors seulement la demande)
 // streaming : bouton « Streaming » de l'admin (cache TorBox / AllDebrid, puis Wawacity)
 // État des services de streaming (pastille verte / rouge sur l'icône) : vérifié toutes les 5 min, jamais bloquant
@@ -2868,7 +2870,7 @@ setInterval(() => {
   if (watchNowOn()) watchHealth();
 }, 5 * 60e3);
 // Membres aussi (config.watchMembers) : Wawacity d'abord, puis TorBox, puis AllDebrid ; les liens AllDebrid passent par le serveur
-const watchNowView = (user) => ({ enabled: config.watchNow !== false, streaming: Boolean(user && (user.admin || config.watchMembers !== false)) && watchNowOn(), on: config.watchNow !== false, torbox: Boolean(torboxKey()), alldebrid: Boolean(secourDebridKey()), download: config.watchNowDownload !== false, members: config.watchMembers !== false, health: watchNowOn() ? watchHealth() : null });
+const watchNowView = (user) => ({ enabled: !STREAMING_REMOVED && config.watchNow !== false, streaming: Boolean(user && (user.admin || config.watchMembers !== false)) && watchNowOn(), on: config.watchNow !== false, torbox: Boolean(torboxKey()), alldebrid: Boolean(secourDebridKey()), download: config.watchNowDownload !== false, members: config.watchMembers !== false, health: watchNowOn() ? watchHealth() : null });
 const watchCache = new Map(); // « type:tmdb:s:e » → { at, out } : un second appareil reprend le même lien pendant 20 min
 const WATCH_POS_FILE = path.join(DATA_DIR, 'watch-positions.json');
 let watchPos = {};
@@ -3467,6 +3469,7 @@ function watchNow(user, b) {
   return pr;
 }
 async function watchNowRun(user, b) {
+  if (STREAMING_REMOVED) throw new HttpError(400, 'Le streaming a été retiré de Lumio : télécharge ou demande le titre depuis sa fiche.');
   if (config.watchNow === false) throw new HttpError(400, 'Le bouton « Lire » des titres absents est coupé sur le serveur');
   const type = b.type === 'tv' || b.type === 'series' ? 'tv' : 'movie';
   const tmdbId = Number(b.tmdbId);
@@ -14799,6 +14802,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       return send(res, 200, await watchProbe(user, { ...(await readBody(req)), _base: host ? `${proto}://${host}` : null }));
     }
     // Préparer en avance (fiche ouverte, fin d'un épisode) : la recherche du flux part tout de suite, « Lire » la retrouve prête
+    if (req.method === 'POST' && p === '/api/watch/prepare' && STREAMING_REMOVED) return send(res, 200, { ok: true, removed: true });
     if (req.method === 'POST' && p === '/api/watch/prepare') {
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
       const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(\d+\.\d+\.\d+\.\d+|localhost)(:\d+)?$/.test(host) ? 'http' : 'https');

@@ -6,6 +6,9 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Streaming retiré de Lumio et Lumio TV : une série se lit depuis le serveur si elle y est, sinon « Télécharger » / « Demander » (serveur 3.184.0, streaming coupé).
+- Réglages : « Sites WAStream (Lumio Secour) » garde l'état des sites et le ON / OFF ; les réglages du streaming sont retirés.
+
 - Accueil : rangée « Divertissement & replay » retirée.
 - Streaming plus rapide pour la famille : TorBox (lien direct) d'abord pour tout le monde, versions trouvées gardées 30 min et liens 3 h (serveur 3.183.0).
 - Séries : bouton + / − pour voir toute la saison ou la replier (4 épisodes à partir de celui à reprendre).
