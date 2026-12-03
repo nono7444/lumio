@@ -148,7 +148,8 @@ export function RequestModal({
 
   const folders = opts?.folders ?? [];
   const showFolders = folders.length > 1;
-  const showProfiles = Boolean(me?.admin && !opts?.lockedProfile && (opts?.profiles.length ?? 0) > 1);
+  // Séries : seulement les deux profils ci-dessus (1080p H.265 / 4K H.265), pas la liste « Qualité »
+  const showProfiles = Boolean(!isTv && me?.admin && !opts?.lockedProfile && (opts?.profiles.length ?? 0) > 1);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -252,7 +253,7 @@ export function RequestModal({
             <Text style={styles.label}>Profil</Text>
             <View style={styles.hpills}>
               {[
-                { on: false, label: '1080p', sub: 'normal' },
+                { on: false, label: isTv ? '1080p H.265' : '1080p', sub: isTv ? 'léger' : 'normal' },
                 { on: true, label: '4K H.265', sub: 'plus lourd' },
               ].map((o) => (
                 <Pressable
@@ -339,7 +340,7 @@ export function RequestModal({
 
           {/* Petites infos : qualité imposée, quota, validation */}
           <View style={styles.pills}>
-            {opts?.lockedProfile ? (
+            {opts?.lockedProfile && !isTv ? (
               <View style={styles.info}>
                 <Ionicons name="lock-closed" size={11} color={C.textDim} />
                 <Text style={styles.infoTxt}>{opts.lockedProfile.name}</Text>

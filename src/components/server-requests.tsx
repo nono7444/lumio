@@ -91,7 +91,7 @@ export function PendingCard({ r, meId, onChanged }: { r: Req; meId?: string; onC
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[false, true].map((on) => (
           <Pressable key={String(on)} onPress={() => setUhd(on)} style={[styles.profile, uhd === on && styles.profileOn]}>
-            <Text style={[styles.profileTxt, uhd === on && { color: '#000' }]}>{on ? '4K H.265' : '1080p'}</Text>
+            <Text style={[styles.profileTxt, uhd === on && { color: '#000' }]}>{on ? '4K H.265' : r.type === 'tv' ? '1080p H.265' : '1080p'}</Text>
           </Pressable>
         ))}
       </View>
