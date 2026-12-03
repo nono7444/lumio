@@ -8,6 +8,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 - Jellyfin réservé à Lumio et Lumio TV pour la famille : une autre appli (Jellyfin d'une télé, navigateur…) est arrêtée, prévenue et déconnectée — fini les conversions qui mettent le processeur à 100 % (l'admin reste libre ; serveur 3.186.0).
 
+## 1.0.258 — 3 décembre 2026
+
 - Séries et animés : téléchargés uniquement en H.265 (Lumio Auto et Lumio Secour), jamais en H.264, pour gagner de la place (serveur 3.185.0).
 
 - Streaming retiré de Lumio et Lumio TV : une série se lit depuis le serveur si elle y est, sinon « Télécharger » / « Demander » (serveur 3.184.0, streaming coupé).
