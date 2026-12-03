@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.186.0';
+const VERSION = '3.186.1';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -13891,7 +13891,14 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         .filter((r) => r.type === type && r.tmdbId === tmdbId && r.status !== RequestStatus.COMPLETED)
         .map((r) => publicRequest(r, lib));
       // Téléchargé mais pas encore vu par Jellyfin : on reste « en cours · 100 % » (les applis continuent de surveiller)
-      if (recent && st.status !== MediaStatus.AVAILABLE && !reqs.length)
+      // Série : on regarde seulement les saisons demandées (une série avec d'autres saisons absentes reste « partielle »)
+      const recentDone =
+        recent &&
+        (st.status === MediaStatus.AVAILABLE ||
+          (type === 'tv' &&
+            (recent.seasons || []).length > 0 &&
+            (recent.seasons || []).every((n) => (st.seasons || []).some((x) => x.seasonNumber === n && x.status === MediaStatus.AVAILABLE))));
+      if (recent && !recentDone && !reqs.length)
         reqs.push({ ...publicRequest(recent, lib), status: RequestStatus.APPROVED, download: { state: 'importing', via: 'auto', progress: 100, title: 'Ajout dans la bibliothèque…' } });
       return send(res, 200, { ...st, tmdbId, tvdbId: ids.tvdbId, requests: reqs });
     }

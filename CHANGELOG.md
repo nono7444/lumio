@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Série en partie sur le serveur : « Téléchargement 100 % · Ajout dans la bibliothèque… » ne reste plus affiché quand les saisons demandées sont arrivées (serveur 3.186.1).
+
 ## 1.0.259 — 3 décembre 2026
 
 - Séries : deux profils seulement au téléchargement, « 1080p H.265 » et « 4K H.265 » (la liste « Qualité » est retirée pour les séries).
