@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.185.0';
+const VERSION = '3.186.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -11167,6 +11167,48 @@ async function widgetExtras() {
   }
   return out;
 }
+
+// ——— Jellyfin réservé à Lumio et Lumio TV (membres) ———
+// Les autres applis (Jellyfin d'une télé, navigateur…) demandent souvent une conversion : ffmpeg à 100 % du processeur.
+// Toutes les 20 s : la lecture d'un membre hors Lumio est arrêtée, un message s'affiche, et l'appareil est déconnecté.
+// L'admin reste libre. Réglage : config.jfLumioOnly (vrai par défaut).
+const JF_LUMIO_CLIENTS = /lumio|nuvio/i;
+let jfUsersCache = { at: 0, admins: new Set() };
+const jfKicked = new Map(); // DeviceId → date (évite de répéter le message)
+async function jfLumioOnlyTick() {
+  if (config.jfLumioOnly === false) return;
+  const token = process.env.JELLYFIN_API_KEY || jfAdminToken;
+  if (!token) return;
+  try {
+    if (Date.now() - jfUsersCache.at > 10 * 60e3) {
+      const ur = await fetch(`${JELLYFIN_URL}/Users`, { headers: jfHeaders(token) });
+      if (ur.ok) jfUsersCache = { at: Date.now(), admins: new Set((await ur.json()).filter((u) => u.Policy && u.Policy.IsAdministrator).map((u) => u.Id)) };
+    }
+    const r = await fetch(`${JELLYFIN_URL}/Sessions?ActiveWithinSeconds=300`, { headers: jfHeaders(token) });
+    if (!r.ok) return;
+    for (const x of await r.json()) {
+      if (!x.UserId || jfUsersCache.admins.has(x.UserId)) continue;
+      if (JF_LUMIO_CLIENTS.test(String(x.Client || ''))) continue;
+      const id = x.Id;
+      const dev = x.DeviceId;
+      if (x.NowPlayingItem) await fetch(`${JELLYFIN_URL}/Sessions/${id}/Playing/Stop`, { method: 'POST', headers: jfHeaders(token) }).catch(() => {});
+      if (!jfKicked.has(dev) || Date.now() - jfKicked.get(dev) > 60e3) {
+        await fetch(`${JELLYFIN_URL}/Sessions/${id}/Message`, {
+          method: 'POST',
+          headers: { ...jfHeaders(token), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ Header: 'Lumio', Text: 'Ce serveur se regarde avec l’appli Lumio (téléphone) ou Lumio TV (télé). Installe-la : lumio.wawanono.lol', TimeoutMs: 15000 }),
+        }).catch(() => {});
+      }
+      // Déconnexion de l'appareil (son jeton est supprimé) — au plus une fois par minute
+      if (dev && (!jfKicked.has(dev) || Date.now() - jfKicked.get(dev) > 60e3)) {
+        jfKicked.set(dev, Date.now());
+        setTimeout(() => fetch(`${JELLYFIN_URL}/Devices?id=${encodeURIComponent(dev)}`, { method: 'DELETE', headers: jfHeaders(token) }).catch(() => {}), 8000);
+        console.log(`Jellyfin : ${x.UserName} sur « ${x.Client} » (${x.DeviceName || dev}) — pas Lumio, lecture arrêtée et appareil déconnecté`);
+      }
+    }
+  } catch {}
+}
+setInterval(jfLumioOnlyTick, 20e3);
 
 async function autoSummaryTick() {
   const q = autoCfg().qbit || {};
