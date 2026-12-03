@@ -6,6 +6,11 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Accueil : rangée « Divertissement & replay » retirée.
+- Streaming plus rapide pour la famille : TorBox (lien direct) d'abord pour tout le monde, versions trouvées gardées 30 min et liens 3 h (serveur 3.183.0).
+- Séries : bouton + / − pour voir toute la saison ou la replier (4 épisodes à partir de celui à reprendre).
+- Réglages → Streaming → « Sites WAStream » : état de chaque site (en ligne / hors ligne), adresse modifiable, ON / OFF pour l'ajouter ou l'enlever.
+
 - Lumio Secour : Free-Telecharger ajouté (free-telecharger.one) (serveur 3.182.1).
 
 - Lumio Secour (WAStream) : Zone-Téléchargement et Webshare sont maintenant utilisés en plus de Wawacity et Movix (serveur 3.182.0).

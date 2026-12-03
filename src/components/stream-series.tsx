@@ -44,6 +44,8 @@ export function StreamSeries({
   middle?: React.ReactNode;
 }) {
   const [pick, setPick] = useState(false);
+  // Saison repliée : 4 épisodes (à partir de celui à reprendre) ; « + » pour tout voir, « − » pour replier
+  const [wide, setWide] = useState(false);
   const { settings, update } = useSettings();
   // Qualité : 720p / 1080p / 4K. La 4K : toujours pour la famille (par le serveur), à la maison seulement pour l'admin
   const [home, setHome] = useState(false);
@@ -92,6 +94,7 @@ export function StreamSeries({
   useEffect(() => {
     if (season == null) return;
     setEps(null);
+    setWide(false);
     if (fromIdx) {
       const ss = idx!.find((x) => x.season === season);
       setEps((ss?.episodes ?? []).slice().reverse().map((e) => ({ episode_number: e.episode, name: `Épisode ${e.episode}`, overview: `${e.count} version${e.count > 1 ? 's' : ''} trouvée${e.count > 1 ? 's' : ''}` })));
@@ -159,6 +162,12 @@ export function StreamSeries({
     toast(`Qualité du streaming : ${nq === 2160 ? '4K' : `${nq}p`}`);
   };
 
+  // Épisodes visibles : toute la saison, ou 4 à partir de celui à reprendre
+  const all = eps ?? [];
+  const at = next && next.s === season ? Math.max(0, all.findIndex((x) => x.episode_number === next!.e)) : 0;
+  const from = Math.max(0, Math.min(at, all.length - FOLD));
+  const shown = wide || all.length <= FOLD ? all : all.slice(from, from + FOLD);
+
   return (
     <View style={{ gap: 16 }}>
       {/* Lire · qualité · À voir */}
@@ -179,20 +188,27 @@ export function StreamSeries({
 
       {middle}
 
-      {/* Saison ▾ (n épisodes) */}
+      {/* Saison ▾ (n épisodes)  ·  + / − */}
       {curSeason ? (
-        <Pressable onPress={() => list.length > 1 && (tap(), setPick(true))} style={styles.seasonBtn} disabled={list.length < 2}>
-          <Text style={styles.seasonTitle}>{seasonName(curSeason)}</Text>
-          {list.length > 1 ? <Ionicons name="chevron-down" size={18} color={C.text} /> : null}
-          <Text style={styles.seasonCount}>
-            ({eps?.length ?? curSeason.episode_count} épisode{(eps?.length ?? curSeason.episode_count) > 1 ? 's' : ''})
-          </Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable onPress={() => list.length > 1 && (tap(), setPick(true))} style={[styles.seasonBtn, { flex: 1 }]} disabled={list.length < 2}>
+            <Text style={styles.seasonTitle}>{seasonName(curSeason)}</Text>
+            {list.length > 1 ? <Ionicons name="chevron-down" size={18} color={C.text} /> : null}
+            <Text style={styles.seasonCount}>
+              ({eps?.length ?? curSeason.episode_count} épisode{(eps?.length ?? curSeason.episode_count) > 1 ? 's' : ''})
+            </Text>
+          </Pressable>
+          {(eps?.length ?? 0) > FOLD ? (
+            <Pressable onPress={() => (tap(), setWide((w) => !w))} hitSlop={8} style={styles.fold} accessibilityLabel={wide ? 'Replier la saison' : 'Voir toute la saison'}>
+              <Ionicons name={wide ? 'remove' : 'add'} size={20} color={C.text} />
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
 
       {!eps ? <ActivityIndicator color={C.text} style={{ marginVertical: 20 }} /> : null}
       <View style={{ gap: 10 }}>
-        {(eps ?? []).map((ep) => {
+        {shown.map((ep) => {
           const k = `${season}:${ep.episode_number}`;
           const pr = prog?.eps[k];
           const seen = done(pr);
@@ -236,6 +252,13 @@ export function StreamSeries({
         })}
       </View>
 
+      {!wide && all.length > FOLD ? (
+        <Pressable onPress={() => (tap(), setWide(true))} style={styles.more}>
+          <Ionicons name="add" size={16} color={C.text} />
+          <Text style={styles.moreText}>Voir les {all.length} épisodes</Text>
+        </Pressable>
+      ) : null}
+
       {/* Choix de la saison */}
       <Modal visible={pick} transparent animationType="fade" onRequestClose={() => setPick(false)}>
         <Pressable style={styles.sheetBack} onPress={() => setPick(false)}>
@@ -259,7 +282,12 @@ export function StreamSeries({
   );
 }
 
+const FOLD = 4;
+
 const styles = StyleSheet.create({
+  fold: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
+  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
+  moreText: { color: C.text, fontSize: 14, fontWeight: '700' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   play: { flex: 1, height: 46, borderRadius: 23, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
   playText: { color: '#000', fontSize: 16, fontWeight: '800' },

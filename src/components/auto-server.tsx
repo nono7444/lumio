@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnnouncementEditor } from '@/components/announcement';
 import { AppVersionSection } from '@/components/app-version';
 import { StreamSources } from '@/components/stream-sources';
+import { WastreamSites } from '@/components/wastream-sites';
 import { Button, Field, ScreenTitle, Section, SectionCollapse, SectionGroup } from '@/components/ui';
 import { C, TAB_SPACE } from '@/constants/theme';
 import { serverCall } from '@/lib/chat';
@@ -50,9 +51,13 @@ export function AutoServerScreen() {
           <AppVersionSection />
 
           <SectionGroup title="Streaming" id="la-grp-streaming">
-            <Section title="Sources du streaming" id="la-stream-sources">
-              <Text style={styles.help}>Vert : la source sert au streaming. Rouge : elle est sautée. Ordre : caches TorBox / AllDebrid, puis les sites.</Text>
-              <StreamSources />
+            <Section title="Services du streaming" id="la-stream-sources">
+              <Text style={styles.help}>Vert : le service sert au streaming. Rouge : il est sauté. Ordre : TorBox (lien direct), AllDebrid, puis les sites WAStream.</Text>
+              <StreamSources only={['torbox', 'alldebrid']} />
+            </Section>
+            <Section title="Sites WAStream" id="la-wastream">
+              <Text style={styles.help}>État des sites de Lumio Secour (WAStream), adresse de chacun, et ON / OFF pour l’ajouter ou l’enlever.</Text>
+              <WastreamSites />
             </Section>
           </SectionGroup>
 

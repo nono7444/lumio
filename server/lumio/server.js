@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.182.1';
+const VERSION = '3.183.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3090,9 +3090,17 @@ const secourSourceId = (src) => {
   const x = String(src || '').toLowerCase();
   return STREAM_SOURCES.map(([id]) => id).find((id) => x.replace(/[\s_]+/g, '-').includes(id.split('-')[0])) || x;
 };
+const watchCandsCache = new Map();
 async function watchFind(type, tmdbId, season, episode, title, tried, quality = null, first = 'torbox') {
   if (!streamOn('torbox') && !streamOn('alldebrid')) return null;
-  const cands = await watchCands(type, tmdbId, season, episode, title, tried, quality);
+  // Versions trouvées sur les sites gardées 30 min (la recherche est l'étape la plus longue)
+  const candKey = `${type}:${tmdbId}:${season}:${episode}:${quality || ''}`;
+  const prev = watchCandsCache.get(candKey);
+  let cands = prev && Date.now() - prev.at < 30 * 60e3 ? prev.cands : null;
+  if (!cands) {
+    cands = await watchCands(type, tmdbId, season, episode, title, tried, quality);
+    if (cands && cands.length) watchCandsCache.set(candKey, { at: Date.now(), cands });
+  }
   if (!cands) return null;
   const tryTorbox = async () => {
   if (torboxKey() && streamOn('torbox')) {
@@ -3479,14 +3487,15 @@ async function watchNowRun(user, b) {
   const dlOf = (streamed) => (present ? Promise.resolve({ state: 'already' }) : b.streamOnly ? Promise.resolve({ state: 'skipped' }) : watchDownload(user, b, type, tmdbId, season, streamed));
   const ck = `${type}:${tmdbId}:${season}:${episode}:${quality || ''}`;
   const cachedOut = watchCache.get(ck);
-  // Même titre relancé depuis un autre appareil (téléphone puis TV) : même lien pendant 1 h, à la position gardée
-  if (cachedOut && Date.now() - cachedOut.at < 60 * 60e3) return { ...cachedOut.out, ...(await watchResume(user, type, tmdbId, season, episode)), download: await dlOf(true) };
+  // Même épisode déjà trouvé (préparé à l'ouverture de la fiche, autre appareil, autre membre) : même lien pendant 3 h
+  if (cachedOut && Date.now() - cachedOut.at < 3 * 60 * 60e3) return { ...cachedOut.out, ...(await watchResume(user, type, tmdbId, season, episode)), download: await dlOf(true) };
   const tried = [];
   let out = null;
   try {
     if (!watchCacheOn()) throw new Error('streaming pas configuré sur le serveur (clé TorBox ou AllDebrid)');
-    // Admin : TorBox (lien direct) puis AllDebrid ; membres : AllDebrid (relayé par le serveur) puis TorBox
-    const hit = out ? null : await watchFind(type, tmdbId, season, episode, b.title, tried, quality, member ? 'alldebrid' : 'torbox');
+    // Tout le monde : TorBox d'abord (lien direct, rapide, ne passe pas par la connexion de la maison), puis AllDebrid relayé
+    void member;
+    const hit = out ? null : await watchFind(type, tmdbId, season, episode, b.title, tried, quality, 'torbox');
     if (hit && hit.via === 'torbox') {
       const c = await tb('/torrents/createtorrent', { method: 'POST', form: { magnet: `magnet:?xt=urn:btih:${hit.hash}`, seed: 3, allow_zip: 'false' } });
       const id = c && c.torrent_id;

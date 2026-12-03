@@ -134,8 +134,6 @@ export type Settings = {
   liveTeams?: FavTeam[];
   /** Séries en streaming : qualité choisie (720, 1080 ou 2160 = 4K) */
   streamQuality?: number;
-  /** Accueil « Divertissement & replay » : émissions choisies (vide = choix automatique) */
-  replayShows?: { id: number; name: string; poster: string | null }[];
   /** VPN (Proton VPN…) piloté par des raccourcis iOS autour de la Live TV */
   liveVpn: LiveVpnConfig;
   /** Calendrier et Chat retirés de la barre du bas (migration faite une fois) */

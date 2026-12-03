@@ -11,7 +11,7 @@ type Src = { id: string; name: string; on: boolean };
 const GREEN = '#30D158';
 const RED = '#FF453A';
 
-export function StreamSources() {
+export function StreamSources({ only }: { only?: string[] } = {}) {
   const { settings } = useSettings();
   const [list, setList] = useState<Src[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -19,7 +19,7 @@ export function StreamSources() {
   useEffect(() => {
     watchNowApi
       .sources(settings)
-      .then((r) => setList(r.sources))
+      .then((r) => setList(only ? r.sources.filter((x) => only.includes(x.id)) : r.sources))
       .catch((e) => setErr(e?.message ?? String(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -27,7 +27,8 @@ export function StreamSources() {
     tap();
     setBusy(x.id);
     try {
-      setList((await watchNowApi.sources(settings, { id: x.id, on: !x.on })).sources);
+      const r = await watchNowApi.sources(settings, { id: x.id, on: !x.on });
+      setList(only ? r.sources.filter((y) => only.includes(y.id)) : r.sources);
     } catch (e: any) {
       setErr(e?.message ?? String(e));
     } finally {
