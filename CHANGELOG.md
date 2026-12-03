@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.259 — 3 décembre 2026
+
 - Séries : deux profils seulement au téléchargement, « 1080p H.265 » et « 4K H.265 » (la liste « Qualité » est retirée pour les séries).
 
 - Fiche d'une série (admin) : bouton « 4K H.265 » pour la télécharger aussi en 4K, même si elle est déjà sur le serveur en 1080p.
