@@ -35,7 +35,7 @@ export function AmbientReflection() {
         }}
         contentFit="cover"
         blurRadius={blur}
-        transition={300}
+        transition={120}
         cachePolicy="memory-disk"
       />
       {/* Même teinte de saison (Noël…) que la photo au-dessus */}

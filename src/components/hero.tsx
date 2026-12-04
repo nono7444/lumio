@@ -152,15 +152,20 @@ function Slide({
       clearTimeout(t);
     };
   }, [settings, item.logoUrl, item.tmdb, item.posterUrl]);
+  // Petite version pour le flou (charge en un instant, préchargée dès que l'affiche est connue)
+  const blurBg = art?.bg ? blurSource(art.bg) : undefined;
+  useEffect(() => {
+    if (blurBg) Image.prefetch(blurBg).catch(() => {});
+  }, [blurBg]);
   // Accueil (téléphone) : l'image affichée colore aussi le reflet sous le carrousel
   useEffect(() => {
-    if (active && art?.bg && !Platform.isTV)
+    if (active && blurBg && !Platform.isTV)
       setAmbient({
-        source: { uri: art.bg },
+        source: { uri: blurBg },
         height,
         tint: season?.tint ?? null,
       });
-  }, [active, art?.bg, height, season?.tint]);
+  }, [active, blurBg, height, season?.tint]);
   // Affiche avec son titre imprimé et pas d'image propre : on n'ajoute rien par-dessus (un seul titre)
   const logo = art?.logo ?? null;
   const showName = art ? !art.textOnBg || !item.posterUrl : false;
@@ -198,7 +203,7 @@ function Slide({
           }
         >
           <Image
-            source={art.bg}
+            source={blurBg}
             // iPhone : une image floutée a des bords transparents → on la déborde de l'écran pour ne pas voir de cadre
             style={{
               position: "absolute",
@@ -288,6 +293,17 @@ function Slide({
   );
 }
 
+/** Version légère d'une image pour le flou : TMDB en w342, Jellyfin en 400 px */
+function blurSource(url: string) {
+  if (url.includes("/t/p/original/"))
+    return url.replace("/t/p/original/", "/t/p/w342/");
+  if (/[?&]maxHeight=\d+/.test(url))
+    return url
+      .replace(/maxHeight=\d+/, "maxHeight=400")
+      .replace(/quality=\d+/, "quality=70");
+  return url;
+}
+
 export function Hero({
   items,
   season,
@@ -341,6 +357,18 @@ export function Hero({
         onScrollEndDrag={() =>
           setTimeout(() => (touching.current = false), 900)
         }
+        scrollEventThrottle={32}
+        // Le flou et le reflet suivent l'image dès la moitié du glissement (plus d'ancienne image en dessous)
+        onScroll={(e) => {
+          const i = Math.max(
+            0,
+            Math.min(
+              items.length - 1,
+              Math.round(e.nativeEvent.contentOffset.x / width),
+            ),
+          );
+          if (i !== index) setIndex(i);
+        }}
         onMomentumScrollEnd={(e) => {
           touching.current = false;
           const x = e.nativeEvent.contentOffset.x;
