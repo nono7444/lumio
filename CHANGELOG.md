@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.261 — 4 décembre 2026
+
 - Bouton « Streaming » (admin) refait : pleine largeur, toujours là (même si le titre est sur le serveur), choix 1080p ou 4K (et saison / épisode pour une série) ; le lien 1080p est préparé dès l'ouverture de la fiche.
 - Streaming : les sites WAStream sont cherchés en même temps que les caches TorBox / AllDebrid — lien trouvé bien plus vite (serveur 3.188.0).
 - Accueil : l'image du haut ne s'arrête plus entre deux affiches (plus de bande à gauche ni de couture en bas).
