@@ -6,6 +6,9 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Séries : plus de 4K, toujours 1080p H.265 (choix du profil retiré pour les séries, bouton 4K de la fiche retiré).
+- Ton compte (admin) : bouton « Streaming » sur les fiches — caches TorBox / AllDebrid puis Wawacity, lien en direct, lecture en une seule page (serveur 3.187.0 ; la famille n'a toujours pas de streaming).
+
 - Série en partie sur le serveur : « Téléchargement 100 % · Ajout dans la bibliothèque… » ne reste plus affiché quand les saisons demandées sont arrivées (serveur 3.186.1).
 
 ## 1.0.259 — 3 décembre 2026

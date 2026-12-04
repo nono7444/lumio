@@ -12,7 +12,8 @@ import { tmdb } from '@/lib/tmdb';
 /** Le serveur permet-il le streaming à ce compte (admin, ou membre si l'admin l'a ouvert) ? */
 export function useCanStream(settings: Settings) {
   const st = useStreamStatus(settings);
-  return st.can;
+  // Liste de streaming des séries retirée : seul le bouton « Streaming » (admin) reste
+  return STREAMING_REMOVED ? false : st.can;
 }
 /** Droit au streaming + état des services (ok : au moins un service marche ; null : pas encore vérifié). Revérifié chaque minute. */
 // Streaming retiré de Lumio (3 déc. 2026) : plus aucun bouton ni liste de streaming. Le code reste, coupé ici.
@@ -20,7 +21,8 @@ export const STREAMING_REMOVED = true;
 export function useStreamStatus(settings: Settings) {
   const [st, setSt] = useState<{ can: boolean; ok: boolean | null }>({ can: false, ok: null });
   useEffect(() => {
-    if (STREAMING_REMOVED) return;
+    // Streaming retiré pour la famille : seul l'admin garde le bouton « Streaming »
+    if (STREAMING_REMOVED && settings.jellyfin?.isAdmin !== true) return;
     if (!settings.chatUrl) return setSt({ can: false, ok: null });
     const load = () =>
       watchNowApi
@@ -80,7 +82,7 @@ export function StreamingButton({ type, tmdbId, title, imdb, season, episode, la
           small={small ?? !label}
           onPress={() =>
             direct && type === 'movie'
-              ? router.push({ pathname: '/watch', params: { type, tmdbId: String(tmdbId), imdb: imdb ?? '', title, stream: '1' } })
+              ? router.push({ pathname: '/player', params: { kind: 'stream', type, tmdbId: String(tmdbId), imdb: imdb ?? '', title, series: title } })
               : setOpen(true)
           }
           style={style ? { flex: 1 } : { width: 46, paddingHorizontal: 0 }}
@@ -115,9 +117,10 @@ export function StreamingButton({ type, tmdbId, title, imdb, season, episode, la
         }
         onPick={(q) => {
           setOpen(false);
+          // Une seule page : le lecteur cherche le flux derrière le logo qui se remplit
           router.push({
-            pathname: '/watch',
-            params: { type, tmdbId: String(tmdbId), imdb: imdb ?? '', title, stream: '1', quality: String(q), ...(type === 'tv' ? { season: String(se.s), episode: String(se.e) } : {}) },
+            pathname: '/player',
+            params: { kind: 'stream', type, tmdbId: String(tmdbId), imdb: imdb ?? '', title, series: title, quality: String(q), ...(type === 'tv' ? { season: String(se.s), episode: String(se.e) } : {}) },
           });
         }}
       />

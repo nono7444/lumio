@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.186.1';
+const VERSION = '3.187.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2836,8 +2836,8 @@ async function sendOrSecour(r) {
 // 3. La position de lecture est gardée ici, puis recopiée dans Jellyfin quand le fichier arrive : on reprend au même endroit.
 const watchCacheOn = () => Boolean(torboxKey() || secourDebridKey()) && autoOn();
 // Streaming retiré de Lumio et Lumio TV (3 déc. 2026) : coupé ici, le code reste (remettre à false pour le rallumer)
-const STREAMING_REMOVED = true;
-const watchNowOn = () => !STREAMING_REMOVED && config.watchNow !== false && watchCacheOn();
+const STREAMING_REMOVED = true; // pour la famille ; l'admin garde un bouton « Streaming » (4 déc. 2026)
+const watchNowOn = () => config.watchNow !== false && watchCacheOn();
 // enabled : le bouton « Lire » s'affiche sur un titre absent, même sans TorBox (il envoie alors seulement la demande)
 // streaming : bouton « Streaming » de l'admin (cache TorBox / AllDebrid, puis Wawacity)
 // État des services de streaming (pastille verte / rouge sur l'icône) : vérifié toutes les 5 min, jamais bloquant
@@ -2870,7 +2870,7 @@ setInterval(() => {
   if (watchNowOn()) watchHealth();
 }, 5 * 60e3);
 // Membres aussi (config.watchMembers) : Wawacity d'abord, puis TorBox, puis AllDebrid ; les liens AllDebrid passent par le serveur
-const watchNowView = (user) => ({ enabled: !STREAMING_REMOVED && config.watchNow !== false, streaming: Boolean(user && (user.admin || config.watchMembers !== false)) && watchNowOn(), on: config.watchNow !== false, torbox: Boolean(torboxKey()), alldebrid: Boolean(secourDebridKey()), download: config.watchNowDownload !== false, members: config.watchMembers !== false, health: watchNowOn() ? watchHealth() : null });
+const watchNowView = (user) => ({ enabled: (!STREAMING_REMOVED || Boolean(user && user.admin)) && config.watchNow !== false, streaming: Boolean(user && (user.admin || (!STREAMING_REMOVED && config.watchMembers !== false))) && watchNowOn(), on: config.watchNow !== false, torbox: Boolean(torboxKey()), alldebrid: Boolean(secourDebridKey()), download: config.watchNowDownload !== false, members: config.watchMembers !== false, health: watchNowOn() ? watchHealth() : null });
 const watchCache = new Map(); // « type:tmdb:s:e » → { at, out } : un second appareil reprend le même lien pendant 20 min
 const WATCH_POS_FILE = path.join(DATA_DIR, 'watch-positions.json');
 let watchPos = {};
@@ -3469,7 +3469,7 @@ function watchNow(user, b) {
   return pr;
 }
 async function watchNowRun(user, b) {
-  if (STREAMING_REMOVED) throw new HttpError(400, 'Le streaming a été retiré de Lumio : télécharge ou demande le titre depuis sa fiche.');
+  if (STREAMING_REMOVED && !(user && user.admin)) throw new HttpError(400, 'Le streaming a été retiré de Lumio : télécharge ou demande le titre depuis sa fiche.');
   if (config.watchNow === false) throw new HttpError(400, 'Le bouton « Lire » des titres absents est coupé sur le serveur');
   const type = b.type === 'tv' || b.type === 'series' ? 'tv' : 'movie';
   const tmdbId = Number(b.tmdbId);
@@ -3522,7 +3522,8 @@ async function watchNowRun(user, b) {
       if (!file) throw new Error('fichier vidéo introuvable dans le torrent');
       const direct = await unlockLink(file.link, {});
       if (!b._base) throw new Error('adresse du serveur inconnue');
-      out = { url: `${b._base}/watch/s/${streamToken(direct.url, user.name, file.rel)}`, service: 'alldebrid', sizeBytes: Number(file.size) || 0 };
+      // Admin : lien AllDebrid en direct (ne passe pas par la connexion de la maison) ; membres : relayé
+      out = { url: user.admin ? direct.url : `${b._base}/watch/s/${streamToken(direct.url, user.name, file.rel)}`, service: 'alldebrid', sizeBytes: Number(file.size) || 0 };
     }
     // Dernier recours : Wawacity (Lumio Secour), lien ouvert par AllDebrid et relayé par le serveur
     if (!out && !hit && secourUrl() && secourKey() && secourDebridKey()) {
@@ -3530,7 +3531,7 @@ async function watchNowRun(user, b) {
         const w = await watchWawacity(type, tmdbId, season, episode, quality);
         if (w) {
           if (!b._base) throw new Error('adresse du serveur inconnue');
-          out = { url: `${b._base}/watch/s/${streamToken(w.url, user.name, w.name)}`, service: 'alldebrid', sizeBytes: w.size || 0, source: 'wawacity', hoster: w.hoster || null, name: w.name, quality: w.quality || null, language: w.language || null };
+          out = { url: user.admin ? w.url : `${b._base}/watch/s/${streamToken(w.url, user.name, w.name)}`, service: 'alldebrid', sizeBytes: w.size || 0, source: 'wawacity', hoster: w.hoster || null, name: w.name, quality: w.quality || null, language: w.language || null };
           watchCache.set(ck, { at: Date.now(), out });
           console.log(`Lire en streaming : « ${b.title || tmdbId} » pour ${user.name} (Wawacity en dernier recours, ${w.hoster || '?'})`);
         } else tried.push(`rien sur Wawacity ni les autres sites de WAStream${qLabel ? ` en ${qLabel}` : ''}`);
@@ -8402,13 +8403,16 @@ const autoProfile = () => {
   return { ...AUTO_PROFILE, ...(c.profile || {}) };
 };
 /** Titre marqué 4K : 2160p en H.265 uniquement, pas de Dolby Vision seul, fichiers plus gros acceptés ; sinon le profil normal. */
-const isUhd = (item) => Boolean(item && auto.uhd[autoItemKey(item.type, item.tmdbId)]);
+// 4K : films seulement (retirée pour les séries le 4 déc. 2026, même celles déjà marquées)
+const isUhd = (item) => Boolean(item && item.type !== 'tv' && auto.uhd[autoItemKey(item.type, item.tmdbId)]);
 function autoProfileFor(item) {
   const pf = autoProfile();
   // Streaming de l'admin : qualité choisie dans le menu (2160 / 1080 / 720), tous codecs, fichiers plus gros acceptés
   if (item && item._res) return { ...pf, resolution: item._res, allowLower: false, h265: 'preferred', maxMovieGb: item._res === 2160 ? 90 : 40, maxEpisodeGb: item._res === 2160 ? 25 : 8, uhd: item._res === 2160 };
   // Séries (et animés) : H.265 obligatoire pour gagner un max de place — jamais de H.264, même en attendant
-  if (!isUhd(item)) return item && item.type === 'tv' ? { ...pf, h265: 'required' } : pf;
+  // Séries : jamais de 4K (4 déc. 2026), toujours 1080p H.265
+  if (item && item.type === 'tv') return { ...pf, h265: 'required' };
+  if (!isUhd(item)) return pf;
   return { ...pf, resolution: 2160, h265: 'required', allowLower: false, maxMovieGb: Math.max(pf.maxMovieGb, pf.uhdMaxMovieGb || 40), maxEpisodeGb: Math.max(pf.maxEpisodeGb, pf.uhdMaxEpisodeGb || 10), uhd: true };
 }
 /** Date de sortie de ce qu'on cherche (film : sortie vidéo ; épisode / saison : diffusion). */
@@ -14854,7 +14858,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       return send(res, 200, await watchProbe(user, { ...(await readBody(req)), _base: host ? `${proto}://${host}` : null }));
     }
     // Préparer en avance (fiche ouverte, fin d'un épisode) : la recherche du flux part tout de suite, « Lire » la retrouve prête
-    if (req.method === 'POST' && p === '/api/watch/prepare' && STREAMING_REMOVED) return send(res, 200, { ok: true, removed: true });
+    if (req.method === 'POST' && p === '/api/watch/prepare' && STREAMING_REMOVED && !(user && user.admin)) return send(res, 200, { ok: true, removed: true });
     if (req.method === 'POST' && p === '/api/watch/prepare') {
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
       const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(\d+\.\d+\.\d+\.\d+|localhost)(:\d+)?$/.test(host) ? 'http' : 'https');

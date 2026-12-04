@@ -98,18 +98,18 @@ function StreamResolve({ raw, onReady }: { raw: Params; onReady: (p: Params) => 
   useEffect(() => {
     let alive = true;
     const tmdbId = Number(raw.tmdbId);
+    const isMovie = (raw as any).type === 'movie';
     const season = Number(raw.season ?? 1);
     const episode = Number(raw.episode ?? 1);
     if (!raw.backdrop)
-      tmdb
-        .tv(settings, tmdbId)
+      (isMovie ? tmdb.movie(settings, tmdbId) : tmdb.tv(settings, tmdbId))
         .then((d) => {
           backdropRef.current = tmdbImg(d.backdrop_path, 'w1280') ?? undefined;
           if (alive) setBackdrop(backdropRef.current);
         })
         .catch(() => {});
     watchNowApi
-      .start(settings, { type: 'tv', tmdbId, season, episode, title: raw.series ?? raw.title, streamOnly: true, quality: raw.quality ? Number(raw.quality) : undefined })
+      .start(settings, isMovie ? { type: 'movie', tmdbId, title: raw.title, streamOnly: true, quality: raw.quality ? Number(raw.quality) : undefined } : { type: 'tv', tmdbId, season, episode, title: raw.series ?? raw.title, streamOnly: true, quality: raw.quality ? Number(raw.quality) : undefined })
       .then((w) => {
         if (!alive) return;
         const from = [w.service === 'torbox' ? 'TorBox' : w.service === 'alldebrid' ? 'AllDebrid' : w.service, w.source, w.hoster].filter(Boolean).join(' · ');
@@ -119,13 +119,11 @@ function StreamResolve({ raw, onReady }: { raw: Params; onReady: (p: Params) => 
           kind: 'url',
           uri: w.url,
           hls: w.hls ? '1' : undefined,
-          title: `${raw.series ?? raw.title} · S${season}E${episode}`,
+          title: isMovie ? (raw.title ?? '') : `${raw.series ?? raw.title} · S${season}E${episode}`,
           subtitle: [from, w.quality, w.language].filter(Boolean).join(' · ') || 'Streaming',
           start: String(w.position ?? 0),
           stream: '1',
-          series: raw.series ?? raw.title,
-          season: String(season),
-          episode: String(episode),
+          ...(isMovie ? {} : { series: raw.series ?? raw.title, season: String(season), episode: String(episode) }),
           veil: String(level.current),
           backdrop: backdropRef.current,
         });

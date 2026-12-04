@@ -20,7 +20,7 @@ import { jf, type JfItem } from '@/lib/jellyfin';
 import { askFolder } from '@/components/folder-picker';
 import { TvBackdropLayer } from '@/components/tv-backdrop';
 import { JfEpisodes } from '@/components/jf-episodes';
-import { DlButton, useCanStream } from '@/components/quality-menu';
+import { DlButton, StreamingButton, useCanStream, useStreamStatus } from '@/components/quality-menu';
 import { StreamSeries } from '@/components/stream-series';
 import { ReportProblemButton } from '@/components/report-problem';
 import { RequestSection } from '@/components/request-section';
@@ -35,7 +35,6 @@ import { arrReady, hasTmdb, isManager, useSettings } from '@/lib/settings';
 import { pickLogo, tmdb, tmdbImg, upcomingRelease, type TmdbMovie, type TmdbTv } from '@/lib/tmdb';
 import { adminUI } from '@/lib/variant';
 import { autoApi } from '@/lib/auto';
-import { UhdSwitch } from '@/components/uhd-switch';
 import { toast } from '@/components/toast';
 
 type Details =
@@ -137,6 +136,7 @@ export default function MediaScreen() {
   // Serveur Lumio : demandes façon Seerr pour tout le monde (admin compris)
   const serverReq = useServerRequests();
   const canStream = useCanStream(settings);
+  const streamOk = useStreamStatus(settings).ok;
   useEffect(() => {
     if (!settings.chatUrl) return;
     requestsApi
@@ -492,10 +492,10 @@ export default function MediaScreen() {
               }}
             />
           ) : null}
-          {/* Série (admin) : 4K H.265 en plus du 1080p, même si elle est déjà sur le serveur */}
-          {settings.chatUrl && settings.jellyfin?.isAdmin === true && details.kind === 'tv' && !Platform.isTV && jfChecked ? (
+          {/* Admin : « Streaming » (caches TorBox / AllDebrid, puis Wawacity), lien en direct, lecture en une page */}
+          {settings.chatUrl && settings.jellyfin?.isAdmin === true && !Platform.isTV && jfChecked && !upcoming ? (
             <View style={{ flexDirection: 'row' }}>
-              <UhdSwitch type="tv" tmdbId={tmdbId} title={title} />
+              <StreamingButton type={details.kind} tmdbId={tmdbId} title={title} imdb={imdbId ?? undefined} label text="Streaming" ok={streamOk} direct />
             </View>
           ) : null}
 
