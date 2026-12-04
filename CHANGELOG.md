@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.262 — 4 décembre 2026
+
 - Accueil : plus de cadre clair ni de ligne autour de l'image du haut (bords des images floutées hors de l'écran).
 
 ## 1.0.261 — 4 décembre 2026
