@@ -14,7 +14,7 @@ import {
 import { FocusPressable as Pressable } from "@/components/tv";
 
 import { Button, Fade, tap } from "@/components/ui";
-import { SEAM_DARK, setAmbient } from "@/lib/ambient";
+import { BLUR_PAD, SEAM_DARK, setAmbient } from "@/lib/ambient";
 import { C } from "@/constants/theme";
 import type { LibraryEntry } from "@/lib/arr";
 import { openMedia } from "@/lib/navigation";
@@ -174,7 +174,7 @@ function Slide({
       // TV : la grande image ne grossit pas au focus (elle débordait de l'écran) ; ce sont Lire / Infos qui se sélectionnent
       focusable={!Platform.isTV}
       focusRing={false}
-      style={{ width, height }}
+      style={{ width, height, overflow: "hidden" }}
     >
       <Image
         source={art?.bg}
@@ -199,7 +199,14 @@ function Slide({
         >
           <Image
             source={art.bg}
-            style={StyleSheet.absoluteFill}
+            // iPhone : une image floutée a des bords transparents → on la déborde de l'écran pour ne pas voir de cadre
+            style={{
+              position: "absolute",
+              top: -BLUR_PAD,
+              left: -BLUR_PAD,
+              right: -BLUR_PAD,
+              bottom: -BLUR_PAD,
+            }}
             contentFit="cover"
             blurRadius={settings.look?.reflectionBlur ?? 26}
             cachePolicy="memory-disk"

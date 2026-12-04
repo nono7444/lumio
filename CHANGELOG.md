@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Accueil : plus de cadre clair ni de ligne autour de l'image du haut (bords des images floutées hors de l'écran).
+
 ## 1.0.261 — 4 décembre 2026
 
 - Bouton « Streaming » (admin) refait : pleine largeur, toujours là (même si le titre est sur le serveur), choix 1080p ou 4K (et saison / épisode pour une série) ; le lien 1080p est préparé dès l'ouverture de la fiche.
