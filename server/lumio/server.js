@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.188.0';
+const VERSION = '3.189.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3092,6 +3092,129 @@ const secourSourceId = (src) => {
   const x = String(src || '').toLowerCase();
   return STREAM_SOURCES.map(([id]) => id).find((id) => x.replace(/[\s_]+/g, '-').includes(id.split('-')[0])) || x;
 };
+// ——— Streaming (admin) : liste des sources à choisir, puis ouverture de celle touchée ———
+// Liste : versions en cache TorBox, en cache AllDebrid, et liens des sites WAStream (Wawacity…), pour une qualité.
+// Rien n'est gardé chez TorBox / AllDebrid tant qu'on n'a pas choisi. Chaque source a un identifiant valable 30 min.
+const watchPicks = new Map();
+async function watchList(user, b) {
+  if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
+  const type = b.type === 'tv' || b.type === 'series' ? 'tv' : 'movie';
+  let tmdbId = Number(b.tmdbId);
+  // Lumio TV : la fiche peut ne connaître que l'identifiant IMDb
+  if (!tmdbId && b.imdbId) tmdbId = Number((await resolveIds(type, { imdbId: String(b.imdbId) }).catch(() => ({}))).tmdbId) || 0;
+  if (!tmdbId) throw new HttpError(400, 'Identifiant TMDB manquant');
+  const season = type === 'tv' ? Number(b.season) || 1 : null;
+  const episode = type === 'tv' ? Number(b.episode) || 1 : null;
+  const quality = Number(b.quality) === 2160 ? 2160 : 1080;
+  const tried = [];
+  const resOf = (q) => (/2160|4k|uhd/i.test(String(q || '')) ? 2160 : /1080/.test(String(q || '')) ? 1080 : /720/.test(String(q || '')) ? 720 : 0);
+  // Sites WAStream : cherchés en même temps que les caches
+  const sitesP = (async () => {
+    if (!(secourUrl() && secourKey() && secourDebridKey())) return [];
+    const ext = await tmdbGet(`/${type}/${tmdbId}/external_ids`).catch(() => null);
+    if (!ext || !ext.imdb_id) return [];
+    const q = type === 'movie' ? { imdb: ext.imdb_id, type: 'movie' } : { imdb: ext.imdb_id, type: 'series', season: String(season), episode: String(episode) };
+    const f = await secour(`/lumio/links?${new URLSearchParams(q)}`, { timeout: 90000 }).catch((e) => (tried.push(`sites : ${e.message}`), null));
+    return rankSecourLinks((f && f.links) || []).filter((l) => streamOn(secourSourceId(l.source)) && resOf(l.quality) === quality).slice(0, 12).map((l) => ({ l, type: q.type }));
+  })();
+  // Caches TorBox / AllDebrid
+  const candKey = `${type}:${tmdbId}:${season}:${episode}:${quality}`;
+  const prev = watchCandsCache.get(candKey);
+  let cands = prev && Date.now() - prev.at < 30 * 60e3 ? prev.cands : null;
+  if (!cands) {
+    cands = await watchCands(type, tmdbId, season, episode, b.title, tried, quality).catch((e) => (tried.push(e.message), null));
+    if (cands && cands.length) watchCandsCache.set(candKey, { at: Date.now(), cands });
+  }
+  const out = [];
+  const add = (src) => {
+    const id = crypto.randomBytes(6).toString('hex');
+    watchPicks.set(id, { ...src.pick, type, tmdbId, season, episode, at: Date.now() });
+    delete src.pick;
+    out.push({ id, ...src });
+  };
+  const relInfo = (rel) => {
+    const pz = autoParse(rel.title);
+    return { name: rel.title, quality: pz.resolution ? `${pz.resolution}p` : null, size: Number(rel.size) || 0, origin: rel.indexer || null };
+  };
+  if (cands && cands.length) {
+    let tbHit = new Set();
+    if (torboxKey() && streamOn('torbox')) {
+      try {
+        const d = await tb('/torrents/checkcached', { query: { hash: cands.map((c) => c.hash).join(','), format: 'list', list_files: 'false' } });
+        tbHit = new Set((Array.isArray(d) ? d.map((x) => x && x.hash) : Object.keys(d || {})).map((h) => String(h || '').toLowerCase()));
+      } catch (e) {
+        tried.push(`TorBox : ${e.message}`);
+      }
+    }
+    for (const c of cands) if (tbHit.has(c.hash)) add({ service: 'TorBox', direct: true, ...relInfo(c.rel), pick: { kind: 'torbox', hash: c.hash } });
+    const rest = cands.filter((c) => !tbHit.has(c.hash));
+    if (rest.length && secourDebridKey() && streamOn('alldebrid')) {
+      try {
+        const u = await ad('/v4/magnet/upload', { magnets: rest.map((c) => `magnet:?xt=urn:btih:${c.hash}`) });
+        const ms = (u && u.magnets) || [];
+        for (let i = 0; i < rest.length; i++) {
+          const m = ms[i];
+          if (!m || m.error || !m.id) continue;
+          if (m.ready) add({ service: 'AllDebrid', direct: true, ...relInfo(rest[i].rel), pick: { kind: 'alldebrid', hash: rest[i].hash } });
+          await ad('/v4/magnet/delete', { id: m.id }).catch(() => {});
+        }
+      } catch (e) {
+        tried.push(`AllDebrid : ${e.message}`);
+      }
+    }
+  }
+  for (const { l, type: lt } of await sitesP.catch(() => []))
+    add({
+      service: 'WAStream',
+      direct: true,
+      name: l.name || l.filename || [l.source, l.quality].filter(Boolean).join(' · '),
+      quality: l.quality || null,
+      language: l.language || null,
+      size: Number(l.sizeBytes) || 0,
+      origin: [l.source, l.hoster].filter(Boolean).join(' · ') || null,
+      pick: { kind: 'site', link: { link: l.link, hoster: l.hoster, source: l.source, season: l.season, episode: l.episode, type: lt } },
+    });
+  for (const [k, v] of watchPicks) if (Date.now() - v.at > 30 * 60e3) watchPicks.delete(k);
+  return { quality, sources: out, tried: out.length ? [] : tried };
+}
+async function watchPickOpen(user, b) {
+  if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
+  const e = watchPicks.get(String(b.id || ''));
+  if (!e) throw new HttpError(410, 'Liste trop ancienne : rouvre le choix des sources');
+  const { type, season, episode } = e;
+  if (e.kind === 'torbox') {
+    const c = await tb('/torrents/createtorrent', { method: 'POST', form: { magnet: `magnet:?xt=urn:btih:${e.hash}`, seed: 3, allow_zip: 'false' } });
+    const id = c && c.torrent_id;
+    if (!id) throw new Error('TorBox n’a pas pris le torrent');
+    let t = null;
+    for (let i = 0; i < 10; i++) {
+      const l = await tb('/torrents/mylist', { query: { id, bypass_cache: 'true' } });
+      t = Array.isArray(l) ? l.find((x) => String(x.id) === String(id)) : l;
+      if (t && t.download_finished && Array.isArray(t.files) && t.files.length) break;
+      await sleep(2000);
+    }
+    const file = watchPickVideo((t && t.files) || [], type, season, episode, (f) => f.name || f.short_name || '');
+    if (!file) throw new Error('fichier vidéo introuvable dans le torrent');
+    const url = await tb('/torrents/requestdl', { query: { token: torboxKey(), torrent_id: id, file_id: file.id } });
+    if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new Error('TorBox n’a pas donné de lien');
+    return { url, service: 'torbox', name: file.name || null };
+  }
+  if (e.kind === 'alldebrid') {
+    const u = await ad('/v4/magnet/upload', { magnets: [`magnet:?xt=urn:btih:${e.hash}`] });
+    const m = u && u.magnets && u.magnets[0];
+    if (!m || !m.id || !m.ready) throw new Error('plus dans le cache AllDebrid');
+    const f = await ad('/v4/magnet/files', { id: [m.id] });
+    const mm = f.magnets && f.magnets[0];
+    const file = watchPickVideo(flattenFiles(mm && mm.files), type, season, episode, (x) => x.rel || '');
+    if (!file) throw new Error('fichier vidéo introuvable dans le torrent');
+    const direct = await unlockLink(file.link, {});
+    return { url: direct.url, service: 'alldebrid', name: file.rel || null };
+  }
+  const r = await secour('/lumio/resolve', { method: 'POST', body: e.link, timeout: 120000 });
+  if (!r || !r.url) throw new Error('le site n’a pas donné de lien');
+  return { url: r.url, service: 'alldebrid', source: e.link.source || null, hoster: e.link.hoster || null, name: fileNameFromUrl(r.url) || null };
+}
+
 const watchCandsCache = new Map();
 async function watchFind(type, tmdbId, season, episode, title, tried, quality = null, first = 'torbox') {
   if (!streamOn('torbox') && !streamOn('alldebrid')) return null;
@@ -14863,6 +14986,9 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       return send(res, 200, { ...r, at: new Date(r.at).toISOString() });
     }
     if (req.method === 'GET' && p === '/api/watch/now') return send(res, 200, watchNowView(user));
+    // Streaming (admin) : liste des sources pour une qualité, puis ouverture de la source choisie
+    if (req.method === 'POST' && p === '/api/watch/list') return send(res, 200, await watchList(user, await readBody(req)));
+    if (req.method === 'POST' && p === '/api/watch/pick') return send(res, 200, await watchPickOpen(user, await readBody(req)));
     if (req.method === 'POST' && p === '/api/watch/probe') {
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
       const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(\d+\.\d+\.\d+\.\d+|localhost)(:\d+)?$/.test(host) ? 'http' : 'https');

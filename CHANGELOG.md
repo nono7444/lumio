@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.189.0 : /api/watch/list et /api/watch/pick (compte admin) — liste des sources TorBox, AllDebrid et WAStream par qualité, pour la fenêtre Streaming de Lumio TV.
+
 ## 1.0.263 — 4 décembre 2026
 
 - Accueil : le flou et le reflet sous l'image du haut changent en même temps que l'image (petite version préchargée, mise à jour dès la moitié du glissement).
