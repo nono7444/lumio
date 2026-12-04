@@ -39,7 +39,7 @@ export const watchNowApi = {
   episodes: (s: Settings, tmdbId: number, title: string) =>
     serverCall<{ seasons: { season: number; episodes: { episode: number; count: number }[] }[] }>(s, `/api/watch/episodes?tmdbId=${tmdbId}&title=${encodeURIComponent(title)}`),
   /** Préparer un épisode en avance : la recherche du flux part tout de suite, « Lire » le retrouve prêt */
-  prepare: (s: Settings, body: { type: 'tv'; tmdbId: number; season: number; episode: number; title?: string; quality?: number }) =>
+  prepare: (s: Settings, body: { type: 'tv' | 'movie'; tmdbId: number; season?: number; episode?: number; title?: string; quality?: number }) =>
     serverCall<{ ok: boolean }>(s, '/api/watch/prepare', { method: 'POST', body: JSON.stringify(body) }).catch(() => null),
   /** Admin : sources du streaming, allumées / éteintes */
   sources: (s: Settings, change?: { id: string; on: boolean }) =>

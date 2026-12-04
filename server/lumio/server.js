@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.187.0';
+const VERSION = '3.188.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3498,6 +3498,15 @@ async function watchNowRun(user, b) {
     if (!watchCacheOn()) throw new Error('streaming pas configuré sur le serveur (clé TorBox ou AllDebrid)');
     // Tout le monde : TorBox d'abord (lien direct, rapide, ne passe pas par la connexion de la maison), puis AllDebrid relayé
     void member;
+    // Les sites WAStream (Wawacity…) sont cherchés EN MÊME TEMPS que les caches : s'il n'y a rien en cache,
+    // leur lien est déjà prêt (avant : cherché seulement après l'échec des caches → bien plus long)
+    const wawaP =
+      !out && secourUrl() && secourKey() && secourDebridKey()
+        ? watchWawacity(type, tmdbId, season, episode, quality).then(
+            (w) => ({ w }),
+            (e) => ({ e })
+          )
+        : null;
     const hit = out ? null : await watchFind(type, tmdbId, season, episode, b.title, tried, quality, 'torbox');
     if (hit && hit.via === 'torbox') {
       const c = await tb('/torrents/createtorrent', { method: 'POST', form: { magnet: `magnet:?xt=urn:btih:${hit.hash}`, seed: 3, allow_zip: 'false' } });
@@ -3526,9 +3535,11 @@ async function watchNowRun(user, b) {
       out = { url: user.admin ? direct.url : `${b._base}/watch/s/${streamToken(direct.url, user.name, file.rel)}`, service: 'alldebrid', sizeBytes: Number(file.size) || 0 };
     }
     // Dernier recours : Wawacity (Lumio Secour), lien ouvert par AllDebrid et relayé par le serveur
-    if (!out && !hit && secourUrl() && secourKey() && secourDebridKey()) {
+    if (!out && !hit && wawaP) {
       try {
-        const w = await watchWawacity(type, tmdbId, season, episode, quality);
+        const r = await wawaP;
+        if (r.e) throw r.e;
+        const w = r.w;
         if (w) {
           if (!b._base) throw new Error('adresse du serveur inconnue');
           out = { url: user.admin ? w.url : `${b._base}/watch/s/${streamToken(w.url, user.name, w.name)}`, service: 'alldebrid', sizeBytes: w.size || 0, source: 'wawacity', hoster: w.hoster || null, name: w.name, quality: w.quality || null, language: w.language || null };
