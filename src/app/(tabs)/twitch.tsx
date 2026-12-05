@@ -589,7 +589,7 @@ const styles = StyleSheet.create({
   small: { color: C.text, fontSize: 12, fontWeight: '600' },
   avatar: { width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   avatarImg: { width: 58, height: 58, borderRadius: 29 },
-  liveDot: { position: 'absolute', bottom: -6, backgroundColor: '#E91916', color: '#fff', fontSize: 9, fontWeight: '900', paddingHorizontal: 5, borderRadius: 4, overflow: 'hidden' },
+  liveDot: { position: 'absolute', bottom: -6, backgroundColor: '#E91916', color: '#fff', fontSize: 11, fontWeight: '900', paddingHorizontal: 5, borderRadius: 4, overflow: 'hidden' },
   chName: { color: C.textDim, fontSize: 12, fontWeight: '600' },
   addBox: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginBottom: 14, paddingHorizontal: 12, height: 44, borderRadius: 12, backgroundColor: C.surfaceHigh },
   addInput: { flex: 1, color: C.text, fontSize: 15 },

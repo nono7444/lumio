@@ -19,7 +19,7 @@ function subscribe(server: string, topic: string) {
     // L'appli ntfy pour iPhone ne sait pas s'ouvrir depuis un lien : on copie le nom du sujet et on explique
     Clipboard.setStringAsync(topic).catch(() => {});
     Alert.alert(
-      'Nom copié ✅',
+      'Nom copié',
       `Dans l'appli ntfy :\n\n1. Touche « + » en haut à droite\n2. Colle le nom du sujet :\n${topic}\n3. Touche « Subscribe »${host !== 'ntfy.sh' ? `\n\n(Serveur : ${server} — active « Use another server »)` : ''}`,
       [
         { text: 'OK', style: 'cancel' },

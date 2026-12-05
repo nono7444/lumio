@@ -14,7 +14,7 @@ export function RecheckButton({ r, onDone, style, compact }: { r: Req; onDone?: 
     setBusy(true);
     try {
       const res = await requestsApi.search(settings, r.id);
-      toast(res.found ? `✅ ${res.message}` : `🔎 ${res.message}`, res.found ? 'ok' : 'info', 8000);
+      toast(res.message, res.found ? 'ok' : 'info', 8000);
       onDone?.();
     } catch (e: any) {
       toast(e?.message ?? String(e), 'error');

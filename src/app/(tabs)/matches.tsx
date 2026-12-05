@@ -88,7 +88,7 @@ export default function MatchesRoute() {
     }
     for (const [title, items] of by) out.push({ title, items });
     const done = shown.filter((m) => m.done);
-    if (done.length) out.push({ title: '✓ Terminés', items: done });
+    if (done.length) out.push({ title: 'Terminés', items: done });
     return out;
   }, [shown]);
 
@@ -148,7 +148,7 @@ export default function MatchesRoute() {
       )}
       {m.done ? null : m.tv?.length ? (
         <Text style={styles.dim}>
-          📺 {m.tv.join(' · ')}
+          <Ionicons name="tv-outline" size={12} color={C.textDim} /> {m.tv.join(' · ')}
           {!m.channels.length ? ' — absente de ton IPTV' : ''}
         </Text>
       ) : !m.channels.length ? (
@@ -217,7 +217,7 @@ export default function MatchesRoute() {
           {/* Mes équipes en tête (sauf si on filtre déjà dessus) */}
           {filter !== 'fav' && mine.length && !sport ? (
             <>
-              <Text style={styles.h}>★ Mes équipes</Text>
+              <Text style={styles.h}>Mes équipes</Text>
               {mine.map(card)}
             </>
           ) : null}
@@ -239,7 +239,7 @@ export default function MatchesRoute() {
           {list?.length ? (
             <Text style={styles.dim}>
               Touche le nom d’une équipe pour l’ajouter à tes équipes. Matchs : ESPN et le guide de ton IPTV · chaînes : livefoot.fr, matchendirect.fr.
-              {info && typeof info.livefoot === 'string' ? `\n⚠︎ Programme TV du foot indisponible (${info.livefoot}).` : ''}
+              {info && typeof info.livefoot === 'string' ? `\nProgramme TV du foot indisponible (${info.livefoot}).` : ''}
             </Text>
           ) : null}
         </View>
@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.border,
   },
-  favName: { color: C.textDim, fontSize: 10, fontWeight: '700', textAlign: 'center' },
+  favName: { color: C.textDim, fontSize: 11, fontWeight: '700', textAlign: 'center' },
   pickHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 12 },
   pickTitle: { color: C.text, fontSize: 22, fontWeight: '900' },
   selChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 32, borderRadius: 16, backgroundColor: C.surfaceHigh },

@@ -82,8 +82,8 @@ export default function IptvWatchScreen() {
         ) : null}
         {st ? (
           <Text style={styles.dim}>
-            {st.name || 'IPTV'} · {st.host} · {st.vpn ? '🛡 par le VPN' : '🌐 sans VPN'} · {st.channels.toLocaleString('fr-FR')} chaînes
-            {st.error ? `\n⚠︎ ${st.error}` : ''}
+            {st.name || 'IPTV'} · {st.host} · {st.vpn ? 'par le VPN' : 'sans VPN'} · {st.channels.toLocaleString('fr-FR')} chaînes
+            {st.error ? `\n${st.error}` : ''}
           </Text>
         ) : null}
 

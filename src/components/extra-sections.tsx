@@ -63,7 +63,7 @@ export function ChatSection() {
             await update({ chatUrl: clean });
             const ready = h?.radarr || h?.sonarr;
             Alert.alert(
-              'Serveur Lumio connecté ✅',
+              'Serveur Lumio connecté',
               ready
                 ? 'Chat et demandes prêts.'
                 : manager
@@ -89,7 +89,7 @@ export function ChatSection() {
               setPushing(true);
               try {
                 const st = await lumio.pushArr(settings);
-                const line = (n: string, x?: { ok: boolean; error?: string }) => `${n} : ${x?.ok ? 'OK ✅' : (x?.error ?? 'non configuré')}`;
+                const line = (n: string, x?: { ok: boolean; error?: string }) => `${n} : ${x?.ok ? 'OK' : (x?.error ?? 'non configuré')}`;
                 Alert.alert(
                   'Config envoyée',
                   [line('Radarr', st.radarr), line('Sonarr', st.sonarr)].join('\n')

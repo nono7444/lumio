@@ -21,27 +21,27 @@ const FILTERS: { value: Filter; label: string }[] = [
 ];
 
 /** Recherche rapide par thème : tous les titres du thème, du plus récent au plus ancien */
-type Theme = { id: string; label: string; emoji: string; genre?: number; tvGenre?: number; keyword?: string; companies?: number[]; tvCompanies?: number[] };
+type Theme = { id: string; label: string; icon: keyof typeof Ionicons.glyphMap; genre?: number; tvGenre?: number; keyword?: string; companies?: number[]; tvCompanies?: number[] };
 const THEMES: Theme[] = [
   // Disney : Walt Disney Pictures, Walt Disney Animation Studios, Pixar (les classiques comme les nouveaux)
-  { id: 'disney', label: 'Disney', emoji: '🏰', companies: [2, 6125, 3], tvCompanies: [2, 3475] },
-  { id: 'noel', label: 'Noël', emoji: '🎄', keyword: 'christmas' },
-  { id: 'halloween', label: 'Halloween', emoji: '🎃', keyword: 'halloween' },
-  { id: 'valentin', label: 'Saint-Valentin', emoji: '💘', keyword: "valentine's day" },
-  { id: 'action', label: 'Action', emoji: '💥', genre: 28, tvGenre: 10759 },
-  { id: 'comedie', label: 'Comédie', emoji: '😂', genre: 35, tvGenre: 35 },
-  { id: 'horreur', label: 'Horreur', emoji: '👻', genre: 27, tvGenre: 9648 },
-  { id: 'thriller', label: 'Thriller', emoji: '🔪', genre: 53, tvGenre: 80 },
-  { id: 'sf', label: 'Science-fiction', emoji: '🚀', genre: 878, tvGenre: 10765 },
-  { id: 'aventure', label: 'Aventure', emoji: '🗺️', genre: 12, tvGenre: 10759 },
-  { id: 'animation', label: 'Animation', emoji: '🎨', genre: 16, tvGenre: 16 },
-  { id: 'famille', label: 'Famille', emoji: '👨‍👩‍👧', genre: 10751, tvGenre: 10751 },
-  { id: 'romance', label: 'Romance', emoji: '❤️', genre: 10749, tvGenre: 18 },
-  { id: 'drame', label: 'Drame', emoji: '🎭', genre: 18, tvGenre: 18 },
-  { id: 'crime', label: 'Policier', emoji: '🕵️', genre: 80, tvGenre: 80 },
-  { id: 'guerre', label: 'Guerre', emoji: '🎖️', genre: 10752, tvGenre: 10768 },
-  { id: 'docu', label: 'Documentaire', emoji: '🎥', genre: 99, tvGenre: 99 },
-  { id: 'superheros', label: 'Super-héros', emoji: '🦸', keyword: 'superhero' },
+  { id: 'disney', label: 'Disney', icon: 'sparkles-outline', companies: [2, 6125, 3], tvCompanies: [2, 3475] },
+  { id: 'noel', label: 'Noël', icon: 'snow-outline', keyword: 'christmas' },
+  { id: 'halloween', label: 'Halloween', icon: 'moon-outline', keyword: 'halloween' },
+  { id: 'valentin', label: 'Saint-Valentin', icon: 'heart-outline', keyword: "valentine's day" },
+  { id: 'action', label: 'Action', icon: 'flash-outline', genre: 28, tvGenre: 10759 },
+  { id: 'comedie', label: 'Comédie', icon: 'happy-outline', genre: 35, tvGenre: 35 },
+  { id: 'horreur', label: 'Horreur', icon: 'skull-outline', genre: 27, tvGenre: 9648 },
+  { id: 'thriller', label: 'Thriller', icon: 'eye-outline', genre: 53, tvGenre: 80 },
+  { id: 'sf', label: 'Science-fiction', icon: 'planet-outline', genre: 878, tvGenre: 10765 },
+  { id: 'aventure', label: 'Aventure', icon: 'compass-outline', genre: 12, tvGenre: 10759 },
+  { id: 'animation', label: 'Animation', icon: 'color-palette-outline', genre: 16, tvGenre: 16 },
+  { id: 'famille', label: 'Famille', icon: 'people-outline', genre: 10751, tvGenre: 10751 },
+  { id: 'romance', label: 'Romance', icon: 'rose-outline', genre: 10749, tvGenre: 18 },
+  { id: 'drame', label: 'Drame', icon: 'film-outline', genre: 18, tvGenre: 18 },
+  { id: 'crime', label: 'Policier', icon: 'finger-print-outline', genre: 80, tvGenre: 80 },
+  { id: 'guerre', label: 'Guerre', icon: 'medal-outline', genre: 10752, tvGenre: 10768 },
+  { id: 'docu', label: 'Documentaire', icon: 'videocam-outline', genre: 99, tvGenre: 99 },
+  { id: 'superheros', label: 'Super-héros', icon: 'shield-half-outline', keyword: 'superhero' },
 ];
 
 export default function Search() {
@@ -162,7 +162,7 @@ export default function Search() {
         ))}
         {/* Menu déroulant des thèmes */}
         <SegChip
-          label={theme ? `${theme.emoji} ${theme.label}` : 'Thèmes'}
+          label={theme ? theme.label : 'Thèmes'}
           icon="chevron-down"
           on={Boolean(theme)}
           onPress={() => setThemeOpen(true)}
@@ -193,10 +193,11 @@ export default function Search() {
                     setQuery('');
                     setThemeOpen(false);
                   }}
-                  style={[styles.menuItem, theme?.id === t.id && { backgroundColor: 'rgba(61,139,255,0.25)', borderWidth: 1, borderColor: 'rgba(61,139,255,0.7)' }]}>
-                  <Text style={styles.menuText}>
-                    {t.emoji}  {t.label}
-                  </Text>
+                  style={[styles.menuItem, theme?.id === t.id && { backgroundColor: C.accentSoft }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Ionicons name={t.icon} size={18} color={theme?.id === t.id ? C.text : C.textDim} />
+                    <Text style={styles.menuText}>{t.label}</Text>
+                  </View>
                 </Pressable>
               ))}
             </ScrollView>

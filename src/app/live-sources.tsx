@@ -164,7 +164,7 @@ export default function LiveSources() {
                     {relay.name || 'IPTV'} · {relay.host}
                   </Text>
                   <Text style={styles.dim}>
-                    {relay.error ? `⚠︎ ${relay.error}` : `${relay.channels.toLocaleString('fr-FR')} chaînes`}
+                    {relay.error ? relay.error : `${relay.channels.toLocaleString('fr-FR')} chaînes`}
                     {relay.playing.length ? ` · en cours : ${relay.playing.map((x) => `${x.name} (${x.viewers})`).join(', ')}` : ''}
                   </Text>
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

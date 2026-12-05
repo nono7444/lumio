@@ -107,7 +107,7 @@ export function WatchStats() {
         }
       </StatCard>
 
-      <StatCard id="days" title="📅 30 jours" summary={`${days.reduce((n, d) => n + d.n, 0)} titres vus`}>
+      <StatCard id="days" title="30 derniers jours" summary={`${days.reduce((n, d) => n + d.n, 0)} titres vus`}>
         {(lv) => (
           <>
             <View style={[styles.chart, { height: [40, 80, 170][lv] }]}>
@@ -123,7 +123,7 @@ export function WatchStats() {
         )}
       </StatCard>
 
-      <StatCard id="movies" title="🎬 Top films" summary={stats.topMovies[0]?.title}>
+      <StatCard id="movies" title="Top films" summary={stats.topMovies[0]?.title}>
         {(lv) => (
           <>
             {stats.topMovies.slice(0, LIMIT[lv]).map((m, i) => (
@@ -133,7 +133,7 @@ export function WatchStats() {
                     {i + 1}. {m.title}
                     {m.year ? <Text style={styles.dim}> ({m.year})</Text> : null}
                   </Text>
-                  <Text style={styles.dim}>{m.viewers.length} 👤</Text>
+                  <Text style={styles.dim}>{m.viewers.length} vue{m.viewers.length > 1 ? 's' : ''}</Text>
                 </View>
                 <View style={[styles.track, lv === 2 && styles.trackBig]}>
                   <View style={[styles.fill, lv === 2 && styles.trackBig, { width: `${(m.viewers.length / maxTop) * 100}%`, backgroundColor: '#FFB340' }]} />
@@ -150,7 +150,7 @@ export function WatchStats() {
         )}
       </StatCard>
 
-      <StatCard id="series" title="📺 Top séries" summary={stats.topSeries[0]?.title}>
+      <StatCard id="series" title="Top séries" summary={stats.topSeries[0]?.title}>
         {(lv) => (
           <>
             {stats.topSeries.slice(0, LIMIT[lv]).map((s, i) => (

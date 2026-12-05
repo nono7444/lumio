@@ -402,7 +402,7 @@ export default function MediaScreen() {
       // grab() renvoie null quand on a annulé le choix du dossier
       if (res === null) return;
       invalidateLibrary();
-      Alert.alert("C’est parti 🚀", typeof res === "string" ? res : success);
+      Alert.alert("C’est parti", typeof res === "string" ? res : success);
       setSelected(new Set());
       await load();
     } catch (e: any) {

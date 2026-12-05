@@ -237,7 +237,10 @@ function SystemCard({ sys }: { sys: System }) {
         return (
           <View key={d.name} style={{ gap: 4 }}>
             <View style={styles.row}>
-              <Text style={styles.desc}>💾 {d.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="server-outline" size={14} color={C.textDim} />
+                <Text style={styles.desc}>{d.name}</Text>
+              </View>
               <Text style={styles.faint}>
                 {formatSize(d.free)} libres / {formatSize(d.total)}
               </Text>
@@ -279,7 +282,7 @@ export function UptimeSection() {
 
   const allOk = services?.every((s) => s.ok);
   return (
-    <Section id="serveurs" title={services ? (allOk ? '✅ Tout est en ligne' : '⚠️ Un service ne répond pas') : 'Serveurs'}>
+    <Section id="serveurs" title={services ? (allOk ? 'Tout est en ligne' : 'Un service ne répond pas') : 'Serveurs'}>
       <View style={{ gap: 12 }}>
         {error ? <Text style={[styles.desc, { color: '#FF453A' }]}>{error}</Text> : null}
         {sys ? <SystemCard sys={sys} /> : null}

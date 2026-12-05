@@ -306,10 +306,12 @@ export default function Files() {
         const pct = j.total ? Math.min(1, j.done / j.total) : 0;
         return (
           <View key={j.id} style={styles.job}>
-            <Text style={styles.file} numberOfLines={1}>
-              {j.status === 'error' ? '⚠️ ' : '📦 '}
-              {j.name} → {j.dest}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name={j.status === 'error' ? 'alert-circle' : 'cube-outline'} size={15} color={j.status === 'error' ? C.danger : C.textDim} />
+              <Text style={[styles.file, { flex: 1 }]} numberOfLines={1}>
+                {j.name} → {j.dest}
+              </Text>
+            </View>
             {j.status === 'error' ? (
               <Text style={[styles.dim, { color: C.danger }]}>{j.error}</Text>
             ) : (
@@ -496,7 +498,7 @@ const styles = StyleSheet.create({
   name: { color: C.text, fontSize: 17, fontWeight: '700' },
   track: { height: 6, borderRadius: 3, backgroundColor: C.surfaceHigh, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
-  rowOn: { backgroundColor: 'rgba(61,139,255,0.14)', borderRadius: 10 },
+  rowOn: { backgroundColor: C.accentSoft, borderRadius: 10 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 8, backgroundColor: C.surfaceHigh, borderRadius: 12, paddingHorizontal: 12, height: 40 },
   searchInput: { flex: 1, color: C.text, fontSize: 15 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },

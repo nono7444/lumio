@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { reduceMotion } from '@/lib/a11y';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -176,7 +177,7 @@ function PhoneTabBar({ state, descriptors, navigation }: TabBarProps) {
       setLensOn(true);
       placeLens(lens.current.startX);
       hapticImpact();
-      Animated.spring(lensScale, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: 9 }).start();
+      Animated.spring(lensScale, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: reduceMotion() ? 0 : 9 }).start();
     }, 280);
   };
   const onTouchMove = (e: GestureResponderEvent) => {
@@ -189,7 +190,7 @@ function PhoneTabBar({ state, descriptors, navigation }: TabBarProps) {
         lens.current.on = true;
         lens.current.idx = -1;
         setLensOn(true);
-        Animated.spring(lensScale, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: 9 }).start();
+        Animated.spring(lensScale, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: reduceMotion() ? 0 : 9 }).start();
       } else return;
     }
     lens.current.moved = true;
@@ -282,7 +283,7 @@ function PhoneTabBar({ state, descriptors, navigation }: TabBarProps) {
                     color={color}
                   />
                 )}
-                <Text style={[styles.label, dense && { fontSize: 9 }, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                <Text style={[styles.label, dense && { fontSize: 10 }, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   {short}
                 </Text>
                 {count > 0 ? (
@@ -368,7 +369,7 @@ const styles = StyleSheet.create({
   },
   bubble: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 28, paddingHorizontal: 2 },
   bubbleOn: { backgroundColor: 'rgba(255,255,255,0.14)' },
-  label: { fontSize: 10, fontWeight: '700', letterSpacing: -0.1 },
+  label: { fontSize: 11, fontWeight: '700', letterSpacing: -0.1 },
   unread: { position: 'absolute', top: 7, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF453A' },
   count: {
     position: 'absolute',
@@ -382,7 +383,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  countText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  countText: { color: '#fff', fontSize: 10, fontWeight: '800' },
   avatar: {
     width: 23,
     height: 23,

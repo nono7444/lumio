@@ -19,7 +19,7 @@ export type Announcement = { id: string; title: string; text: string; kind: Kind
 // Lu pendant cette session seulement : le message revient à chaque ouverture de Lumio tant qu'il est épinglé
 let readThisSession: string | null = null;
 const KIND: Record<Kind, { label: string; icon: keyof typeof Ionicons.glyphMap; color: string }> = {
-  update: { label: 'Mise à jour', icon: 'arrow-down-circle', color: '#3D8BFF' },
+  update: { label: 'Mise à jour', icon: 'arrow-down-circle', color: C.accent },
   info: { label: 'Info', icon: 'information-circle', color: '#30D158' },
   warning: { label: 'Important', icon: 'warning', color: '#FF9F0A' },
 };
@@ -115,7 +115,7 @@ export function AnnouncementEditor() {
         {current ? (
           <View style={styles.current}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.currentTitle}>📌 {current.title}</Text>
+              <Text style={styles.currentTitle}>{current.title}</Text>
               <Text style={styles.currentText} numberOfLines={2}>
                 {current.text}
               </Text>

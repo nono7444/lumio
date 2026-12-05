@@ -65,8 +65,6 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: R.lg,
     backgroundColor: 'rgba(28,28,30,0.98)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(61,139,255,0.6)',
     shadowColor: '#000',
     shadowOpacity: 0.5,
     shadowRadius: 16,

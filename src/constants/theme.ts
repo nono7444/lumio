@@ -15,7 +15,7 @@ export const C = {
   border: PAL?.border ?? '#2A2A2C',
   text: '#FFFFFF',
   textDim: PAL?.textDim ?? '#A1A1A6',
-  textFaint: PAL?.textFaint ?? '#5E5E63',
+  textFaint: PAL?.textFaint ?? '#86868B',
   accent: PAL?.accent ?? '#3D8BFF',
   accentSoft: PAL?.accentSoft ?? 'rgba(61,139,255,0.16)',
   glass: PAL?.glass ?? 'rgba(255,255,255,0.14)',

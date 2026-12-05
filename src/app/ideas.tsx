@@ -251,7 +251,7 @@ export default function Ideas() {
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <SegChip label="En cours" on={filter === 'open'} onPress={() => setFilter('open')} />
-          <SegChip label="⚠️ Problèmes" on={filter === 'problems'} onPress={() => setFilter('problems')} />
+          <SegChip label="Problèmes" icon="alert-circle-outline" on={filter === 'problems'} onPress={() => setFilter('problems')} />
           <SegChip label="Terminées" on={filter === 'done'} onPress={() => setFilter('done')} />
           <SegChip label="Toutes" on={filter === 'all'} onPress={() => setFilter('all')} />
         </View>

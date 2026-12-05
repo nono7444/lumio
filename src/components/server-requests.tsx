@@ -62,7 +62,7 @@ function statusOf(r: Req): { text: string; color: string; progress?: number } {
   if (d?.progress != null)
     return {
       text: `Téléchargement ${d.progress} %`,
-      color: "#3D8BFF",
+      color: C.accent,
       progress: d.progress,
     };
   if (d?.state === "partial")
@@ -750,7 +750,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     marginTop: 3,
   },
-  barFill: { height: 2, backgroundColor: "#3D8BFF" },
+  barFill: { height: 2, backgroundColor: C.accent },
   round: {
     width: 34,
     height: 34,

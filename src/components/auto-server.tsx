@@ -31,7 +31,7 @@ export function AutoServerScreen() {
       await tmdbApi.trending({ ...settings, tmdbKey: key });
       await serverCall(settings, '/api/config/tmdb', { method: 'PUT', body: JSON.stringify({ key }) });
       setTmdb('');
-      Alert.alert('TMDB OK ✅', 'La clé fonctionne et est partagée par le serveur.');
+      Alert.alert('TMDB OK', 'La clé fonctionne et est partagée par le serveur.');
     } catch (e: any) {
       Alert.alert('Clé TMDB refusée', e?.message ?? String(e));
     } finally {

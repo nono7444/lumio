@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useReduceMotion } from '@/lib/a11y';
 import { Image } from "expo-image";
 import MaskedView from "@react-native-masked-view/masked-view";
 import { LinearGradient } from "expo-linear-gradient";
@@ -319,9 +320,10 @@ export function Hero({
   const list = useRef<FlatList<HeroItem>>(null);
   const touching = useRef(false);
 
-  // Défilement automatique, suspendu pendant que l'utilisateur touche
+  // Défilement automatique, suspendu pendant que l'utilisateur touche (et coupé si « Réduire les animations »)
+  const calm = useReduceMotion();
   useEffect(() => {
-    if (items.length < 2) return;
+    if (items.length < 2 || calm) return;
     const t = setInterval(() => {
       if (touching.current) return;
       const next = (index + 1) % items.length;
@@ -329,7 +331,7 @@ export function Hero({
       setIndex(next);
     }, AUTO_MS);
     return () => clearInterval(t);
-  }, [index, items.length, width]);
+  }, [index, items.length, width, calm]);
 
   if (!items.length) return <View style={{ height: height * 0.6 }} />;
 

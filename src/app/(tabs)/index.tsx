@@ -278,7 +278,7 @@ function FreshRow({ nonce }: { nonce: number }) {
     badge: badge('movie', r.id),
     onPress: () => openMedia('movie', r.id),
   }));
-  return <Row title="🎬 Films du moment" subtitle="À l'affiche, sorties récentes et films bien notés" items={items} loading={loading} error={error} />;
+  return <Row title="Films du moment" subtitle="À l'affiche, sorties récentes et films bien notés" items={items} loading={loading} error={error} />;
 }
 
 function SeasonTmdbRow({ nonce }: { nonce: number }) {
@@ -343,7 +343,7 @@ function MovieNightRow({ nonce }: { nonce: number }) {
   if (!reco?.items.length) return null;
   return (
     <JfRow
-      title={reco.because.length ? `🍿 Prochaine soirée cinéma · ${reco.because.slice(0, 2).join(', ')}` : '🍿 Prochaine soirée cinéma'}
+      title={reco.because.length ? `Prochaine soirée cinéma · ${reco.because.slice(0, 2).join(', ')}` : 'Prochaine soirée cinéma'}
       items={reco.items}
     />
   );

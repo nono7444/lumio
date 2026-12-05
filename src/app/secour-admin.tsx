@@ -484,7 +484,7 @@ function AutoCard({ auto, onSave }: { auto: SecourAuto; onSave: (b: Partial<{ en
           trackColor={{ true: C.warning, false: C.border }}
         />
       </View>
-      {auto.force ? <Text style={[styles.dim, { color: C.warning, fontWeight: '700' }]}>⚠️ Simulation active : Radarr et Sonarr sont ignorés.</Text> : null}
+      {auto.force ? <Text style={[styles.dim, { color: C.warning, fontWeight: '700' }]}>Simulation active : Radarr et Sonarr sont ignorés.</Text> : null}
       {auto.disks.length ? (
         <>
           {target('Films', movie, setMovie)}

@@ -32,7 +32,7 @@ export function SeerrSection() {
       await update({ seerr: cfg });
       await seerr.me({ ...settings, seerr: cfg });
       setPass('');
-      Alert.alert('Connecté ✅', `Serveur de demandes prêt${name ? ` (${name})` : ''}.`);
+      Alert.alert('Connecté', `Serveur de demandes prêt${name ? ` (${name})` : ''}.`);
     } catch (e: any) {
       Alert.alert('Connexion impossible', e?.message ?? String(e));
     } finally {

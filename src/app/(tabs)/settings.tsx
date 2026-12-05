@@ -180,7 +180,7 @@ function SettingsScreen() {
     try {
       await tmdbApi.trending({ ...settings, tmdbKey: key });
       await update({ tmdbKey: key });
-      Alert.alert("TMDB OK ✅", "La clé fonctionne.");
+      Alert.alert("TMDB OK", "La clé fonctionne.");
     } catch (e: any) {
       Alert.alert("Clé TMDB refusée", e?.message ?? String(e));
     } finally {

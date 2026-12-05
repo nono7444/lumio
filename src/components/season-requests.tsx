@@ -174,8 +174,9 @@ export function SeasonRequests({
       </View>
       {fix ? (
         <View style={styles.fix}>
-          <Text style={styles.fixText}>
-            ⚠️ {fix.moves.length} épisode{fix.moves.length > 1 ? 's' : ''} mal rangé{fix.moves.length > 1 ? 's' : ''} par Sonarr (série sortie en parties)
+          <Ionicons name="alert-circle" size={16} color={C.warning} />
+          <Text style={[styles.fixText, { flex: 1 }]}>
+            {fix.moves.length} épisode{fix.moves.length > 1 ? 's' : ''} mal rangé{fix.moves.length > 1 ? 's' : ''} par Sonarr (série sortie en parties)
           </Text>
           <Button title="Réparer" icon="construct-outline" small loading={fixing} onPress={repair} />
         </View>

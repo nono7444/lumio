@@ -130,7 +130,7 @@ export function StorageSection() {
 
           <Text style={[styles.diskName, { flex: 0 }]}>Les plus gros</Text>
 
-          {list.length === 0 ? <Text style={styles.help}>Rien à signaler 👌</Text> : null}
+          {list.length === 0 ? <Text style={styles.help}>Rien à signaler</Text> : null}
           {list.map((x) => {
             const on = selected.has(keyOf(x));
             return (

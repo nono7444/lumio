@@ -309,7 +309,7 @@ export default function Secour() {
             {FILTERS.filter((f) => f === 'Toutes' || counts[f]).map((f) => (
               <SegChip key={f} label={`${f} (${counts[f] ?? 0})`} on={filter === f} onPress={() => setFilter(f)} />
             ))}
-            <SegChip label="⚡ En cache" on={cachedOnly} onPress={() => setCachedOnly((x) => !x)} />
+            <SegChip label="En cache" icon="flash" on={cachedOnly} onPress={() => setCachedOnly((x) => !x)} />
           </ScrollView>
         ) : null}
         {links && (sourcesFound.length > 1 || source) ? (
@@ -348,7 +348,7 @@ export default function Secour() {
               </Text>
             ) : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {l.cached ? <Text style={[styles.faint, { color: C.success }]}>⚡ dispo AllDebrid</Text> : null}
+              {l.cached ? <Text style={[styles.faint, { color: C.success }]}>Dispo AllDebrid</Text> : null}
               <Text style={[styles.faint, { flex: 1 }]} numberOfLines={1}>
                 {[l.hoster, l.source].filter(Boolean).join(' · ')}
               </Text>

@@ -1,5 +1,6 @@
 // Animation de lancement, façon logo Google : quatre points de couleur rebondissent en vague,
 // se rassemblent au centre, et le symbole Lumio (Λ) apparaît à leur place. Pas de texte.
+import { reduceMotion } from '@/lib/a11y';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 
@@ -20,6 +21,12 @@ export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone?: () 
   const out = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    // « Réduire les animations » : le symbole apparaît directement, sans rebonds
+    if (reduceMotion()) {
+      gather.setValue(1);
+      mark.setValue(1);
+      return;
+    }
     const hop = (v: Animated.Value) =>
       Animated.sequence([
         Animated.timing(v, { toValue: 1, duration: 150, easing: Easing.out(Easing.quad), useNativeDriver: true }),

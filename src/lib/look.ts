@@ -85,7 +85,7 @@ export function lookPalette(l: Look) {
     border: hsl(l.bgHue, l.bgSat * 0.6, l.bgLight + 16),
     text: '#FFFFFF',
     textDim: hsl(l.bgHue, Math.min(l.bgSat, 12), l.textDim),
-    textFaint: hsl(l.bgHue, Math.min(l.bgSat, 10), Math.max(28, l.textDim - 26)),
+    textFaint: hsl(l.bgHue, Math.min(l.bgSat, 10), Math.max(52, l.textDim - 12)),
     accent,
     accentSoft: rgba(accent, 0.16),
     glass: `rgba(255,255,255,${clamp(l.glass, 2, 40) / 100})`,

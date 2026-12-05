@@ -500,7 +500,7 @@ const styles = StyleSheet.create({
     gap: 2,
     maxWidth: 460,
   },
-  statsText: { color: '#E5E5EA', fontSize: 11.5, fontFamily: 'Menlo', lineHeight: 16 },
+  statsText: { color: '#E5E5EA', fontSize: 12, fontFamily: 'Menlo', lineHeight: 16 },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.42)' },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },

@@ -365,7 +365,7 @@ function Manquants() {
         </Pressable>
       </View>
       {data.series.length > 6 ? <Field label="" value={q} onChangeText={setQ} placeholder="Chercher une série" /> : null}
-      {!data.series.length && !data.busy ? <Text style={styles.help}>Toutes tes séries sont complètes 🎉</Text> : null}
+      {!data.series.length && !data.busy ? <Text style={styles.help}>Toutes tes séries sont complètes</Text> : null}
       <View style={styles.list}>
         {list.map((sr, k) => {
           const open = openId === sr.tmdbId;
@@ -739,7 +739,7 @@ function SeedingList() {
   const ask = (x: QbitTorrent) =>
     Alert.alert(
       x.lumio ?? x.name,
-      `${x.hrLeftH ? `⚠️ Encore ${x.hrLeftH} h de partage obligatoire (règle C411).\n\n` : ''}« Arrêter le seed » retire le torrent et garde le fichier.${
+      `${x.hrLeftH ? `Encore ${x.hrLeftH} h de partage obligatoire (règle C411).\n\n` : ''}« Arrêter le seed » retire le torrent et garde le fichier.${
         x.origin === 'lumio' || x.origin === 'cache' ? ' Le film reste dans Jellyfin.' : ''
       }\n« Supprimer aussi le fichier » efface en plus le fichier téléchargé${x.origin === 'lumio' || x.origin === 'cache' ? ' (la copie rangée dans Jellyfin reste : pour l’effacer, passe par l’onglet Disques)' : ''}.`,
       [
@@ -786,7 +786,7 @@ function SeedingList() {
                 {gb(x.uploaded)} envoyés · {gb(x.size)}
                 {x.up ? ` · ↑ ${fmtSpeed(x.up)}` : ''}
                 {x.swarmLeechers != null ? ` · ${x.swarmLeechers} le téléchargent` : ''}
-                {x.hrLeftH ? ` · 🔒 encore ${x.hrLeftH} h` : ''}
+                {x.hrLeftH ? ` · partage obligatoire encore ${x.hrLeftH} h` : ''}
               </Text>
             </View>
             <Pressable onPress={() => ask(x)} hitSlop={10} style={[styles.pill, { paddingHorizontal: 10 }]} accessibilityLabel={`Supprimer ${x.lumio ?? x.name}`}>
@@ -1463,7 +1463,7 @@ function IndexerRow({ ix, onEdit, reload }: { ix: AutoIndexer; onEdit: () => voi
           setBusy(true);
           try {
             const r = await autoApi.testIndexer(settings, ix.id);
-            Alert.alert(ix.name, `${r.ok ? `✅ ${r.message}` : `❌ ${r.message}`}\n\n${r.caps ?? ''}${r.url ? `\n\nAdresse appelée :\n${r.url}` : ''}${r.sample?.length ? `\n\nExemples :\n${r.sample.join('\n')}` : ''}`);
+            Alert.alert(ix.name, `${r.ok ? `OK : ${r.message}` : `Échec : ${r.message}`}\n\n${r.caps ?? ''}${r.url ? `\n\nAdresse appelée :\n${r.url}` : ''}${r.sample?.length ? `\n\nExemples :\n${r.sample.join('\n')}` : ''}`);
             reload();
           } catch (e: any) {
             Alert.alert(ix.name, e?.message ?? String(e));
@@ -2137,7 +2137,7 @@ function QbitTab({ noPrefs }: { noPrefs?: boolean } = {}) {
               </Text>
               {x.hrLeftH || x.swarmLeechers ? (
                 <Text style={styles.small} numberOfLines={1}>
-                  {x.hrLeftH ? <Text style={{ color: C.warning, fontWeight: '700' }}>🔒 encore {x.hrLeftH} h (règle C411)</Text> : null}
+                  {x.hrLeftH ? <Text style={{ color: C.warning, fontWeight: '700' }}>Partage obligatoire encore {x.hrLeftH} h (règle C411)</Text> : null}
                   {x.hrLeftH && x.swarmLeechers ? ' · ' : ''}
                   {x.swarmLeechers ? `${x.swarmLeechers} téléchargent · ${x.swarmSeeders ?? '?'} partagent` : ''}
                 </Text>
@@ -2328,7 +2328,7 @@ function ClientForm({ kind, st, save }: { kind: 'rdt' | 'qbit'; st: AutoState; s
           onPress={() =>
             autoApi
               .testClient(settings, kind)
-              .then((r) => Alert.alert(name, `${r.ok ? '✅' : '❌'} ${r.message}`))
+              .then((r) => Alert.alert(name, `${r.ok ? 'OK' : 'Échec'} : ${r.message}`))
               .catch((e) => Alert.alert(name, e.message))
           }
         />
@@ -2415,7 +2415,7 @@ const styles = StyleSheet.create({
   mono: { color: C.textDim, fontSize: 11, lineHeight: 16, fontFamily: 'Menlo' },
   siteBox: { padding: 12, borderRadius: 16, backgroundColor: C.surface, gap: 4 },
   rel: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: 'transparent' },
-  tag: { color: C.text, fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
+  tag: { color: C.text, fontSize: 11, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
   kv: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   kvK: { color: C.textDim, fontSize: 13 },
   kvV: { color: C.text, fontSize: 13, fontWeight: '600', flexShrink: 1, textAlign: 'right' },

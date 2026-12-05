@@ -41,7 +41,7 @@ const bonusText = (b?: Bonus) =>
         .filter(Boolean)
         .join(', ') + ' sur ton quota';
 
-const MEDAL = ['🥇', '🥈', '🥉'];
+const MEDAL = ['#FFC93C', '#C7CCD6', '#D08A4E'];
 
 export default function RewardsScreen() {
   const insets = useSafeAreaInsets();
@@ -92,7 +92,7 @@ export default function RewardsScreen() {
                   </Text>
                 </>
               ) : (
-                <Text style={styles.dim}>Grade maximum atteint 🎉</Text>
+                <Text style={styles.dim}>Grade maximum atteint</Text>
               )}
               <Text style={[styles.dim, { color: '#FFC93C', fontWeight: '700' }]}>Bonus de ton rang : {bonusText(me.grade.bonus)}</Text>
             </View>
@@ -101,17 +101,17 @@ export default function RewardsScreen() {
           {me ? (
             <View style={styles.grid}>
               {[
-                ['⏱️', `${me.hours} h`, 'regardées'],
-                ['🎞️', String(me.movies), 'films vus'],
-                ['📺', String(me.episodes), 'épisodes vus'],
-                ['❤️', String(me.likes), 'J’aime'],
-                ['⭐', String(me.ratings), 'notes données'],
-                ['📥', String(me.requests), 'demandes'],
-                ['💬', String(me.messages), 'messages'],
-                ['🔖', String(me.watchlist), 'à voir'],
+                ['time-outline', `${me.hours} h`, 'regardées'],
+                ['film-outline', String(me.movies), 'films vus'],
+                ['tv-outline', String(me.episodes), 'épisodes vus'],
+                ['heart-outline', String(me.likes), 'J’aime'],
+                ['star-outline', String(me.ratings), 'notes données'],
+                ['download-outline', String(me.requests), 'demandes'],
+                ['chatbubble-outline', String(me.messages), 'messages'],
+                ['bookmark-outline', String(me.watchlist), 'à voir'],
               ].map(([e, v, l]) => (
                 <View key={l} style={styles.stat}>
-                  <Text style={{ fontSize: 20 }}>{e}</Text>
+                  <Ionicons name={e as keyof typeof Ionicons.glyphMap} size={20} color={C.textDim} />
                   <Text style={styles.statValue}>{v}</Text>
                   <Text style={styles.statLabel}>{l}</Text>
                 </View>
@@ -170,7 +170,13 @@ export default function RewardsScreen() {
           <View style={styles.card}>
             {board.users.map((u, i) => (
               <View key={u.id} style={[styles.rankRow, i === board.users.length - 1 && { borderBottomWidth: 0 }, u.id === board.me && styles.rankMe]}>
-                <Text style={styles.rankNum}>{MEDAL[i] ?? `${u.rank}.`}</Text>
+                {MEDAL[i] ? (
+                  <View style={[styles.medal, { backgroundColor: MEDAL[i] }]}>
+                    <Text style={styles.medalText}>{u.rank}</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.rankNum}>{u.rank}</Text>
+                )}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rankName}>
                     {u.name}
@@ -211,11 +217,13 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   badge: { width: '31%', flexGrow: 1, backgroundColor: C.surface, borderRadius: R.md, padding: 10, alignItems: 'center', gap: 3 },
   badgeName: { color: C.text, fontSize: 12, fontWeight: '800' },
-  badgeDesc: { color: C.textDim, fontSize: 10, textAlign: 'center' },
+  badgeDesc: { color: C.textDim, fontSize: 11, textAlign: 'center' },
   card: { backgroundColor: C.surface, borderRadius: R.lg, paddingHorizontal: 14 },
   gradeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   rankRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   rankMe: { backgroundColor: 'rgba(255,201,60,0.08)', marginHorizontal: -14, paddingHorizontal: 14 },
+  medal: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginHorizontal: 1 },
+  medalText: { color: '#000', fontSize: 14, fontWeight: '900' },
   rankNum: { width: 30, fontSize: 18, textAlign: 'center', color: C.text, fontWeight: '800' },
   rankName: { color: C.text, fontSize: 15, fontWeight: '800' },
   rankPts: { color: '#FFC93C', fontSize: 16, fontWeight: '900', fontVariant: ['tabular-nums'] },

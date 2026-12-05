@@ -168,7 +168,7 @@ export default function GuideRoute() {
           ))}
         </ScrollView>
       ) : null}
-      {err ? <Text style={[styles.dim, { paddingHorizontal: 16 }]}>{err}</Text> : null}
+      {err ? <Text style={[styles.dim, { paddingHorizontal: 16 }]}>Programme indisponible : {err}. Tire vers le bas pour réessayer.</Text> : null}
       {!data && !err ? <ActivityIndicator color={C.text} style={{ marginTop: 40 }} /> : null}
       {data && !items.length && !busy ? (
         <Text style={[styles.dim, { paddingHorizontal: 16 }]}>{mode === 'tonight' ? 'Pas de programme de soirée pour cette catégorie.' : 'Pas de programme pour cette catégorie.'}</Text>

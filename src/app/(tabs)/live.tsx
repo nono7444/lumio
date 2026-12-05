@@ -388,7 +388,7 @@ export default function Live() {
           {shelf.length && !query ? (
             <View style={{ marginBottom: 14 }}>
               <View style={styles.secHead}>
-                <Text style={styles.sec}>⚡ Sport en direct</Text>
+                <Text style={styles.sec}>Sport en direct</Text>
                 <Pressable onPress={() => router.navigate('/matches')} hitSlop={8}>
                   <Text style={styles.secLink}>Tous les matchs</Text>
                 </Pressable>
@@ -404,7 +404,7 @@ export default function Live() {
           {favRail.length && !query ? (
             <View style={{ marginBottom: 14 }}>
               <View style={styles.secHead}>
-                <Text style={styles.sec}>★ Mes chaînes</Text>
+                <Text style={styles.sec}>Mes chaînes</Text>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
                 {favRail.map((e) => (
@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
   q: { paddingHorizontal: 7, height: 20, borderRadius: 6, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   qOn: { backgroundColor: C.text },
   q4k: { borderWidth: 1, borderColor: C.warning },
-  qText: { color: C.textDim, fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+  qText: { color: C.textDim, fontSize: 11, fontWeight: '800', letterSpacing: 0.3 },
   secHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 8 },
   sec: { color: C.text, fontSize: 16, fontWeight: '800' },
   secLink: { color: C.accent, fontSize: 13, fontWeight: '700' },

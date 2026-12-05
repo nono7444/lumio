@@ -195,6 +195,6 @@ const styles = StyleSheet.create({
   kindChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: C.surface },
   missBar: { position: 'absolute', left: 8, right: 8, bottom: 8, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.2)' },
   missTag: { marginHorizontal: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.danger },
-  missTagText: { color: '#fff', fontWeight: '800', fontSize: 10, letterSpacing: 0.5, textAlign: 'center' },
+  missTagText: { color: '#fff', fontWeight: '800', fontSize: 11, letterSpacing: 0.5, textAlign: 'center' },
   done: { position: 'absolute', right: 6, top: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: C.success, alignItems: 'center', justifyContent: 'center' },
 });

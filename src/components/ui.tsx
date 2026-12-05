@@ -87,6 +87,9 @@ export function SegChip({ label, on, onPress, icon }: { label: string; on: boole
         tap();
         onPress();
       }}
+      hitSlop={{ top: 6, bottom: 6 }}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
       style={[styles.seg, on && styles.segOn]}>
       <Text style={[styles.segText, on && { color: C.text }]}>{label}</Text>
       {icon && <Ionicons name={icon} size={13} color={on ? C.text : C.textDim} />}
@@ -282,6 +285,7 @@ export function Button({
     <Pressable
       disabled={disabled || loading}
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       accessibilityLabel={accessibilityLabel ?? (title || undefined)}
       onPress={() => {
         tap();
@@ -447,7 +451,7 @@ export function Fade({ height, top }: { height: number; top?: boolean }) {
 const styles = StyleSheet.create({
   swarm: { position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.7)' },
   swarmDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4ADE80' },
-  swarmText: { fontSize: 10, fontWeight: '800' },
+  swarmText: { fontSize: 11, fontWeight: '800' },
   subSection: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
   subTitle: { color: C.textDim, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 10 },
   starsWrap: { position: 'absolute', left: 6, top: 6, alignItems: 'flex-start' },
@@ -508,6 +512,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 14,
     paddingVertical: 7,
+    minHeight: 34,
     borderRadius: 999,
     backgroundColor: C.surfaceHigh,
     borderWidth: 1,
@@ -549,7 +554,7 @@ const styles = StyleSheet.create({
     minHeight: 50,
   },
   buttonText: { fontSize: 16, fontWeight: '700' },
-  buttonSmall: { minHeight: 40, paddingVertical: 9, paddingHorizontal: 14, gap: 6, borderRadius: 12 },
+  buttonSmall: { minHeight: 44, paddingVertical: 9, paddingHorizontal: 14, gap: 6, borderRadius: 12 },
   buttonTextSmall: { fontSize: 14 },
   label: { color: C.textDim, fontSize: 13, fontWeight: '600', marginBottom: 7 },
   input: {
@@ -562,7 +567,7 @@ const styles = StyleSheet.create({
   },
   hint: { color: C.textFaint, fontSize: 12, marginTop: 6, lineHeight: 17 },
   section: { backgroundColor: C.surface, borderRadius: R.lg, padding: 16 },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4, minHeight: 44 },
   sectionHeadClosed: { backgroundColor: C.surface, borderRadius: R.lg, paddingHorizontal: 16, paddingVertical: 14 },
   sectionToggle: { width: 30, height: 30, borderRadius: 15, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   sectionTitle: {

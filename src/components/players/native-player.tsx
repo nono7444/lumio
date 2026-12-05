@@ -135,7 +135,7 @@ export function NativePlayer({ uri, headers, isHls, title, subtitle, startAt, on
 
 const styles = StyleSheet.create({
   stats: { position: 'absolute', backgroundColor: 'rgba(0,0,0,0.72)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, gap: 2, maxWidth: 460 },
-  statsText: { color: '#E5E5EA', fontSize: 11.5, fontFamily: 'Menlo', lineHeight: 16 },
+  statsText: { color: '#E5E5EA', fontSize: 12, fontFamily: 'Menlo', lineHeight: 16 },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   close: {
     position: 'absolute',
