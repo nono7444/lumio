@@ -6,6 +6,10 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Streaming (admin) : après 1080p / 4K, la liste des liens s'affiche comme dans Stremio avec WAStream : qualité, langue (MULTI, VFF, VOSTFR…), format (WEB-DL, HEVC, HDR…) et d'où vient le lien (TorBox ou AllDebrid, avec le site). Un appui lance la lecture.
+- Profil réorganisé façon Réglages iPhone : carte du compte, puis « Mon compte », « Apparence », « Lecture » en lignes simples ; le reste (notifications, thème, serveur, addons…) replié dans « Plus de réglages » ; « Se déconnecter » en bas, avec confirmation.
+- Serveur 3.190.0 : étiquettes des liens de streaming (qualité, format, langue, TorBox / AllDebrid) ; « À voir » indique les animés et dessins animés (pour Lumio TV).
+
 - Serveur 3.189.0 : /api/watch/list et /api/watch/pick (compte admin) — liste des sources TorBox, AllDebrid et WAStream par qualité, pour la fenêtre Streaming de Lumio TV.
 
 ## 1.0.263 — 4 décembre 2026

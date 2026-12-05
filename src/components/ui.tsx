@@ -3,8 +3,8 @@ import { hapticTap } from '@/lib/haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle , Platform } from 'react-native';
+import { Children, createContext, ReactNode, useContext, useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle, Platform, Switch } from 'react-native';
 import { verdict } from '@/lib/ratings';
 import { setTvFocus } from '@/lib/tv-focus';
 import { FocusPressable as Pressable } from '@/components/tv';
@@ -444,7 +444,85 @@ export function Fade({ height, top }: { height: number; top?: boolean }) {
   );
 }
 
+/** Groupe de réglages façon iOS : un petit titre, puis des lignes dans une carte arrondie. */
+export function ListGroup({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
+  const rows = Children.toArray(children).filter(Boolean);
+  if (!rows.length) return null;
+  return (
+    <View style={{ gap: 6 }}>
+      {title ? <Text style={styles.listTitle}>{title}</Text> : null}
+      <View style={styles.listCard}>
+        {rows.map((r, i) => (
+          <View key={i}>
+            {i > 0 ? <View style={styles.listSep} /> : null}
+            {r}
+          </View>
+        ))}
+      </View>
+      {footer ? <Text style={styles.listFooter}>{footer}</Text> : null}
+    </View>
+  );
+}
+
+/** Ligne de réglage : icône, libellé, valeur ou interrupteur, chevron si elle ouvre quelque chose. */
+export function ListItem({
+  icon,
+  label,
+  value,
+  onPress,
+  toggle,
+  danger,
+}: {
+  icon?: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value?: string | null;
+  onPress?: () => void;
+  toggle?: { value: boolean; onChange: (v: boolean) => void };
+  danger?: boolean;
+}) {
+  const body = (
+    <>
+      {icon ? (
+        <View style={styles.listIcon}>
+          <Ionicons name={icon} size={17} color={danger ? C.danger : C.text} />
+        </View>
+      ) : null}
+      <Text style={[styles.listLabel, danger && { color: C.danger }]} numberOfLines={1}>
+        {label}
+      </Text>
+      {value ? (
+        <Text style={styles.listValue} numberOfLines={1}>
+          {value}
+        </Text>
+      ) : null}
+      {toggle ? (
+        <Switch value={toggle.value} onValueChange={(v) => (tap(), toggle.onChange(v))} trackColor={{ true: C.success, false: C.border }} />
+      ) : onPress && !danger ? (
+        <Ionicons name="chevron-forward" size={17} color={C.textFaint} />
+      ) : null}
+    </>
+  );
+  if (!onPress) return <View style={styles.listRow}>{body}</View>;
+  return (
+    <Pressable
+      onPress={() => (tap(), onPress())}
+      accessibilityRole="button"
+      accessibilityLabel={value ? `${label}, ${value}` : label}
+      style={({ pressed }) => [styles.listRow, pressed && { backgroundColor: C.surfaceHigh }]}>
+      {body}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  listTitle: { color: C.textDim, fontSize: 13, fontWeight: '700', marginLeft: 16 },
+  listFooter: { color: C.textFaint, fontSize: 12, lineHeight: 17, marginHorizontal: 16 },
+  listCard: { backgroundColor: C.surface, borderRadius: R.md, overflow: 'hidden' },
+  listSep: { height: StyleSheet.hairlineWidth, backgroundColor: C.border, marginLeft: 56 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 14, paddingVertical: 8 },
+  listIcon: { width: 30, height: 30, borderRadius: 8, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
+  listLabel: { color: C.text, fontSize: 16, flex: 1 },
+  listValue: { color: C.textDim, fontSize: 15, maxWidth: '45%' },
   swarm: { position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.7)' },
   swarmDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4ADE80' },
   swarmText: { fontSize: 10, fontWeight: '800' },

@@ -22,7 +22,31 @@ export type WatchNowResult = {
   download?: { state: 'started' | 'pending' | 'declined' | 'already' | 'skipped' | 'off'; reason?: string };
 };
 
+/** Un lien de la liste « Streaming » (admin) */
+export type StreamSource = {
+  id: string;
+  /** « 4K », « 1080p »… */
+  res: string | null;
+  /** « WEB-DL · HEVC · HDR » */
+  format: string | null;
+  /** MULTI, VFF, VF, VFQ, VOSTFR, VO */
+  lang: string | null;
+  /** D'où vient le lien : TorBox ou AllDebrid */
+  via: 'TorBox' | 'AllDebrid' | string;
+  /** Site WAStream (Wawacity, Zone-Téléchargement…) ou indexeur */
+  site?: string | null;
+  origin?: string | null;
+  size: number;
+  name: string;
+};
+
 export const watchNowApi = {
+  /** Liste des liens pour une qualité (caches TorBox / AllDebrid + sites WAStream) */
+  list: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; season?: number; episode?: number; title?: string; quality: 1080 | 2160 }) =>
+    serverCall<{ quality: number; sources: StreamSource[]; tried: string[] }>(s, '/api/watch/list', { method: 'POST', body: JSON.stringify(body) }),
+  /** Ouvre le lien choisi : renvoie l'adresse à lire */
+  pick: (s: Settings, id: string) =>
+    serverCall<{ url: string; service: string; name?: string; source?: string; hoster?: string }>(s, '/api/watch/pick', { method: 'POST', body: JSON.stringify({ id }) }),
   status: (s: Settings) => serverCall<WatchNowStatus>(s, '/api/watch/now'),
   start: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; quality?: number; season?: number; episode?: number; title?: string; year?: string; poster?: string; backdrop?: string; streamOnly?: boolean }) =>
     serverCall<WatchNowResult>(s, '/api/watch/now', { method: 'POST', body: JSON.stringify(body) }),

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.189.0';
+const VERSION = '3.190.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -1872,6 +1872,21 @@ async function tmdbGet(p2, params = {}) {
   if (!r.ok) throw new Error(`TMDB HTTP ${r.status}`);
   return r.json();
 }
+// Genre d'un titre pour les filtres « Animés » / « Dessins animés » (comme l'appli) : animation japonaise → anime,
+// autre animation → cartoon, sinon null. Gardé en mémoire 30 jours.
+const kindCache = new Map(); // "tv:1429" → { v, at }
+async function mediaKind(type, id) {
+  const k = `${type}:${id}`;
+  const c = kindCache.get(k);
+  if (c && Date.now() - c.at < 30 * 86400e3) return c.v;
+  const d = await tmdbGet(`/${type === 'tv' ? 'tv' : 'movie'}/${id}`).catch(() => null);
+  if (!d) return null;
+  const anim = (d.genres || []).some((g) => g.id === 16);
+  const jp = d.original_language === 'ja' || (d.origin_country || []).includes('JP');
+  const v = anim ? (jp ? 'anime' : 'cartoon') : null;
+  kindCache.set(k, { v, at: Date.now() });
+  return v;
+}
 // Affiches / fonds TMDB (affiche en français si possible) : gardés en mémoire 7 jours, une seule requête TMDB à la fois par titre
 const posterCache = new Map(); // "movie:603" → { p: '/affiche.jpg' | null, b: '/fond.jpg' | null, at }
 const posterPending = new Map();
@@ -3096,6 +3111,37 @@ const secourSourceId = (src) => {
 // Liste : versions en cache TorBox, en cache AllDebrid, et liens des sites WAStream (Wawacity…), pour une qualité.
 // Rien n'est gardé chez TorBox / AllDebrid tant qu'on n'a pas choisi. Chaque source a un identifiant valable 30 min.
 const watchPicks = new Map();
+// Étiquettes d'un lien de streaming, comme WAStream dans Stremio : résolution, format, langue
+function streamLabels(text, language) {
+  const low = String(text || '').replace(/[._]+/g, ' ').toLowerCase();
+  const res = /\b(2160p|4k|uhd)\b/.test(low) ? '4K' : /\b1080[pi]?\b/.test(low) ? '1080p' : /\b720p?\b/.test(low) ? '720p' : null;
+  const fmt = [];
+  if (/\bremux\b/.test(low)) fmt.push('REMUX');
+  else if (/\bblu ?ray|bdrip|brrip\b/.test(low)) fmt.push('BluRay');
+  else if (/\bweb[ -]?dl\b/.test(low)) fmt.push('WEB-DL');
+  else if (/\bweb[ -]?rip|\bweb\b/.test(low)) fmt.push('WEBRip');
+  else if (/\bhdtv\b/.test(low)) fmt.push('HDTV');
+  if (/\b(x ?265|h ?265|hevc)\b/.test(low)) fmt.push('HEVC');
+  else if (/\bav1\b/.test(low)) fmt.push('AV1');
+  else if (/\b(x ?264|h ?264|avc)\b/.test(low)) fmt.push('H.264');
+  if (/\b(dv|dovi|dolby ?vision)\b/.test(low)) fmt.push('Dolby Vision');
+  else if (/\bhdr(10\+?|10plus)?\b/.test(low)) fmt.push('HDR');
+  const l = `${String(language || '').toLowerCase()} ${low}`;
+  const lang = /\bmulti\b/.test(l)
+    ? 'MULTI'
+    : /\b(vostfr|subfrench|vost)\b/.test(l)
+      ? 'VOSTFR'
+      : QUEBEC_RE.test(l)
+        ? 'VFQ'
+        : /\b(vff|truefrench|vf2)\b/.test(l)
+          ? 'VFF'
+          : /\b(french|fran[cç]ais|vfi|vf)\b/.test(l)
+            ? 'VF'
+            : /\b(english|anglais|vo)\b/.test(l)
+              ? 'VO'
+              : null;
+  return { res, format: fmt.join(' · ') || null, lang };
+}
 async function watchList(user, b) {
   if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
   const type = b.type === 'tv' || b.type === 'series' ? 'tv' : 'movie';
@@ -3134,7 +3180,8 @@ async function watchList(user, b) {
   };
   const relInfo = (rel) => {
     const pz = autoParse(rel.title);
-    return { name: rel.title, quality: pz.resolution ? `${pz.resolution}p` : null, size: Number(rel.size) || 0, origin: rel.indexer || null };
+    const lb = streamLabels(rel.title);
+    return { name: rel.title, quality: pz.resolution ? `${pz.resolution}p` : null, size: Number(rel.size) || 0, origin: rel.indexer || null, ...lb, res: lb.res || (pz.resolution === 2160 ? '4K' : pz.resolution ? `${pz.resolution}p` : null) };
   };
   if (cands && cands.length) {
     let tbHit = new Set();
@@ -3146,7 +3193,7 @@ async function watchList(user, b) {
         tried.push(`TorBox : ${e.message}`);
       }
     }
-    for (const c of cands) if (tbHit.has(c.hash)) add({ service: 'TorBox', direct: true, ...relInfo(c.rel), pick: { kind: 'torbox', hash: c.hash } });
+    for (const c of cands) if (tbHit.has(c.hash)) add({ service: 'TorBox', via: 'TorBox', direct: true, ...relInfo(c.rel), pick: { kind: 'torbox', hash: c.hash } });
     const rest = cands.filter((c) => !tbHit.has(c.hash));
     if (rest.length && secourDebridKey() && streamOn('alldebrid')) {
       try {
@@ -3155,7 +3202,7 @@ async function watchList(user, b) {
         for (let i = 0; i < rest.length; i++) {
           const m = ms[i];
           if (!m || m.error || !m.id) continue;
-          if (m.ready) add({ service: 'AllDebrid', direct: true, ...relInfo(rest[i].rel), pick: { kind: 'alldebrid', hash: rest[i].hash } });
+          if (m.ready) add({ service: 'AllDebrid', via: 'AllDebrid', direct: true, ...relInfo(rest[i].rel), pick: { kind: 'alldebrid', hash: rest[i].hash } });
           await ad('/v4/magnet/delete', { id: m.id }).catch(() => {});
         }
       } catch (e) {
@@ -3172,6 +3219,13 @@ async function watchList(user, b) {
       language: l.language || null,
       size: Number(l.sizeBytes) || 0,
       origin: [l.source, l.hoster].filter(Boolean).join(' · ') || null,
+      ...(() => {
+        const lb = streamLabels(`${l.quality || ''} ${l.name || l.filename || ''}`, l.language);
+        return { ...lb, res: lb.res || (resOf(l.quality) === 2160 ? '4K' : `${resOf(l.quality) || quality}p`) };
+      })(),
+      // Les liens des sites passent par AllDebrid
+      via: 'AllDebrid',
+      site: l.source || null,
       pick: { kind: 'site', link: { link: l.link, hoster: l.hoster, source: l.source, season: l.season, episode: l.episode, type: lt } },
     });
   for (const [k, v] of watchPicks) if (Date.now() - v.at > 30 * 60e3) watchPicks.delete(k);
@@ -14378,6 +14432,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
               ...x,
               status: lib ? mediaStatus(lib, x.type, x.tmdbId, null, null).status : MediaStatus.UNKNOWN,
               digital: tmdbKey() ? await digitalDate(x.type, x.tmdbId).catch(() => null) : null,
+              kind: tmdbKey() ? await mediaKind(x.type, x.tmdbId).catch(() => null) : null,
             }))
           ),
           removed: Object.entries(watchlistRemoved[user.id] || {}).map(([key, removedAt]) => {

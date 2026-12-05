@@ -20,6 +20,8 @@ import { FolderCard } from "@/components/folder-card";
 import {
   Button,
   Field,
+  ListGroup,
+  ListItem,
   ScreenTitle,
   Section,
   SectionCollapse,
@@ -151,9 +153,6 @@ export default function SettingsTab() {
 
 function SettingsScreen() {
   const { settings, update } = useSettings();
-  // Sections repliées : « Tout ouvrir » / « Tout fermer » en haut
-  const [allOpen, setAllOpen] = useState<boolean | null>(null);
-  const [collapseVersion, setCollapseVersion] = useState(0);
   const insets = useSafeAreaInsets();
   const manager = isManager(settings);
   const serverReq = useServerRequests();
@@ -237,6 +236,14 @@ function SettingsScreen() {
     update({ addons: list });
   }
 
+  const doLogout = async () => {
+    await logoutJellyfin(settings);
+    if (settings.household?.owner && settings.household.owner.token !== settings.jellyfin?.token)
+      await logoutJellyfin({ ...settings, jellyfin: settings.household.owner });
+    await update({ jellyfin: null, household: null, skipJellyfin: false });
+    router.replace("/login");
+  };
+
   // Famille (pas admin) : Profil réduit à l'essentiel — le rang, l'état des serveurs (info seulement) et se déconnecter
   if (
     settings.jellyfin &&
@@ -293,77 +300,85 @@ function SettingsScreen() {
     );
   }
 
+  const pickBackground = async (v: HomeBackground) => {
+    if (v === "photo") {
+      try {
+        const uri = await pickHomePhoto();
+        if (uri) update({ homeBackground: "photo", homeBackgroundPhoto: uri });
+      } catch (e: any) {
+        Alert.alert("Photo", e?.message ?? String(e));
+      }
+      return;
+    }
+    update({ homeBackground: v });
+  };
+  const choose = <T extends string>(title: string, options: { value: T; label: string }[], onPick: (v: T) => void) =>
+    Alert.alert(title, undefined, [
+      ...options.map((o) => ({ text: o.label, onPress: () => onPick(o.value) })),
+      { text: "Annuler", style: "cancel" as const },
+    ]);
+  const jf = settings.jellyfin;
+  const isAdmin = !!jf?.isAdmin;
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <SectionCollapse.Provider
-        value={{
-          enabled: !Platform.isTV,
-          all: allOpen,
-          version: collapseVersion,
-        }}
-      >
+      <SectionCollapse.Provider value={{ enabled: !Platform.isTV, all: null, version: 0 }}>
         <ScrollView
           style={{ flex: 1, backgroundColor: C.bg }}
           contentContainerStyle={{
             paddingTop: insets.top,
             paddingHorizontal: 16,
             paddingBottom: TAB_SPACE,
+            gap: 22,
           }}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={{ marginHorizontal: -16 }}>
-            <ScreenTitle
-              title="Profil"
-              right={
-                Platform.isTV ? undefined : (
-                  <Pressable
-                    onPress={() => {
-                      const next = !(allOpen ?? false);
-                      setAllOpen(next);
-                      setCollapseVersion((v) => v + 1);
-                    }}
-                    hitSlop={8}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 4,
-                      paddingHorizontal: 12,
-                      paddingVertical: 7,
-                      borderRadius: 16,
-                      backgroundColor: C.surface,
-                    }}
-                  >
-                    <Ionicons
-                      name={allOpen ? "contract-outline" : "expand-outline"}
-                      size={15}
-                      color={C.text}
-                    />
-                    <Text
-                      style={{ color: C.text, fontSize: 13, fontWeight: "700" }}
-                    >
-                      {allOpen ? "Tout fermer" : "Tout ouvrir"}
-                    </Text>
-                  </Pressable>
-                )
-              }
-            />
+          <View style={{ marginHorizontal: -16, marginBottom: -12 }}>
+            <ScreenTitle title="Profil" />
           </View>
           {appUpdate ? <AppVersionSection /> : null}
-          {Platform.isTV ? null : <SimpleServerDot />}
-          {/* Admin : tous les outils sont dans l'appli Lumio Auto */}
-          {settings.jellyfin?.isAdmin && !Platform.isTV ? (
-            <Section title="Administration" id="admin-lumio-auto">
-              <Text style={styles.help}>
-                Serveur, Lumio Auto, torrents, ratio, demandes à valider,
-                utilisateurs et mises à jour sont dans l’appli Lumio Auto.
-              </Text>
-              <Button
-                title="Ouvrir Lumio Auto"
+
+          {/* Compte : qui est connecté */}
+          {jf ? (
+            <View style={styles.account}>
+              <View style={[styles.avatar, jf.profile && { backgroundColor: jf.profile.color }]}>
+                <Text style={styles.avatarText}>{jf.profile?.avatar ?? jf.userName.slice(0, 1).toUpperCase()}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.accountName}>{jf.userName}</Text>
+                <Text style={styles.addonUrl} numberOfLines={1}>
+                  {isAdmin ? "Administrateur" : "Utilisateur"}
+                  {jf.serverName ? ` · ${jf.serverName}` : ""}
+                </Text>
+              </View>
+              {Platform.isTV ? null : <SimpleServerDot />}
+            </View>
+          ) : (
+            <Button title="Se connecter à Jellyfin" icon="log-in-outline" onPress={() => router.push("/login")} />
+          )}
+
+          <ListGroup title="Mon compte">
+            {jf && (settings.household || isAdmin) ? (
+              <ListItem
+                icon="people-outline"
+                label={settings.household?.count ? "Changer de profil" : "Profils de la famille"}
+                onPress={() => router.push("/profiles")}
+              />
+            ) : null}
+            {settings.chatUrl && jf && !Platform.isTV ? (
+              <ListItem icon="trophy-outline" label="Rang et récompenses" onPress={() => router.push("/rewards")} />
+            ) : null}
+            {serverReq && !Platform.isTV ? (
+              <ListItem icon="bulb-outline" label="Idées et signalements" onPress={() => router.push("/ideas")} />
+            ) : null}
+            {isAdmin && !Platform.isTV ? (
+              <ListItem
                 icon="flash-outline"
-                variant="secondary"
+                label="Lumio Auto"
+                value="serveur, demandes"
                 onPress={() =>
                   Linking.openURL(LUMIO_AUTO_URL).catch(() =>
                     Alert.alert(
@@ -373,325 +388,167 @@ function SettingsScreen() {
                   )
                 }
               />
-            </Section>
-          ) : null}
-          {/* Admin : disque des livres audio et des livres (univers Livres audio et Livres) */}
-          {settings.jellyfin?.isAdmin && !Platform.isTV && !IS_AUTO ? (
-            <Section title="Livres et livres audio" id="admin-livres">
-              <View style={{ gap: 18 }}>
-                <FolderCard
-                  kind="audio"
-                  title="Livres audio sur le serveur"
-                  flat
-                />
-                <FolderCard kind="books" title="Livres sur le serveur" flat />
-              </View>
-            </Section>
-          ) : null}
-          {/* TV : profil épuré (serveur, demandes, idées, clés et options téléphone masqués) */}
-          <SectionGroup title="Compte et serveur" id="grp-serveur">
-            <Section title="Jellyfin">
-              {settings.jellyfin ? (
-                <View style={{ gap: 12 }}>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 10,
-                    }}
-                  >
-                    <View
-                      style={[
-                        styles.avatar,
-                        settings.jellyfin.profile && {
-                          backgroundColor: settings.jellyfin.profile.color,
-                        },
-                      ]}
-                    >
-                      <Text style={styles.avatarText}>
-                        {settings.jellyfin.profile?.avatar ??
-                          settings.jellyfin.userName.slice(0, 1).toUpperCase()}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.addonName}>
-                        {settings.jellyfin.userName}
-                      </Text>
-                      <Text style={styles.addonUrl} numberOfLines={1}>
-                        {settings.jellyfin.isAdmin === false
-                          ? "Utilisateur"
-                          : "Administrateur"}
-                        {settings.jellyfin.serverName
-                          ? ` · ${settings.jellyfin.serverName}`
-                          : ""}
-                      </Text>
-                    </View>
-                  </View>
-                  {settings.household || settings.jellyfin.isAdmin ? (
-                    <Button
-                      title={
-                        settings.household?.count
-                          ? "Changer de profil"
-                          : "Profils de la famille"
-                      }
-                      icon="people-circle-outline"
-                      variant="secondary"
-                      onPress={() => router.push("/profiles")}
-                    />
-                  ) : null}
-                  <ConnectTvButton />
-                  <Button
-                    title="Se déconnecter"
-                    icon="log-out-outline"
-                    variant="danger"
-                    onPress={async () => {
-                      await logoutJellyfin(settings);
-                      if (
-                        settings.household?.owner &&
-                        settings.household.owner.token !==
-                          settings.jellyfin?.token
-                      )
-                        await logoutJellyfin({
-                          ...settings,
-                          jellyfin: settings.household.owner,
-                        });
-                      await update({
-                        jellyfin: null,
-                        household: null,
-                        skipJellyfin: false,
-                      });
-                      router.replace("/login");
-                    }}
-                  />
-                </View>
-              ) : (
-                <Button
-                  title="Se connecter à Jellyfin"
-                  icon="log-in-outline"
-                  onPress={() => router.push("/login")}
-                />
-              )}
-            </Section>
-
-            {Platform.isTV || settings.jellyfin?.isAdmin === false ? null : (
-              <ChatSection />
-            )}
-
-            {serverReq && !Platform.isTV ? (
-              <Section title="Idées & signalements">
-                <Text style={styles.help}>
-                  Propose une idée ou signale un bug. L’admin la reçoit en
-                  notification.
-                </Text>
-                <Button
-                  title="Idées & signalements"
-                  icon="bulb-outline"
-                  variant="secondary"
-                  onPress={() => router.push("/ideas")}
-                />
-              </Section>
             ) : null}
-          </SectionGroup>
+          </ListGroup>
+          {jf ? <ConnectTvButton /> : null}
 
-          {serverReq && !Platform.isTV ? <NotifySubscribeSection /> : null}
-
-          <ThemeSection />
-
-          {Platform.isTV ? (
-            <Section title="Télévision">
-              <Picker
+          <ListGroup title="Apparence">
+            <ListItem icon="options-outline" label="Accueil et onglets" onPress={() => router.push("/customize")} />
+            {Platform.isTV ? null : (
+              <ListItem icon="color-palette-outline" label="Couleurs et formes" onPress={() => router.push("/appearance")} />
+            )}
+            {Platform.isTV ? null : (
+              <ListItem
+                icon="image-outline"
+                label="Fond de l’accueil"
+                value={HOME_BACKGROUNDS.find((o) => o.value === (settings.homeBackground ?? "titles"))?.label}
+                onPress={() => choose("Fond de l’accueil", HOME_BACKGROUNDS, pickBackground)}
+              />
+            )}
+            <ListItem
+              icon="trending-up-outline"
+              label="Ligne « Tendances »"
+              toggle={{ value: settings.showTrending, onChange: (v) => update({ showTrending: v }) }}
+            />
+            {Platform.isTV ? (
+              <ListItem
+                icon="tv-outline"
                 label="Taille de l’interface"
-                options={TV_SCALES.map((o) => ({
-                  value: o.value,
-                  label: o.label,
-                }))}
-                value={settings.tvScale ?? DEFAULT_TV_SCALE}
-                onChange={(v) => update({ tvScale: v })}
+                value={TV_SCALES.find((o) => o.value === (settings.tvScale ?? DEFAULT_TV_SCALE))?.label}
+                onPress={() => choose("Taille de l’interface", TV_SCALES.map((o) => ({ value: String(o.value), label: o.label })), (v) => update({ tvScale: Number(v) as any }))}
               />
-            </Section>
-          ) : null}
+            ) : null}
+          </ListGroup>
 
-          {settings.chatUrl && settings.jellyfin && !Platform.isTV ? (
-            <Section title="Récompenses">
-              <Text
-                style={{
-                  color: C.textDim,
-                  fontSize: 13,
-                  lineHeight: 19,
-                  marginBottom: 10,
-                }}
-              >
-                Ton grade, tes badges et le classement de la famille (heures
-                regardées, notes, J’aime, demandes…).
-              </Text>
-              <Button
-                title="Voir mes récompenses"
-                icon="trophy-outline"
-                variant="secondary"
-                onPress={() => router.push("/rewards")}
+          <ListGroup title="Lecture">
+            {Platform.isTV ? null : (
+              <ListItem
+                icon="play-circle-outline"
+                label="Lecteur vidéo"
+                value={settings.player === "native" ? "Natif (AirPlay)" : "mpv"}
+                onPress={() =>
+                  choose(
+                    "Lecteur vidéo",
+                    [
+                      { value: "mpv", label: "mpv (recommandé, lit tout)" },
+                      { value: "native", label: "Natif (AirPlay)" },
+                    ],
+                    (v) => update({ player: v as "mpv" | "native" }),
+                  )
+                }
               />
-            </Section>
-          ) : null}
-
-          <Section title="Personnalisation">
-            <Button
-              title="Accueil et onglets"
-              icon="options-outline"
-              variant="secondary"
-              onPress={() => router.push("/customize")}
+            )}
+            <ListItem
+              icon="play-skip-forward-outline"
+              label="Enchaîner l’épisode suivant"
+              toggle={{ value: settings.autoNext, onChange: (v) => update({ autoNext: v }) }}
             />
             {Platform.isTV ? null : (
-              <Button
-                title="Apparence (couleurs, formes, reflet)"
-                icon="color-palette-outline"
-                variant="secondary"
-                onPress={() => router.push("/appearance")}
-                style={{ marginTop: 10 }}
+              <ListItem
+                icon="phone-portrait-outline"
+                label="Vibrations au toucher"
+                toggle={{ value: settings.haptics === true, onChange: (v) => update({ haptics: v }) }}
               />
             )}
-            {Platform.isTV ? null : (
-              <View style={{ marginTop: 12, gap: 10 }}>
-                <Picker
-                  label="Fond de l'accueil"
-                  options={HOME_BACKGROUNDS}
-                  value={settings.homeBackground ?? "titles"}
-                  onChange={async (v) => {
-                    if (v === "photo" && !settings.homeBackgroundPhoto) {
-                      try {
-                        const uri = await pickHomePhoto();
-                        if (uri)
-                          update({
-                            homeBackground: "photo",
-                            homeBackgroundPhoto: uri,
-                          });
-                      } catch (e: any) {
-                        Alert.alert("Photo", e?.message ?? String(e));
-                      }
-                      return;
-                    }
-                    update({ homeBackground: v as HomeBackground });
-                  }}
+          </ListGroup>
+
+          {/* Le reste, replié : on l'ouvre quand on en a besoin */}
+          <View style={{ gap: 4 }}>
+            <Text style={styles.groupTitle}>Plus de réglages</Text>
+            {serverReq && !Platform.isTV ? <NotifySubscribeSection /> : null}
+            <ThemeSection />
+            {Platform.isTV || settings.jellyfin?.isAdmin === false ? null : <ChatSection />}
+            {isAdmin && !Platform.isTV && !IS_AUTO ? (
+              <Section title="Livres et livres audio" id="admin-livres">
+                <View style={{ gap: 18 }}>
+                  <FolderCard kind="audio" title="Livres audio sur le serveur" flat />
+                  <FolderCard kind="books" title="Livres sur le serveur" flat />
+                </View>
+              </Section>
+            ) : null}
+            {ADDONS_ENABLED && !Platform.isTV ? (
+              <Section title="Addons Stremio">
+                <Text style={styles.help}>
+                  Colle l'URL du manifest d'un addon de catalogue (stremio://… ou
+                  https://…/manifest.json). Ses catalogues apparaissent en lignes
+                  sur l'accueil ; un titre absent du serveur se demande comme
+                  d'habitude.
+                </Text>
+                <Field
+                  label="URL de l'addon"
+                  value={addonUrl}
+                  onChangeText={setAddonUrl}
+                  placeholder="https://…/manifest.json"
+                  keyboardType="url"
                 />
-                {settings.homeBackground === "photo" ? (
-                  <Button
-                    title="Changer de photo"
-                    icon="image-outline"
-                    variant="secondary"
-                    small
-                    onPress={async () => {
-                      try {
-                        const uri = await pickHomePhoto();
-                        if (uri)
-                          update({
-                            homeBackground: "photo",
-                            homeBackgroundPhoto: uri,
-                          });
-                      } catch (e: any) {
-                        Alert.alert("Photo", e?.message ?? String(e));
-                      }
-                    }}
-                  />
-                ) : null}
-              </View>
-            )}
-          </Section>
+                <Button
+                  title="Ajouter"
+                  icon="add"
+                  onPress={addAddon}
+                  loading={adding}
+                  disabled={!addonUrl.trim()}
+                />
 
-          {ADDONS_ENABLED && !Platform.isTV ? (
-            <Section title="Addons Stremio">
-              <Text style={styles.help}>
-                Colle l'URL du manifest d'un addon de catalogue (stremio://… ou
-                https://…/manifest.json). Ses catalogues apparaissent en lignes
-                sur l'accueil ; un titre absent du serveur se demande comme
-                d'habitude.
-              </Text>
-              <Field
-                label="URL de l'addon"
-                value={addonUrl}
-                onChangeText={setAddonUrl}
-                placeholder="https://…/manifest.json"
-                keyboardType="url"
-              />
-              <Button
-                title="Ajouter"
-                icon="add"
-                onPress={addAddon}
-                loading={adding}
-                disabled={!addonUrl.trim()}
-              />
-
-              <View style={{ marginTop: 16, gap: 10 }}>
-                {settings.addons.map((a, i) => (
-                  <View key={a.base} style={{ flexDirection: "row", gap: 8 }}>
-                    <View style={styles.order}>
-                      <Pressable onPress={() => moveAddon(i, -1)} hitSlop={6}>
-                        <Ionicons
-                          name="chevron-up"
-                          size={18}
-                          color={i === 0 ? C.border : C.textDim}
-                        />
-                      </Pressable>
-                      <Pressable onPress={() => moveAddon(i, 1)} hitSlop={6}>
-                        <Ionicons
-                          name="chevron-down"
-                          size={18}
-                          color={
-                            i === settings.addons.length - 1
-                              ? C.border
-                              : C.textDim
+                <View style={{ marginTop: 16, gap: 10 }}>
+                  {settings.addons.map((a, i) => (
+                    <View key={a.base} style={{ flexDirection: "row", gap: 8 }}>
+                      <View style={styles.order}>
+                        <Pressable onPress={() => moveAddon(i, -1)} hitSlop={6}>
+                          <Ionicons
+                            name="chevron-up"
+                            size={18}
+                            color={i === 0 ? C.border : C.textDim}
+                          />
+                        </Pressable>
+                        <Pressable onPress={() => moveAddon(i, 1)} hitSlop={6}>
+                          <Ionicons
+                            name="chevron-down"
+                            size={18}
+                            color={
+                              i === settings.addons.length - 1
+                                ? C.border
+                                : C.textDim
+                            }
+                          />
+                        </Pressable>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <AddonCard
+                          addon={a}
+                          onChange={(next) =>
+                            update({
+                              addons: settings.addons.map((x) =>
+                                x.base === a.base ? next : x,
+                              ),
+                            })
+                          }
+                          onRemove={() =>
+                            update({
+                              addons: settings.addons.filter(
+                                (x) => x.base !== a.base,
+                              ),
+                            })
                           }
                         />
-                      </Pressable>
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <AddonCard
-                        addon={a}
-                        onChange={(next) =>
-                          update({
-                            addons: settings.addons.map((x) =>
-                              x.base === a.base ? next : x,
-                            ),
-                          })
-                        }
-                        onRemove={() =>
-                          update({
-                            addons: settings.addons.filter(
-                              (x) => x.base !== a.base,
-                            ),
-                          })
-                        }
-                      />
-                    </View>
-                  </View>
-                ))}
-                {!settings.addons.some(
-                  (a) => a.base === DEFAULT_ADDON.base,
-                ) && (
-                  <Button
-                    title="Ajouter Cinemeta (catalogue officiel)"
-                    variant="secondary"
-                    icon="sparkles-outline"
-                    onPress={() =>
-                      update({ addons: [...settings.addons, DEFAULT_ADDON] })
-                    }
-                  />
-                )}
-              </View>
-            </Section>
-          ) : null}
+                  ))}
+                  {!settings.addons.some(
+                    (a) => a.base === DEFAULT_ADDON.base,
+                  ) && (
+                    <Button
+                      title="Ajouter Cinemeta (catalogue officiel)"
+                      variant="secondary"
+                      icon="sparkles-outline"
+                      onPress={() =>
+                        update({ addons: [...settings.addons, DEFAULT_ADDON] })
+                      }
+                    />
+                  )}
+                </View>
+              </Section>
+            ) : null}
 
-          <SectionGroup title="Application" id="grp-appli">
-            <Section title="Accueil">
-              <View style={styles.catRow}>
-                <Text style={styles.catName}>Ligne « Tendances » TMDB</Text>
-                <Switch
-                  value={settings.showTrending}
-                  trackColor={{ true: C.success, false: C.border }}
-                  onValueChange={(v) => update({ showTrending: v })}
-                />
-              </View>
-            </Section>
-
-            {/* Clé TMDB : partagée par le serveur Lumio (réglée dans Lumio Auto) ; ici seulement sans serveur */}
             {Platform.isTV || settings.chatUrl ? null : (
               <Section title="TMDB">
                 <Field
@@ -712,44 +569,24 @@ function SettingsScreen() {
               </Section>
             )}
 
-            <Section title="Lecture">
-              {Platform.isTV ? null : (
-                <Picker
-                  label="Lecteur vidéo"
-                  options={[
-                    {
-                      value: "mpv",
-                      label: "mpv (recommandé)",
-                      hint: "lit tout, MKV inclus",
-                    },
-                    { value: "native", label: "Natif", hint: "AirPlay" },
-                  ]}
-                  value={settings.player}
-                  onChange={(v) => update({ player: v as "mpv" | "native" })}
-                />
-              )}
-              <Toggle
-                label="Enchaîner l'épisode suivant"
-                value={settings.autoNext}
-                onChange={(v) => update({ autoNext: v })}
-              />
-              {Platform.isTV ? null : (
-                <Toggle
-                  label="Vibrations au toucher"
-                  value={settings.haptics === true}
-                  onChange={(v) => update({ haptics: v })}
-                />
-              )}
-            </Section>
-
             {!appUpdate ? <AppVersionSection /> : null}
-          </SectionGroup>
+          </View>
+
+          {jf ? (
+            <ListGroup>
+              <ListItem icon="log-out-outline" label="Se déconnecter" danger onPress={() =>
+                Alert.alert("Se déconnecter ?", undefined, [
+                  { text: "Annuler", style: "cancel" },
+                  { text: "Se déconnecter", style: "destructive", onPress: doLogout },
+                ])
+              } />
+            </ListGroup>
+          ) : null}
         </ScrollView>
       </SectionCollapse.Provider>
     </KeyboardAvoidingView>
   );
 }
-
 const styles = StyleSheet.create({
   memberCard: {
     gap: 14,
@@ -770,6 +607,9 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   catName: { color: C.text, fontSize: 14, flex: 1 },
+  account: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: R.md, backgroundColor: C.surface },
+  accountName: { color: C.text, fontSize: 18, fontWeight: "800" },
+  groupTitle: { color: C.textDim, fontSize: 13, fontWeight: "700", marginLeft: 16, marginBottom: 2 },
   order: { justifyContent: "center", gap: 6 },
   avatar: {
     width: 44,
