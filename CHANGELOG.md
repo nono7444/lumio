@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Bêta design : logo de lancement plus « pro » — mise au point (flou → net), reflet de lumière qui traverse le Λ, sortie en zoom à travers le logo (rien si « Réduire les animations »).
+
 - Bêta design (règles « design Lumio ») : textes jamais sous 11 pt, gris secondaires plus lisibles (meilleur contraste), vraies icônes à la place des emojis (thèmes de recherche, récompenses, stats, fichiers, serveurs), boutons et pastilles plus faciles à toucher (44 pt), une seule couleur d'accent, « Réduire les animations » respecté (carrousel d'accueil, lancement, loupe de la barre d'onglets), bannière de mise à jour sans bordure, message d'erreur du programme TV plus clair.
 
 - Serveur 3.189.0 : /api/watch/list et /api/watch/pick (compte admin) — liste des sources TorBox, AllDebrid et WAStream par qualité, pour la fenêtre Streaming de Lumio TV.
