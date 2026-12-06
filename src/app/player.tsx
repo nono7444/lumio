@@ -164,7 +164,8 @@ function PlayerInner({ p }: { p: Params }) {
   const insets = useSafeAreaInsets();
   const [engine, setEngine] = useState<'mpv' | 'native'>(
     // TV (Shield…) : le lecteur Android natif décode l'image en matériel ; mpv y donnait le son sans l'image
-    Platform.isTV ? 'native' : (settings.player ?? 'mpv')
+    // Mac (version web) : pas de mpv, le lecteur du navigateur lit le flux
+    Platform.isTV || Platform.OS === 'web' ? 'native' : (settings.player ?? 'mpv')
   );
   // Toujours la qualité d'origine : la conversion par le serveur prenait trop de processeur
   const [quality, setQuality] = useState('original');

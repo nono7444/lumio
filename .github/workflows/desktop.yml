@@ -1,0 +1,51 @@
+name: Lumio Mac (Electron)
+
+# Lumio pour Mac : la version web du même code que l'iPhone (toutes les dernières mises à jour),
+# dans une fenêtre Electron (dossier desktop/). Universelle (Intel + Apple Silicon), macOS 12 minimum.
+# Lancée à la main ; publiée en .dmg dans une Release « mac-app-N » (jamais « latest » : la source FlareStore ne bouge pas).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Dépendances de l'appli
+        run: npm ci
+      - name: Version web de Lumio
+        run: |
+          npx expo export --platform web --output-dir desktop/web
+          test -f desktop/web/index.html
+      - name: Dépendances Electron
+        working-directory: desktop
+        run: npm ci
+      - name: Image disque (.dmg)
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm pkg set version="1.0.${{ github.run_number }}"
+          npm run dist
+          ls -la dist/*.dmg
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mac-app-${{ github.run_number }}
+          name: Lumio Mac 1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          body: |
+            Lumio pour Mac, avec les dernières mises à jour de l'appli (Intel et Apple Silicon, macOS 12 minimum).
+            1. Ouvre lumio-mac.dmg et glisse Lumio dans Applications.
+            2. Premier lancement : clic droit sur Lumio → Ouvrir → Ouvrir (l'appli n'est pas signée par Apple).
+          files: desktop/dist/lumio-mac.dmg
