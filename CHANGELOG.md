@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Lumio pour Mac : nouvelle construction (workflow « Lumio Mac (Electron) ») à partir du même code que l'iPhone, avec toutes les dernières mises à jour ; sur Mac la lecture passe par le lecteur intégré (pas de mpv).
+
 ## 1.0.265 — 5 décembre 2026
 
 - Streaming (admin) : après 1080p / 4K, la liste des liens s'affiche comme dans Stremio avec WAStream : qualité, langue (MULTI, VFF, VOSTFR…), format (WEB-DL, HEVC, HDR…) et d'où vient le lien (TorBox ou AllDebrid, avec le site). Un appui lance la lecture.
