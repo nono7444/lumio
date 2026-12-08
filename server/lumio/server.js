@@ -3142,13 +3142,38 @@ function streamLabels(text, language) {
               : null;
   return { res, format: fmt.join(' · ') || null, lang };
 }
+/** TMDB par le titre (et l'année si connue) — pour les fiches sans identifiant (animés). Gardé en mémoire. */
+const titleIdCache = new Map();
+async function tmdbIdByTitle(type, title, year) {
+  const t = title.trim().slice(0, 200);
+  if (!t || !tmdbKey()) return 0;
+  const k = `${type}:${t.toLowerCase()}:${year || ''}`;
+  if (titleIdCache.has(k)) return titleIdCache.get(k);
+  const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const yearOf = (x) => Number(String((type === 'tv' ? x.first_air_date : x.release_date) || '').slice(0, 4)) || 0;
+  const search = async (params) => {
+    const r = await tmdbGet(`/search/${type}`, { query: t, include_adult: 'false', ...params }).catch(() => null);
+    return (r && r.results) || [];
+  };
+  let list = year ? await search(type === 'tv' ? { first_air_date_year: String(year) } : { year: String(year) }) : [];
+  if (!list.length) list = await search({});
+  const want = norm(t);
+  const same = (x) => [x.name, x.title, x.original_name, x.original_title].some((n) => norm(n) === want);
+  const close = (x) => !year || Math.abs(yearOf(x) - year) <= 1;
+  const hit = list.find((x) => same(x) && close(x)) || list.find(same) || list.find(close) || list[0];
+  const id = hit ? Number(hit.id) || 0 : 0;
+  if (id) titleIdCache.set(k, id);
+  return id;
+}
 async function watchList(user, b) {
   if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
   const type = b.type === 'tv' || b.type === 'series' ? 'tv' : 'movie';
   let tmdbId = Number(b.tmdbId);
   // Lumio TV : la fiche peut ne connaître que l'identifiant IMDb
   if (!tmdbId && b.imdbId) tmdbId = Number((await resolveIds(type, { imdbId: String(b.imdbId) }).catch(() => ({}))).tmdbId) || 0;
-  if (!tmdbId) throw new HttpError(400, 'Identifiant TMDB manquant');
+  // Animés : la fiche peut n'avoir ni TMDB ni IMDb (kitsu:…, AniDB) → on cherche le titre (+ année) sur TMDB
+  if (!tmdbId && b.title) tmdbId = await tmdbIdByTitle(type, String(b.title), Number(b.year) || 0);
+  if (!tmdbId) throw new HttpError(400, 'Titre introuvable sur TMDB');
   const season = type === 'tv' ? Number(b.season) || 1 : null;
   const episode = type === 'tv' ? Number(b.episode) || 1 : null;
   const quality = Number(b.quality) === 2160 ? 2160 : 1080;
