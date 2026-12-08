@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.191.0';
+const VERSION = '3.192.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -207,6 +207,182 @@ const sessions = new Map();
 
 function jfHeaders(token) {
   return { Authorization: `MediaBrowser Client="LumioServer", Device="server", DeviceId="lumio-server", Version="${VERSION}", Token="${token}"` };
+}
+
+// ——— Watch Party Lumio : regarder ensemble (Lumio TV), sans compte Nuvio — salons en mémoire sur le serveur ———
+// Même protocole que la Watch Party de NuvioTV (créer / rejoindre par code, position partagée, présence),
+// mais réservé aux comptes Jellyfin de Lumio. Messages en temps réel par attente longue (/poll).
+const parties = new Map(); // id → salon
+const partyCodes = new Map(); // code → id
+const PARTY_MAX = 8;
+const PARTY_IDLE_MS = 6 * 3600e3;
+const PARTY_MEMBER_GONE_MS = 90e3;
+function partyNewCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (;;) {
+    const c = Array.from({ length: 6 }, () => A[crypto.randomInt(A.length)]).join('');
+    if (!partyCodes.has(c)) return c;
+  }
+}
+function partySnap(pt, memberId) {
+  return {
+    ok: true,
+    server_time_ms: Date.now(),
+    member_id: memberId || null,
+    party: { id: pt.id, code: pt.code, host_member_id: pt.host, host_only: pt.hostOnly, media: pt.media, playback: pt.playback || null, max_members: PARTY_MAX },
+    members: [...pt.members.values()].map((m) => ({ id: m.id, display_name: m.name, avatar_url: null, avatar_color: m.color || null })),
+  };
+}
+const partyErr = (code) => ({ error: code, server_time_ms: Date.now() });
+function partyPush(pt, event, payload, from) {
+  pt.seq += 1;
+  pt.events.push({ seq: pt.seq, event, payload: payload || {}, from: from || null });
+  if (pt.events.length > 300) pt.events.splice(0, pt.events.length - 300);
+  pt.at = Date.now();
+  for (const w of pt.waiters.splice(0)) w();
+}
+function partyMemberOf(pt, deviceId) {
+  return [...pt.members.values()].find((m) => m.device === String(deviceId || ''));
+}
+function partyDrop(pt, memberId, reason) {
+  const m = pt.members.get(memberId);
+  if (!m) return;
+  pt.members.delete(memberId);
+  pt.presence.delete(memberId);
+  partyPush(pt, 'member_left', { member_id: memberId, display_name: m.name, reason: reason || 'left' });
+  if (pt.host === memberId) {
+    const next = pt.members.values().next().value;
+    pt.host = next ? next.id : null;
+  }
+  if (!pt.members.size) partyClose(pt, 'empty');
+}
+function partyClose(pt, reason) {
+  if (pt.ended) return;
+  pt.ended = true;
+  partyPush(pt, 'ended', { reason: reason || 'ended' });
+  partyCodes.delete(pt.code);
+  setTimeout(() => parties.delete(pt.id), 60e3);
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const pt of parties.values()) {
+    if (pt.ended) continue;
+    for (const m of [...pt.members.values()]) if (now - m.seen > PARTY_MEMBER_GONE_MS) partyDrop(pt, m.id, 'timeout');
+    if (!pt.ended && now - pt.at > PARTY_IDLE_MS) partyClose(pt, 'idle');
+  }
+}, 30e3);
+
+async function partyRoutes(req, res, p, user) {
+  if (!p.startsWith('/api/party/')) return false;
+  const rpc = p.match(/^\/api\/party\/rpc\/([a-z_]+)$/);
+  if (rpc && req.method === 'POST') {
+    const b = await readBody(req).catch(() => ({}));
+    const fn = rpc[1];
+    const ident = () => ({ device: String(b.p_device_id || '').slice(0, 80), name: String(b.p_display_name || user.name || 'Lumio').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.p_avatar_color || '') ? b.p_avatar_color : null });
+    const byId = () => { const pt = parties.get(String(b.p_party_id || '')); return pt && !pt.ended ? pt : null; };
+    const join = (pt) => {
+      const id0 = ident();
+      if (!id0.device) return partyErr('unavailable');
+      let m = partyMemberOf(pt, id0.device);
+      if (!m) {
+        if (pt.members.size >= PARTY_MAX) return partyErr('party_full');
+        m = { id: crypto.randomUUID(), device: id0.device, name: id0.name, color: id0.color, user: user.id, seen: Date.now() };
+        pt.members.set(m.id, m);
+        partyPush(pt, 'member_joined', { member_id: m.id, display_name: m.name }, m.id);
+      }
+      m.seen = Date.now();
+      return partySnap(pt, m.id);
+    };
+    let out;
+    switch (fn) {
+      case 'watch_party_enabled': res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('true'); return true;
+      case 'watch_party_clock': res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(String(Date.now())); return true;
+      case 'watch_party_create': {
+        if (!b.p_media || typeof b.p_media !== 'object') { out = partyErr('unavailable'); break; }
+        const pt = { id: crypto.randomUUID(), code: partyNewCode(), host: null, hostOnly: false, media: b.p_media, playback: b.p_playback || null, members: new Map(), presence: new Map(), events: [], seq: 0, waiters: [], at: Date.now(), ended: false };
+        parties.set(pt.id, pt);
+        partyCodes.set(pt.code, pt.id);
+        out = join(pt);
+        if (out.member_id) { pt.host = out.member_id; out = partySnap(pt, out.member_id); }
+        break;
+      }
+      case 'watch_party_join': {
+        const pt = parties.get(partyCodes.get(String(b.p_code || '').toUpperCase().replace(/[^A-Z0-9]/g, '')) || '');
+        out = !pt || pt.ended ? partyErr('party_not_found') : join(pt);
+        break;
+      }
+      case 'watch_party_preview': {
+        const pt = parties.get(partyCodes.get(String(b.p_code || '').toUpperCase().replace(/[^A-Z0-9]/g, '')) || '');
+        if (!pt || pt.ended) { out = { error: 'party_not_found' }; break; }
+        const h = pt.members.get(pt.host);
+        out = { media: pt.media, host: h ? { id: h.id, display_name: h.name, avatar_url: null, avatar_color: h.color || null } : null, members: pt.members.size, max_members: PARTY_MAX };
+        break;
+      }
+      default: {
+        const pt = byId();
+        if (!pt) { out = partyErr(fn === 'watch_party_leave' ? 'party_ended' : 'party_not_found'); break; }
+        const me = partyMemberOf(pt, b.p_device_id);
+        if (!me) { out = partyErr('not_member'); break; }
+        me.seen = Date.now();
+        const host = pt.host === me.id;
+        if (fn === 'watch_party_heartbeat') out = partySnap(pt, me.id);
+        else if (fn === 'watch_party_update') {
+          if (pt.hostOnly && !host) { out = partySnap(pt, me.id); break; }
+          if (b.p_media && typeof b.p_media === 'object') pt.media = b.p_media;
+          if (b.p_playback && typeof b.p_playback === 'object') pt.playback = b.p_playback;
+          pt.at = Date.now();
+          out = partySnap(pt, me.id);
+        } else if (fn === 'watch_party_leave') { partyDrop(pt, me.id, 'left'); out = { ok: true, server_time_ms: Date.now() }; }
+        else if (fn === 'watch_party_end') { if (host) partyClose(pt, 'host_ended'); out = host ? { ok: true, server_time_ms: Date.now() } : partySnap(pt, me.id); }
+        else if (fn === 'watch_party_set_host_only') { if (host) { pt.hostOnly = Boolean(b.p_host_only); partyPush(pt, 'control', { host_only: pt.hostOnly }, me.id); } out = partySnap(pt, me.id); }
+        else if (fn === 'watch_party_remove_member') { if (host && b.p_member_id !== me.id) partyDrop(pt, String(b.p_member_id || ''), 'removed'); out = partySnap(pt, me.id); }
+        else out = partyErr('unavailable');
+      }
+    }
+    send(res, 200, out);
+    return true;
+  }
+  const rt = p.match(/^\/api\/party\/([0-9a-f-]{36})\/(send|track|poll)$/);
+  if (!rt) return false;
+  const pt = parties.get(rt[1]);
+  if (rt[2] === 'poll' && req.method === 'GET') {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const memberId = String(q.get('member') || '');
+    const after = Number(q.get('after')) || 0;
+    if (!pt) return send(res, 200, { ended: true, events: [{ seq: after + 1, event: 'ended', payload: { reason: 'party_not_found' } }], seq: after + 1, presence: {} }), true;
+    const m = pt.members.get(memberId);
+    if (m) m.seen = Date.now();
+    // after < 0 : premier appel, on ne rejoue pas l'historique, on donne juste la position actuelle
+    if (after < 0) return send(res, 200, { events: [], seq: pt.seq, presence: Object.fromEntries(pt.presence), ended: pt.ended }), true;
+    // « presence » sert seulement à réveiller l'attente : la présence part à part
+    const pick = () => pt.events.filter((e) => e.seq > after && e.from !== memberId && e.event !== 'presence');
+    const woke = () => pt.events.some((e) => e.seq > after && e.from !== memberId);
+    if (!woke() && !pt.ended) {
+      await new Promise((r) => {
+        const t = setTimeout(r, 20e3);
+        pt.waiters.push(() => { clearTimeout(t); r(); });
+        req.on('close', () => { clearTimeout(t); r(); });
+      });
+    }
+    const now = Date.now();
+    const presence = {};
+    for (const [id, st] of pt.presence) {
+      const mm = pt.members.get(id);
+      if (mm && now - mm.seen < PARTY_MEMBER_GONE_MS) presence[id] = st;
+    }
+    send(res, 200, { events: pick().map((e) => ({ seq: e.seq, event: e.event, payload: e.payload })), seq: pt.seq, presence, ended: pt.ended });
+    return true;
+  }
+  if (!pt || pt.ended) return send(res, 200, { ok: false }), true;
+  const b = await readBody(req).catch(() => ({}));
+  const memberId = String(b.member_id || '');
+  const m = pt.members.get(memberId);
+  if (!m) return send(res, 200, { ok: false }), true;
+  m.seen = Date.now();
+  if (rt[2] === 'send' && typeof b.event === 'string' && /^[a-z_]{2,30}$/.test(b.event)) partyPush(pt, b.event, b.payload && typeof b.payload === 'object' ? b.payload : {}, memberId);
+  if (rt[2] === 'track') { pt.presence.set(memberId, b.payload && typeof b.payload === 'object' ? b.payload : {}); partyPush(pt, 'presence', {}, memberId); }
+  send(res, 200, { ok: true });
+  return true;
 }
 
 // Regarder sur la TV : lecture en attente par compte Jellyfin, et dernier passage de Lumio TV
@@ -14448,6 +14624,9 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       if (!tmdbKey()) throw new HttpError(503, 'Clé TMDB manquante sur le serveur');
       return send(res, 200, await platformPage(pf, user.token, q.get('sort') === 'asc' ? 'asc' : 'desc'));
     }
+
+    // ——— Watch Party Lumio ———
+    if (p.startsWith('/api/party/') && (await partyRoutes(req, res, p, user))) return;
 
     // ——— Regarder sur la TV : le téléphone dépose une lecture, Lumio TV (même compte) la récupère toutes les 4 s ———
     if (p === '/api/cast') {
