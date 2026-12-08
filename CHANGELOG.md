@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Fiche ouverte depuis la bibliothèque (Jellyfin) : le bouton « Streaming » (admin) apparaît maintenant à côté de « Lire », pour les films comme pour les séries.
 - Lumio pour Mac : nouvelle construction (workflow « Lumio Mac (Electron) ») à partir du même code que l'iPhone, avec toutes les dernières mises à jour ; sur Mac la lecture passe par le lecteur intégré (pas de mpv).
 
 ## 1.0.265 — 5 décembre 2026

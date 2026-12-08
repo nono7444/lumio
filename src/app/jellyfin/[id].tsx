@@ -30,7 +30,8 @@ import { WatchlistButton } from '@/components/watchlist-button';
 import { TvActionRow, TvPill, TvRound, TV_GOLD } from '@/components/tv-actions';
 import { MetadataEditor } from '@/components/metadata-editor';
 import { MoveFolder } from '@/components/move-folder';
-import { DlButton } from '@/components/quality-menu';
+import { DlButton, useStreamStatus } from '@/components/quality-menu';
+import { StreamPick } from '@/components/stream-pick';
 import { ReportProblemButton } from '@/components/report-problem';
 import { useServerRequests } from '@/lib/requests';
 import { hasTmdb, useSettings } from '@/lib/settings';
@@ -213,8 +214,12 @@ function FolderGrid({ folder }: { folder: JfItem }) {
 function ItemDetail({ item, reload }: { item: JfItem; reload: () => void }) {
   const serverReq = useServerRequests();
   const tmdbId = item.ProviderIds?.Tmdb ? Number(item.ProviderIds.Tmdb) : undefined;
+  const imdbId = item.ProviderIds?.Imdb && /^tt\d+$/.test(item.ProviderIds.Imdb) ? item.ProviderIds.Imdb : undefined;
   const { settings } = useSettings();
   const { width, height: screenH } = useWindowDimensions();
+  // Admin : « Streaming » (caches TorBox / AllDebrid, sites WAStream) même quand le titre est sur le serveur
+  const streamOk = useStreamStatus(settings).ok;
+  const canStreamPick = Boolean(settings.chatUrl) && settings.jellyfin?.isAdmin === true && Boolean(tmdbId);
   const insets = useSafeAreaInsets();
   const [similar, setSimilar] = useState<JfItem[]>([]);
   const [fav, setFav] = useState(Boolean(item.UserData?.IsFavorite));
@@ -380,6 +385,9 @@ function ItemDetail({ item, reload }: { item: JfItem; reload: () => void }) {
                   onPress={() => playJellyfin(item)}
                   style={{ flex: 1.3 }}
                 />
+                {canStreamPick ? (
+                  <StreamPick type="movie" tmdbId={tmdbId!} title={item.Name ?? ''} imdb={imdbId} ok={streamOk} backdrop={tmdbBackdrop ?? jfBackdrop(settings, item, 1280)} />
+                ) : null}
               </View>
 
               {/* Une seule ligne d'icônes : depuis le début, vu, favori, à voir, streaming (admin), signaler */}
@@ -413,6 +421,18 @@ function ItemDetail({ item, reload }: { item: JfItem; reload: () => void }) {
                     small
                     onPress={() => playJellyfin(nextEpisode)}
                     style={{ flex: 1.3 }}
+                  />
+                ) : null}
+                {canStreamPick ? (
+                  <StreamPick
+                    type="tv"
+                    tmdbId={tmdbId!}
+                    title={item.Name ?? ''}
+                    imdb={imdbId}
+                    ok={streamOk}
+                    backdrop={tmdbBackdrop ?? jfBackdrop(settings, item, 1280)}
+                    season={nextEpisode?.ParentIndexNumber ?? undefined}
+                    episode={nextEpisode?.IndexNumber ?? undefined}
                   />
                 ) : null}
               </View>
