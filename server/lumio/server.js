@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.193.0';
+const VERSION = '3.194.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2051,8 +2051,8 @@ async function tmdbGet(p2, params = {}) {
   if (!r.ok) throw new Error(`TMDB HTTP ${r.status}`);
   return r.json();
 }
-// Genre d'un titre pour les filtres « Animés » / « Dessins animés » (comme l'appli) : animation japonaise → anime,
-// autre animation → cartoon, sinon null. Gardé en mémoire 30 jours.
+// Genre d'un titre pour les filtres « Séries anime » / « Dessins animés » : animation japonaise ou pour adultes → anime,
+// animation enfants / famille → cartoon, sinon null. Gardé en mémoire 30 jours.
 const kindCache = new Map(); // "tv:1429" → { v, at }
 async function mediaKind(type, id) {
   const k = `${type}:${id}`;
@@ -2060,9 +2060,12 @@ async function mediaKind(type, id) {
   if (c && Date.now() - c.at < 30 * 86400e3) return c.v;
   const d = await tmdbGet(`/${type === 'tv' ? 'tv' : 'movie'}/${id}`).catch(() => null);
   if (!d) return null;
-  const anim = (d.genres || []).some((g) => g.id === 16);
+  const ids = (d.genres || []).map((g) => g.id);
+  const anim = ids.includes(16);
   const jp = d.original_language === 'ja' || (d.origin_country || []).includes('JP');
-  const v = anim ? (jp ? 'anime' : 'cartoon') : null;
+  // Dessins animés = animation pour enfants / famille ; le reste (japonais, ou adulte comme Arcane) → anime
+  const kids = ids.includes(10751) || ids.includes(10762);
+  const v = anim ? (jp || !kids ? 'anime' : 'cartoon') : null;
   kindCache.set(k, { v, at: Date.now() });
   return v;
 }

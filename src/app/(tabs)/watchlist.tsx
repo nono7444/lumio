@@ -21,7 +21,7 @@ const FILTERS: [Filter, string][] = [
   ['all', 'Tout'],
   ['movie', 'Films'],
   ['tv', 'Séries'],
-  ['anime', 'Animés'],
+  ['anime', 'Séries anime'],
   ['cartoon', 'Dessins animés'],
 ];
 
@@ -34,7 +34,9 @@ async function kindOf(s: Settings, x: WatchItem): Promise<Kind> {
   const d: any = await (x.type === 'tv' ? tmdb.tv(s, x.tmdbId) : tmdb.movie(s, x.tmdbId)).catch(() => null);
   const g = new Set(((d?.genres ?? []) as { id: number }[]).map((y) => y.id));
   const jp = d?.original_language === 'ja' || (d?.origin_country ?? []).includes('JP');
-  const v: Kind = d && g.has(16) ? (jp ? 'anime' : 'cartoon') : null;
+  // Dessin animé = animation enfants / famille ; le reste (japonais, ou adulte comme Arcane) → anime
+  const kids = g.has(10751) || g.has(10762);
+  const v: Kind = d && g.has(16) ? (jp || !kids ? 'anime' : 'cartoon') : null;
   if (d) kindCache.set(k, v);
   return v;
 }

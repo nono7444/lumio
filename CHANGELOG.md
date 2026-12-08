@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- À voir : « Animés » devient « Séries anime » ; les animations pour adultes (Arcane…) y vont, « Dessins animés » ne garde que l'animation enfants / famille (serveur 3.194.0).
+
 ## 1.0.266 — 8 décembre 2026
 
 - Une seule fiche : un film ou une série de la Bibliothèque ouvre la fiche complète (Lire, Streaming, DL…) ; le bouton « … » garde la fiche du serveur (favori, vu, fichier).
