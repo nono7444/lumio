@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.192.0';
+const VERSION = '3.193.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8460,7 +8460,20 @@ async function iptvRelayRoutes(req, res, p) {
         return;
       }
       s.up = r;
+      // Fournisseur muet (connexion ouverte mais plus aucune donnée) : on coupe au bout de 10 s pour se reconnecter,
+      // sinon l'image reste figée chez tout le monde
+      s.lastData = Date.now();
+      const idle = setInterval(() => {
+        if (iptvStreams.get(id) !== s || s.up !== r) return clearInterval(idle);
+        if (Date.now() - s.lastData > 10000) {
+          clearInterval(idle);
+          console.log(`Live TV : « ${ch.name} » ne reçoit plus rien depuis 10 s, reconnexion`);
+          r.destroy();
+        }
+      }, 2000);
+      r.on('close', () => clearInterval(idle));
       r.on('data', (chunk) => {
+        s.lastData = Date.now();
         if (!s.firstAt) s.firstAt = Date.now();
         s.retries = 0;
         s.bytes += chunk.length;
