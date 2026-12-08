@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.190.0';
+const VERSION = '3.191.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -209,6 +209,9 @@ function jfHeaders(token) {
   return { Authorization: `MediaBrowser Client="LumioServer", Device="server", DeviceId="lumio-server", Version="${VERSION}", Token="${token}"` };
 }
 
+// Regarder sur la TV : lecture en attente par compte Jellyfin, et dernier passage de Lumio TV
+const castQueue = new Map();
+const castSeen = new Map();
 async function whoAmI(token) {
   if (!token) return null;
   const hit = sessions.get(token);
@@ -14444,6 +14447,40 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       if (!pf) throw new HttpError(404, 'Plateforme inconnue');
       if (!tmdbKey()) throw new HttpError(503, 'Clé TMDB manquante sur le serveur');
       return send(res, 200, await platformPage(pf, user.token, q.get('sort') === 'asc' ? 'asc' : 'desc'));
+    }
+
+    // ——— Regarder sur la TV : le téléphone dépose une lecture, Lumio TV (même compte) la récupère toutes les 4 s ———
+    if (p === '/api/cast') {
+      if (req.method === 'POST') {
+        const b = await readBody(req);
+        const itemId = typeof b.itemId === 'string' && /^[a-f0-9-]{8,64}$/i.test(b.itemId) ? b.itemId : '';
+        if (!itemId) throw new HttpError(400, 'Titre Jellyfin manquant');
+        const clean = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);
+        castQueue.set(user.id, {
+          id: crypto.randomUUID(),
+          itemId,
+          seriesId: typeof b.seriesId === 'string' && /^[a-f0-9-]{8,64}$/i.test(b.seriesId) ? b.seriesId : undefined,
+          type: b.type === 'episode' ? 'episode' : 'movie',
+          title: clean(b.title, 200) || '',
+          season: Number(b.season) || undefined,
+          episode: Number(b.episode) || undefined,
+          positionSec: Math.max(0, Number(b.positionSec) || 0),
+          fromStart: b.fromStart === true,
+          at: Date.now(),
+        });
+        const seen = castSeen.get(user.id) || 0;
+        // tv : une Lumio TV de ce compte est ouverte (elle a demandé il y a moins de 20 s)
+        return send(res, 200, { ok: true, tv: Date.now() - seen < 20_000 });
+      }
+      // Lumio TV : récupère la lecture en attente (gardée 2 min), puis l'oublie
+      castSeen.set(user.id, Date.now());
+      const c = castQueue.get(user.id);
+      if (!c || Date.now() - c.at > 120_000) {
+        if (c) castQueue.delete(user.id);
+        return send(res, 200, { cast: null });
+      }
+      castQueue.delete(user.id);
+      return send(res, 200, { cast: c });
     }
 
     // ——— À voir (liste personnelle) ———

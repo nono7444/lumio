@@ -29,6 +29,7 @@ import { openMedia, openStremioMeta } from '@/lib/navigation';
 import { orderRows, useAvailableRows } from '@/lib/home-layout';
 import { nextMovieNight, type Reco } from '@/lib/recommend';
 import { ratingsApi, type TopRated } from '@/lib/ratings';
+import { setQuickActions } from '@/lib/quick-actions';
 import { Addon, hasTmdb, useSettings } from '@/lib/settings';
 import { itemTitle, itemYear, tmdb, tmdbCall, tmdbImg, type MediaType, type TmdbItem } from '@/lib/tmdb';
 import { useLibrary } from '@/lib/use-library';
@@ -365,6 +366,11 @@ function JfDynamicRow({ kind, view, nonce }: { kind: 'continue' | 'nextup' | 'fa
                 kind: view?.CollectionType === 'movies' ? 'movies' : view?.CollectionType === 'tvshows' ? 'series' : 'both',
               }), { nonce }
     ) ?? [];
+  // Raccourci « Reprendre » sur l'icône de l'appli : le premier titre en cours
+  useEffect(() => {
+    if (kind === 'continue' && settings.jellyfin) setQuickActions(items[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, items[0]?.Id]);
   const title =
     kind === 'continue' ? 'Reprendre' : kind === 'nextup' ? 'À suivre' : kind === 'favorites' ? 'Favoris' : `Derniers ajouts · ${view?.Name ?? ''}`;
   return (

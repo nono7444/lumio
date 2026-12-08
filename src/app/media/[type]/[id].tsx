@@ -36,6 +36,7 @@ import {
   useStreamStatus,
 } from "@/components/quality-menu";
 import { StreamPick } from "@/components/stream-pick";
+import { castToTv } from "@/lib/cast-tv";
 import { StreamSeries } from "@/components/stream-series";
 import { ReportProblemButton } from "@/components/report-problem";
 import { RequestSection } from "@/components/request-section";
@@ -748,6 +749,7 @@ export default function MediaScreen() {
                 icon="play"
                 small
                 onPress={play}
+                onLongPress={jfItem ? () => castToTv(settings, jfItem) : undefined}
                 style={{ flex: 1 }}
               />
               {/* Admin : « DL » → qualité (4K / 1080p), puis fichiers Wawacity téléchargés par le serveur (AllDebrid) */}
@@ -762,6 +764,26 @@ export default function MediaScreen() {
               {/* Déplacer (admin) : titre rangé dans le mauvais dossier → Radarr / Sonarr le déplacent */}
               {settings.chatUrl && adminUI(settings) && jfItem?.Path ? (
                 <MoveButton path={jfItem!.Path!} title={title} />
+              ) : null}
+              {/* Lancer sur Lumio TV (aussi : appui long sur « Lire ») */}
+              {settings.chatUrl && jfItem ? (
+                <Pressable
+                  onPress={() => castToTv(settings, jfItem)}
+                  style={styles.move}
+                  accessibilityLabel="Regarder sur la TV"
+                >
+                  <Ionicons name="tv-outline" size={20} color="#fff" />
+                </Pressable>
+              ) : null}
+              {/* Fiche du serveur : favori, vu / pas vu, et pour l'admin fichier, métadonnées, suppression */}
+              {jfItem ? (
+                <Pressable
+                  onPress={() => router.push({ pathname: "/jellyfin/[id]", params: { id: jfItem.Id } })}
+                  style={styles.move}
+                  accessibilityLabel="Plus d'options (fiche du serveur)"
+                >
+                  <Ionicons name="ellipsis-horizontal" size={20} color="#fff" />
+                </Pressable>
               ) : null}
             </View>
           ) : null}

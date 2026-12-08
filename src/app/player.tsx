@@ -5,7 +5,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
-import { Animated, Easing, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Animated, Easing, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -59,9 +59,16 @@ type Params = {
   /** Arrivée depuis l'écran de chargement : niveau du logo (0 → 1) et image de fond, gardés jusqu'à la première image */
   veil?: string;
   backdrop?: string;
+  /** Épisodes lancés tout seuls à la suite sans toucher l'écran (pour « Tu es toujours là ? ») */
+  autoCount?: string;
 };
 
-type NextUp = { label: string; go: () => void };
+/** go(auto) : auto = nombre d'épisodes enchaînés tout seuls (0 si on a appuyé sur « Lire ») */
+type NextUp = { label: string; go: (auto?: number) => void };
+
+/** Minuterie de sommeil : gardée d'un épisode à l'autre (le lecteur est remplacé à chaque épisode) */
+let sleepTimer: { until?: number; endOfEpisode?: boolean } | null = null;
+const STILL_WATCHING_SEC = 60;
 
 const NEXT_DELAY = 8;
 
@@ -222,6 +229,11 @@ function PlayerInner({ p }: { p: Params }) {
   const sourceCount = sources.current?.length ?? 0;
   const [nextUp, setNextUp] = useState<NextUp | null>(null);
   const [countdown, setCountdown] = useState(NEXT_DELAY);
+  const [still, setStill] = useState<NextUp | null>(null);
+  const [stillLeft, setStillLeft] = useState(STILL_WATCHING_SEC);
+  // Écran touché pendant cet épisode → quelqu'un regarde : le compteur « Tu es toujours là ? » repart de zéro
+  const touched = useRef(false);
+  const chain = () => (touched.current ? 0 : Number(p.autoCount) || 0);
 
   const target = useRef<PlaybackTarget | null>(null);
   const position = useRef(0);
@@ -428,7 +440,7 @@ function PlayerInner({ p }: { p: Params }) {
       if (!nxt) return null;
       return {
         label: `S${nxt.ParentIndexNumber}E${nxt.IndexNumber} · ${nxt.Name}`,
-        go: () =>
+        go: (auto = 0) =>
           router.replace({
             pathname: '/player',
             params: {
@@ -437,6 +449,7 @@ function PlayerInner({ p }: { p: Params }) {
               title: `${nxt.SeriesName ?? ''} · S${nxt.ParentIndexNumber}E${nxt.IndexNumber}`,
               subtitle: nxt.Name,
               start: '0',
+              autoCount: String(auto),
             },
           }),
       };
@@ -446,16 +459,16 @@ function PlayerInner({ p }: { p: Params }) {
       if (!nxt) return null;
       return {
         label: `S${nxt.season}E${nxt.episode}`,
-        go: () =>
+        go: (auto = 0) =>
           p.stream === '1'
             ? // Streaming : l'épisode suivant s'ouvre dans le lecteur même (voile + logo, sans écran intermédiaire)
               router.replace({
                 pathname: '/player',
-                params: { kind: 'stream', veil: '0.01', tmdbId: p.tmdbId!, imdb: p.imdb, series: p.series ?? p.title ?? '', title: p.series ?? p.title ?? '', season: String(nxt.season), episode: String(nxt.episode), quality: p.quality, backdrop: p.backdrop },
+                params: { kind: 'stream', veil: '0.01', tmdbId: p.tmdbId!, imdb: p.imdb, series: p.series ?? p.title ?? '', title: p.series ?? p.title ?? '', season: String(nxt.season), episode: String(nxt.episode), quality: p.quality, backdrop: p.backdrop, autoCount: String(auto) },
               })
             : router.replace({
                 pathname: '/watch',
-                params: { type: 'tv', tmdbId: p.tmdbId!, imdb: p.imdb, title: p.series ?? p.title ?? '', season: String(nxt.season), episode: String(nxt.episode), quality: p.quality },
+                params: { type: 'tv', tmdbId: p.tmdbId!, imdb: p.imdb, title: p.series ?? p.title ?? '', season: String(nxt.season), episode: String(nxt.episode), quality: p.quality, autoCount: String(auto) },
               }),
       };
     }
@@ -474,22 +487,74 @@ function PlayerInner({ p }: { p: Params }) {
         duration: position.current,
         title: p.series ?? p.title,
       });
+    // Minuterie « fin de l'épisode » : on s'arrête là
+    if (sleepTimer?.endOfEpisode) {
+      sleepTimer = null;
+      toast('🌙 Bonne nuit');
+      router.back();
+      return;
+    }
     const n = await findNext();
-    if (n) {
-      setCountdown(NEXT_DELAY);
-      setNextUp(n);
-    } else router.back();
+    if (!n) return router.back();
+    // Personne n'a touché l'écran depuis que cet épisode s'est lancé tout seul : « Tu es toujours là ? »
+    if (chain() >= 1) {
+      setStillLeft(STILL_WATCHING_SEC);
+      setStill(n);
+      return;
+    }
+    setCountdown(NEXT_DELAY);
+    setNextUp(n);
   };
 
   useEffect(() => {
     if (!nextUp) return;
     if (countdown <= 0) {
-      nextUp.go();
+      nextUp.go(chain() + 1);
       return;
     }
     const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nextUp, countdown]);
+
+  // « Tu es toujours là ? » : sans réponse en 60 s, la lecture s'arrête
+  useEffect(() => {
+    if (!still) return;
+    if (stillLeft <= 0) {
+      router.back();
+      return;
+    }
+    const t = setTimeout(() => setStillLeft((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [still, stillLeft]);
+
+  // Minuterie de sommeil (15 / 30 / 60 min) : vérifiée toutes les 10 s
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (sleepTimer?.until && Date.now() >= sleepTimer.until) {
+        sleepTimer = null;
+        toast('🌙 Bonne nuit');
+        router.back();
+      }
+    }, 10_000);
+    return () => clearInterval(t);
+  }, []);
+  const [sleepLabel, setSleepLabel] = useState(sleepTimer ? (sleepTimer.endOfEpisode ? 'fin' : 'on') : null);
+  const pickSleep = () => {
+    const opts: { label: string; run: () => void }[] = [
+      ...[15, 30, 60].map((m) => ({ label: `Dans ${m} min`, run: () => ((sleepTimer = { until: Date.now() + m * 60_000 }), setSleepLabel(`${m}`), toast(`🌙 Arrêt dans ${m} min`)) })),
+      { label: 'À la fin de l’épisode', run: () => ((sleepTimer = { endOfEpisode: true }), setSleepLabel('fin'), toast('🌙 Arrêt à la fin de l’épisode')) },
+    ];
+    if (sleepTimer) opts.push({ label: 'Désactiver la minuterie', run: () => ((sleepTimer = null), setSleepLabel(null), toast('Minuterie désactivée')) });
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: 'Minuterie de sommeil', options: [...opts.map((o) => o.label), 'Annuler'], cancelButtonIndex: opts.length, userInterfaceStyle: 'dark' },
+        (i) => opts[i]?.run()
+      );
+    } else {
+      Alert.alert('Minuterie de sommeil', undefined, [opts[1], opts[3], opts[2]].map((o) => ({ text: o.label, onPress: o.run })), { cancelable: true });
+    }
+  };
 
   const resumeFrom = Math.max(position.current, startAt);
   const other = engine === 'mpv' ? 'native' : 'mpv';
@@ -563,12 +628,18 @@ function PlayerInner({ p }: { p: Params }) {
   ];
   const castBtn = (
     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+      {Platform.isTV || p.audio ? null : (
+        <Pressable onPress={pickSleep} hitSlop={8} style={styles.sleepBtn} accessibilityLabel="Minuterie de sommeil">
+          <Ionicons name={sleepLabel ? 'moon' : 'moon-outline'} size={17} color={sleepLabel ? '#FFC93C' : '#fff'} />
+          {sleepLabel && sleepLabel !== 'on' ? <Text style={styles.sleepText}>{sleepLabel === 'fin' ? 'fin' : `${sleepLabel}′`}</Text> : null}
+        </Pressable>
+      )}
       {Platform.isTV ? null : <CastIcon />}
     </View>
   );
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} onTouchStart={() => (touched.current = true)}>
       <StatusBar hidden />
 
       {casting && (source || p.kind === 'jellyfin') ? (
@@ -716,8 +787,23 @@ function PlayerInner({ p }: { p: Params }) {
               {nextUp.label}
             </Text>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-              <Button title="Lire" icon="play" onPress={nextUp.go} style={{ flex: 1 }} />
+              <Button title="Lire" icon="play" onPress={() => nextUp.go(0)} style={{ flex: 1 }} />
               <Button title="Fermer" variant="glass" onPress={() => router.back()} style={{ flex: 1 }} />
+            </View>
+          </View>
+        </View>
+      )}
+
+      {still && (
+        <View style={styles.nextWrap}>
+          <View style={styles.next}>
+            <Text style={[styles.nextTitle, { marginTop: 0 }]}>Tu es toujours là ? 😴</Text>
+            <Text style={styles.nextLabel}>
+              Prochain : {still.label} · arrêt dans {stillLeft} s
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+              <Button title="Continuer" icon="play" onPress={() => still.go(0)} style={{ flex: 1 }} />
+              <Button title="Arrêter" variant="glass" onPress={() => router.back()} style={{ flex: 1 }} />
             </View>
           </View>
         </View>
@@ -748,6 +834,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   qualityBtn: { paddingHorizontal: 10, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   qualityText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  sleepBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.14)' },
+  sleepText: { color: '#FFC93C', fontSize: 12, fontWeight: '800' },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 12 },
   loadingTitle: { color: '#fff', fontSize: 15, fontWeight: '700', marginTop: 6 },
   warmText: { color: 'rgba(255,255,255,0.75)', fontSize: 14, fontWeight: '600' },

@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ExpoMpvView, type ExpoMpvViewRef, type MediaInfo, type TrackInfo } from 'expo-mpv';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, PanResponder, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import * as Brightness from 'expo-brightness';
 import { FocusPressable as Pressable, IS_TV, useTVRemote } from '@/components/tv';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -139,6 +140,88 @@ export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onRe
     if (hideTimer.current) clearTimeout(hideTimer.current);
   }, []);
 
+  // ——— Gestes (téléphone) : double-tap sur un côté = ±10 s, glisser à gauche = luminosité, à droite = volume,
+  // pincer = remplir l'écran. Un simple tap affiche / masque les contrôles. ———
+  const { width: screenW } = useWindowDimensions();
+  const [hud, setHud] = useState<null | { icon: keyof typeof Ionicons.glyphMap; text: string; side?: 'left' | 'right' | 'center' }>(null);
+  const hudTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flash = (h: NonNullable<typeof hud>) => {
+    setHud(h);
+    if (hudTimer.current) clearTimeout(hudTimer.current);
+    hudTimer.current = setTimeout(() => setHud(null), 700);
+  };
+  const volume = useRef(100);
+  const g = useRef({ x: 0, y: 0, mode: null as null | 'bright' | 'volume' | 'pinch', start: 0, dist: 0, lastTap: 0, lastSide: '' as string, wasVisible: true });
+  const latest = useRef({ visible, position, duration, zoom, w: screenW });
+  latest.current = { visible, position, duration, zoom, w: screenW };
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (e) => {
+        const st = g.current;
+        st.x = e.nativeEvent.pageX;
+        st.y = e.nativeEvent.pageY;
+        st.mode = null;
+        st.dist = 0;
+      },
+      onPanResponderMove: (e, gs) => {
+        const st = g.current;
+        const touches = e.nativeEvent.touches;
+        if (touches.length >= 2) {
+          const d = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
+          if (st.mode !== 'pinch') {
+            st.mode = 'pinch';
+            st.dist = d;
+            return;
+          }
+          const want = d - st.dist > 50 ? true : st.dist - d > 50 ? false : null;
+          if (want !== null && want !== latest.current.zoom) {
+            setZoom(want);
+            ref.current?.setPropertyString('panscan', want ? '1.0' : '0.0').catch(() => {});
+            flash({ icon: want ? 'expand' : 'contract', text: want ? 'Plein écran' : 'Image entière', side: 'center' });
+          }
+          return;
+        }
+        if (st.mode === 'pinch') return;
+        if (!st.mode) {
+          if (Math.abs(gs.dy) < 14 || Math.abs(gs.dy) < Math.abs(gs.dx)) return;
+          st.mode = st.x < latest.current.w / 2 ? 'bright' : 'volume';
+          if (st.mode === 'bright') Brightness.getBrightnessAsync().then((b) => (st.start = b)).catch(() => (st.start = 0.5));
+          else st.start = volume.current / 100;
+        }
+        const v = Math.min(1, Math.max(0, st.start - gs.dy / 300));
+        if (st.mode === 'bright') {
+          Brightness.setBrightnessAsync(v).catch(() => {});
+          flash({ icon: 'sunny', text: `${Math.round(v * 100)} %`, side: 'left' });
+        } else {
+          volume.current = Math.round(v * 100);
+          ref.current?.setVolume(volume.current).catch(() => {});
+          flash({ icon: v === 0 ? 'volume-mute' : 'volume-high', text: `${volume.current} %`, side: 'right' });
+        }
+      },
+      onPanResponderRelease: (e, gs) => {
+        const st = g.current;
+        if (st.mode || Math.abs(gs.dx) > 12 || Math.abs(gs.dy) > 12) return;
+        // Tap : à gauche / à droite (un tiers de l'écran) un double-tap recule / avance de 10 s
+        const now = Date.now();
+        const side = st.x < latest.current.w / 3 ? 'left' : st.x > (latest.current.w * 2) / 3 ? 'right' : 'middle';
+        if (side !== 'middle' && side === st.lastSide && now - st.lastTap < 300) {
+          st.lastTap = 0;
+          seekByRef.current(side === 'left' ? -10 : 10);
+          if (!st.wasVisible) setVisible(false);
+          flash({ icon: side === 'left' ? 'play-back' : 'play-forward', text: side === 'left' ? '− 10 s' : '+ 10 s', side });
+          return;
+        }
+        st.lastTap = now;
+        st.lastSide = side;
+        st.wasVisible = latest.current.visible;
+        if (latest.current.visible) setVisible(false);
+        else bumpRef.current();
+      },
+    })
+  ).current;
+
   const seekBy = (s: number) => {
     tap();
     // Plusieurs appuis de suite : on cumule à partir de la position déjà visée
@@ -149,6 +232,10 @@ export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onRe
     ref.current?.seekTo(to).catch(() => {});
     bump();
   };
+  const seekByRef = useRef(seekBy);
+  seekByRef.current = seekBy;
+  const bumpRef = useRef(bump);
+  bumpRef.current = bump;
 
   // Télécommande (Android TV) : gauche/droite = ±10 s quand les contrôles sont masqués
   useTVRemote((evt) => {
@@ -224,7 +311,19 @@ export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onRe
       />
 
       {/* Zone de tap : affiche / masque les contrôles, double-tap sur les côtés = ±10 s */}
-      <Pressable focusRing={false} style={StyleSheet.absoluteFill} onPress={() => (visible ? setVisible(false) : bump())} />
+      {IS_TV ? (
+        <Pressable focusRing={false} style={StyleSheet.absoluteFill} onPress={() => (visible ? setVisible(false) : bump())} />
+      ) : (
+        <View style={StyleSheet.absoluteFill} {...pan.panHandlers} />
+      )}
+      {hud ? (
+        <View
+          pointerEvents="none"
+          style={[styles.hud, hud.side === 'left' ? { left: '12%' } : hud.side === 'right' ? { right: '12%' } : { alignSelf: 'center', left: '50%', marginLeft: -60 }]}>
+          <Ionicons name={hud.icon} size={26} color="#fff" />
+          <Text style={styles.hudText}>{hud.text}</Text>
+        </View>
+      ) : null}
 
       {(state === 'loading' || state === 'buffering') && (
         <View style={styles.center} pointerEvents="none">
@@ -490,6 +589,8 @@ export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onRe
 }
 
 const styles = StyleSheet.create({
+  hud: { position: 'absolute', top: '42%', width: 120, paddingVertical: 12, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', gap: 4 },
+  hudText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   stats: {
     position: 'absolute',
     zIndex: 20,

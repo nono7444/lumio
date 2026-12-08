@@ -10,6 +10,7 @@ import { IS_AUDIO, IS_AUTO, IS_BOOKS } from '@/lib/variant';
 import { AutoAdminOnly } from '@/components/auto-server';
 import { MiniPlayer } from '@/components/audio-ui';
 import { UNIVERSE_TABS, useUniverse } from '@/lib/universe';
+import { useQuickActionsRouting } from '@/lib/quick-actions';
 
 // « Qui regarde ? » proposé une fois par ouverture de l'appli (si des profils existent)
 let askedThisLaunch = false;
@@ -19,6 +20,8 @@ export default function TabsLayout() {
   const rawUniverse = useUniverse();
   // Lumio Auto (avec Twitch) est réservé à l'admin : un membre retombe sur Films & séries
   const universe = rawUniverse === 'auto' && !settings.jellyfin?.isAdmin ? 'media' : rawUniverse;
+  // Raccourcis de l'icône (Reprendre, Rechercher)
+  useQuickActionsRouting();
 
   useEffect(() => {
     const h = settings.household;

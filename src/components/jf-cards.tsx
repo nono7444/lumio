@@ -2,19 +2,30 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, StyleSheet, Text, View , Platform } from 'react-native';
+import { ActionSheetIOS, Alert, FlatList, StyleSheet, Text, View , Platform } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { FocusPressable as Pressable } from '@/components/tv';
 
 import { SwarmBadge, tap } from '@/components/ui';
 import { setTvFocus, tvInfoFromJf } from '@/lib/tv-focus';
 import { C, POSTER_W, R } from '@/constants/theme';
-import { jfBackdrop, jfPoster, tmdbArtFor, type JfItem } from '@/lib/jellyfin';
+import { jf, jfBackdrop, jfPoster, tmdbArtFor, type JfItem } from '@/lib/jellyfin';
+import { castToTv } from '@/lib/cast-tv';
+import { toast } from '@/components/toast';
+import type { Settings } from '@/lib/settings';
 import { useSettings } from '@/lib/settings';
 
 export function openJellyfin(item: JfItem) {
   // Un épisode à reprendre ou à suivre se lance directement
   if (item.Type === 'Episode') {
     playJellyfin(item);
+    return;
+  }
+  // Une seule fiche : film / série connus de TMDB → la fiche complète (Lire, Streaming, DL, À voir…),
+  // la fiche du serveur reste accessible depuis son bouton « … »
+  const tmdbId = Number(item.ProviderIds?.Tmdb) || 0;
+  if (!Platform.isTV && tmdbId && (item.Type === 'Movie' || item.Type === 'Series')) {
+    router.push({ pathname: '/media/[type]/[id]', params: { type: item.Type === 'Movie' ? 'movie' : 'tv', id: String(tmdbId) } });
     return;
   }
   router.push({ pathname: '/jellyfin/[id]', params: { id: item.Id } });
@@ -37,6 +48,55 @@ export function playJellyfin(item: JfItem, fromStart = false) {
   });
 }
 
+/** Appui long sur une affiche : Lire, Recommencer, Sur la TV, Vu / pas vu, Fiche — sans ouvrir la fiche. */
+export function jfItemMenu(settings: Settings, item: JfItem) {
+  if (Platform.isTV) return;
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  const playable = item.Type === 'Movie' || item.Type === 'Episode';
+  const started = (item.UserData?.PlaybackPositionTicks ?? 0) > 0;
+  const played = Boolean(item.UserData?.Played);
+  const title = item.Type === 'Episode' ? `${item.SeriesName ?? ''} · S${item.ParentIndexNumber}E${item.IndexNumber}` : item.Name;
+  const actions: { label: string; run: () => void; destructive?: boolean }[] = [];
+  if (playable) actions.push({ label: started ? 'Reprendre' : 'Lire', run: () => playJellyfin(item) });
+  if (playable && started) actions.push({ label: 'Lire depuis le début', run: () => playJellyfin(item, true) });
+  if (item.Type === 'Series') {
+    actions.push({
+      label: 'Lire le prochain épisode',
+      run: () =>
+        jf.seriesNextUp(settings, item.Id)
+          .then((ep) => (ep ? playJellyfin(ep) : toast('Aucun épisode à lire', 'error')))
+          .catch((e) => toast(String(e?.message ?? e), 'error')),
+    });
+  }
+  if (settings.chatUrl && (playable || item.Type === 'Series')) actions.push({ label: '📺 Regarder sur la TV', run: () => castToTv(settings, item) });
+  if (playable || item.Type === 'Series') {
+    actions.push({
+      label: played ? 'Marquer comme pas vu' : 'Marquer comme vu',
+      run: () =>
+        jf.setPlayed(settings, item.Id, !played)
+          .then(() => toast(played ? 'Marqué comme pas vu' : 'Marqué comme vu'))
+          .catch((e) => toast(String(e?.message ?? e), 'error')),
+    });
+  }
+  if (item.Type === 'Episode' && item.SeriesId) {
+    actions.push({ label: 'Voir la série', run: () => router.push({ pathname: '/jellyfin/[id]', params: { id: item.SeriesId! } }) });
+  } else if (item.Type === 'Movie' || item.Type === 'Series') {
+    actions.push({ label: 'Ouvrir la fiche', run: () => openJellyfin(item) });
+  }
+  if (!actions.length) return;
+  if (Platform.OS === 'ios') {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title, options: [...actions.map((a) => a.label), 'Annuler'], cancelButtonIndex: actions.length, userInterfaceStyle: 'dark' },
+      (i) => actions[i]?.run()
+    );
+  } else {
+    // Android : 3 boutons au plus dans une alerte
+    Alert.alert(title ?? '', undefined, [...actions.slice(0, 2), actions.find((a) => a.label.startsWith('📺')) ?? actions[2]]
+      .filter((a, i, l): a is (typeof actions)[number] => Boolean(a) && l.indexOf(a) === i)
+      .map((a) => ({ text: a.label, onPress: a.run })), { cancelable: true });
+  }
+}
+
 const progressOf = (i: JfItem) => Math.min(1, Math.max(0, (i.UserData?.PlayedPercentage ?? 0) / 100));
 
 export function JfPosterCard({ item, width = POSTER_W }: { item: JfItem; width?: number }) {
@@ -51,6 +111,8 @@ export function JfPosterCard({ item, width = POSTER_W }: { item: JfItem; width?:
         tap();
         openJellyfin(item);
       }}
+      onLongPress={() => jfItemMenu(settings, item)}
+      delayLongPress={400}
       tvFocus="card"
       // TV : l'accueil affiche en fond le titre sélectionné
       onFocus={() => setTvFocus(tvInfoFromJf(settings, item))}
@@ -108,6 +170,8 @@ export function JfWideCard({ item }: { item: JfItem }) {
         if (item.Type === 'Movie' || item.Type === 'Episode') playJellyfin(item);
         else openJellyfin(item);
       }}
+      onLongPress={() => jfItemMenu(settings, item)}
+      delayLongPress={400}
       style={({ pressed }) => [{ width: w, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
       <View style={[styles.poster, { width: w, height: Math.round(w * 0.5625) }]}>
         <Image source={jfBackdrop(settings, item, 600)} style={StyleSheet.absoluteFill} contentFit="cover" transition={Platform.isTV ? 0 : 200} cachePolicy="memory-disk" recyclingKey={item.Id} />

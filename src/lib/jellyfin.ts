@@ -336,6 +336,15 @@ export const jf = {
     ).then((r) => r.Items);
   },
 
+  /** Prochain épisode à regarder d'une série (ou le premier si rien n'est commencé) */
+  seriesNextUp: async (s: Settings, seriesId: string): Promise<JfItem | null> => {
+    const { j, get } = api(s);
+    const up = await get<{ Items: JfItem[] }>(`/Shows/NextUp?UserId=${j.userId}&SeriesId=${seriesId}&Limit=1&Fields=${FIELDS}`).then((r) => r.Items[0]);
+    if (up) return up;
+    const eps = await get<{ Items: JfItem[] }>(`/Shows/${seriesId}/Episodes?UserId=${j.userId}&Limit=1&Fields=${FIELDS}`).then((r) => r.Items);
+    return eps[0] ?? null;
+  },
+
   nextUp: (s: Settings) => {
     const { j, get } = api(s);
     return get<{ Items: JfItem[] }>(`/Shows/NextUp?UserId=${j.userId}&Limit=20&Fields=${FIELDS}`).then((r) => r.Items);

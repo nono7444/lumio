@@ -32,6 +32,7 @@ import { MetadataEditor } from '@/components/metadata-editor';
 import { MoveFolder } from '@/components/move-folder';
 import { DlButton, useStreamStatus } from '@/components/quality-menu';
 import { StreamPick } from '@/components/stream-pick';
+import { castToTv } from '@/lib/cast-tv';
 import { ReportProblemButton } from '@/components/report-problem';
 import { useServerRequests } from '@/lib/requests';
 import { hasTmdb, useSettings } from '@/lib/settings';
@@ -383,6 +384,7 @@ function ItemDetail({ item, reload }: { item: JfItem; reload: () => void }) {
                   icon="play"
                   small
                   onPress={() => playJellyfin(item)}
+                  onLongPress={() => castToTv(settings, item)}
                   style={{ flex: 1.3 }}
                 />
                 {canStreamPick ? (
@@ -407,6 +409,7 @@ function ItemDetail({ item, reload }: { item: JfItem; reload: () => void }) {
                 />
                 <Button title="" icon={fav ? 'heart' : 'heart-outline'} variant="glass" small onPress={toggleFav} style={styles.iconBtn} />
                 {wlItem ? <WatchlistButton item={wlItem} variant="icon" /> : null}
+                {settings.chatUrl ? <Button title="" icon="tv-outline" variant="glass" small onPress={() => castToTv(settings, item)} style={styles.iconBtn} accessibilityLabel="Regarder sur la TV" /> : null}
                 {settings.chatUrl && settings.jellyfin?.isAdmin === true && tmdbId ? <DlButton type="movie" tmdbId={tmdbId} title={item.Name} style={styles.iconBtn} /> : null}
                 {serverReq && tmdbId ? <ReportProblemButton icon type="movie" tmdbId={tmdbId} title={item.Name} poster={jfPoster(settings, item, 342)} /> : null}
               </View>
@@ -420,6 +423,7 @@ function ItemDetail({ item, reload }: { item: JfItem; reload: () => void }) {
                     icon="play"
                     small
                     onPress={() => playJellyfin(nextEpisode)}
+                    onLongPress={() => castToTv(settings, nextEpisode)}
                     style={{ flex: 1.3 }}
                   />
                 ) : null}
@@ -440,6 +444,7 @@ function ItemDetail({ item, reload }: { item: JfItem; reload: () => void }) {
               <View style={styles.iconRow}>
                 <Button title="" icon={fav ? 'heart' : 'heart-outline'} variant="glass" small onPress={toggleFav} style={styles.iconBtn} />
                 {wlItem ? <WatchlistButton item={wlItem} variant="icon" /> : null}
+                {settings.chatUrl ? <Button title="" icon="tv-outline" variant="glass" small onPress={() => castToTv(settings, nextEpisode ?? item)} style={styles.iconBtn} accessibilityLabel="Regarder sur la TV" /> : null}
                 {settings.chatUrl && settings.jellyfin?.isAdmin === true && tmdbId ? <DlButton type="tv" tmdbId={tmdbId} title={item.Name} style={styles.iconBtn} /> : null}
                 {serverReq && tmdbId ? <ReportProblemButton icon type="tv" tmdbId={tmdbId} title={item.Name} poster={jfPoster(settings, item, 342)} /> : null}
               </View>

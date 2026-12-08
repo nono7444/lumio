@@ -6,6 +6,12 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Une seule fiche : un film ou une série de la Bibliothèque ouvre la fiche complète (Lire, Streaming, DL…) ; le bouton « … » garde la fiche du serveur (favori, vu, fichier).
+- Regarder sur la TV : appui long sur « Lire » (ou bouton TV de la fiche) → le titre se lance sur Lumio TV, à la même minute.
+- Appui long sur une affiche : Lire, Reprendre depuis le début, Regarder sur la TV, Marquer vu, Ouvrir la fiche.
+- Lecteur : minuterie de sommeil (15, 30, 60 min ou fin de l'épisode) et « Tu es toujours là ? » après un épisode enchaîné sans toucher l'écran.
+- Lecteur mpv : double-tap à gauche / à droite = −10 s / +10 s, glisser à gauche = luminosité, à droite = volume, pincer = plein écran.
+- Raccourcis sur l'icône de l'appli (appui long) : « Reprendre » le dernier titre en cours et « Rechercher ».
 - Fiche ouverte depuis la bibliothèque (Jellyfin) : le bouton « Streaming » (admin) apparaît maintenant à côté de « Lire », pour les films comme pour les séries.
 - Lumio pour Mac : nouvelle construction (workflow « Lumio Mac (Electron) ») à partir du même code que l'iPhone, avec toutes les dernières mises à jour ; sur Mac la lecture passe par le lecteur intégré (pas de mpv).
 

@@ -255,8 +255,11 @@ export function Button({
   style,
   small,
   accessibilityLabel,
+  onLongPress,
 }: {
   title: string;
+  /** Appui long (ex. « Lire » → lancer sur Lumio TV) */
+  onLongPress?: () => void;
   /** Version compacte (fiches : Lire, Bande-annonce) */
   small?: boolean;
   onPress: () => void;
@@ -287,6 +290,8 @@ export function Button({
         tap();
         onPress();
       }}
+      onLongPress={onLongPress}
+      delayLongPress={450}
       style={({ pressed }) => [
         styles.button,
         small && styles.buttonSmall,
