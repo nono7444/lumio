@@ -23,6 +23,7 @@ type RelayStatus = {
   at: string | null;
   error: string | null;
   playing: { name: string; viewers: number }[];
+  otherOwner?: boolean;
 };
 
 type Kind = 'm3u' | 'xtream' | 'stremio';
@@ -150,13 +151,13 @@ export default function LiveSources() {
           </View>
         ) : null}
 
-        {admin ? (
+        {admin && !relay?.otherOwner ? (
           <>
-            <Text style={styles.section}>IPTV par le serveur</Text>
+            <Text style={styles.section}>Mon IPTV par le serveur</Text>
             <View style={styles.card}>
               <Text style={styles.dim}>
-                Le serveur Lumio garde les identifiants et relaie les chaînes (par le VPN, comme qBittorrent) à toute la famille, sur le
-                téléphone et sur Lumio TV. Une même chaîne regardée à plusieurs n’utilise qu’une connexion.
+                Le serveur Lumio garde les identifiants et relaie les chaînes (par le VPN, comme qBittorrent), seulement pour ton compte,
+                sur le téléphone et sur Lumio TV. Les autres membres ajoutent leur propre abonnement dans leur appli.
               </Text>
               {relay?.configured ? (
                 <>
@@ -184,7 +185,7 @@ export default function LiveSources() {
                       icon="trash-outline"
                       variant="secondary"
                       onPress={() =>
-                        Alert.alert('Retirer l’IPTV du serveur ?', 'La famille ne verra plus ces chaînes.', [
+                        Alert.alert('Retirer l’IPTV du serveur ?', 'Tu ne verras plus ces chaînes par le serveur.', [
                           { text: 'Annuler', style: 'cancel' },
                           { text: 'Retirer', style: 'destructive', onPress: () => relayCall('DELETE') },
                         ])
@@ -253,12 +254,12 @@ export default function LiveSources() {
             />
           )}
           <Button title="Ajouter" icon="add" onPress={add} loading={busy} />
-          {admin && kind !== 'stremio' ? (
-            <Button title="Envoyer au serveur (pour toute la famille)" icon="server-outline" variant="secondary" onPress={sendToServer} loading={relayBusy} />
+          {admin && !relay?.otherOwner && kind !== 'stremio' ? (
+            <Button title="Envoyer au serveur (pour mon compte)" icon="server-outline" variant="secondary" onPress={sendToServer} loading={relayBusy} />
           ) : null}
         </View>
         <Text style={styles.dim}>
-          Les sources sont enregistrées avec tes réglages. Chaque membre de la famille ajoute les siennes dans son appli.
+          Ton abonnement reste sur ton compte : il n’est lu que par toi, sur ton téléphone et sur ta Lumio TV (connecte la TV avec le même compte). Chaque membre ajoute le sien dans son appli.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>

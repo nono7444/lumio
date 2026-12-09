@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.197.0';
+const VERSION = '3.198.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8384,10 +8384,35 @@ async function iptvMatches(force) {
 const matchHour = (t) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
 
 /** Sources du serveur pour la Live TV : les chaînes françaises rangées, et la liste complète. */
+// L'IPTV du serveur appartient à un compte : celui qui l'a configurée (propriétaire), plus les comptes qu'il autorise
+// (config.iptvRelay.users). Les autres membres ajoutent leur propre abonnement dans leur appli (Live TV → Sources),
+// lu seulement sur leur compte. Ancienne config sans propriétaire : les admins, jusqu'à ce qu'un admin l'ouvre.
+const iptvAdminIds = new Set();
+function iptvAllowedId(uid) {
+  const c = iptvCfg();
+  if (!c || !uid) return false;
+  uid = String(uid);
+  if (c.owner) return uid === String(c.owner) || (c.users || []).map(String).includes(uid);
+  return iptvAdminIds.has(uid);
+}
+function iptvAllowed(user) {
+  if (!user?.id) return false;
+  if (user.admin) iptvAdminIds.add(String(user.id));
+  return iptvAllowedId(user.id);
+}
+/** Ancienne config sans propriétaire : l'admin qui l'ouvre en devient le propriétaire. */
+function iptvClaim(user) {
+  const c = config.iptvRelay;
+  if (c && !c.owner && user?.admin && user.id) {
+    c.owner = String(user.id);
+    saveConfig();
+  }
+}
+
 function iptvRelaySources(req, user) {
   if (user?.id) iptvUserNames.set(String(user.id), user.name || 'Membre');
   const c = iptvCfg();
-  if (!c) return [];
+  if (!c || !iptvAllowed(user)) return [];
   const base = `${reqBase(req)}/api/iptv/r/${iptvToken(user.id)}`;
   return [
     { id: IPTV_RELAY_ID, name: 'TV française', kind: 'm3u', url: `${base}/playlist.m3u` },
@@ -8461,6 +8486,18 @@ function iptvStop(id) {
 async function iptvRelayRoutes(req, res, p) {
   const m = p.match(/^\/api\/iptv\/r\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\/(playlist\.m3u|all\.m3u|c\/([0-9a-f]{12})(\.ts|\/warm|\/state))$/);
   if (!m || req.method !== 'GET') return false;
+  // Lien d'un compte qui n'a pas (ou plus) accès à l'IPTV du serveur
+  const relayUid = (() => {
+    try {
+      return Buffer.from(m[1].split('.')[0], 'base64url').toString('utf8');
+    } catch {
+      return '';
+    }
+  })();
+  if (iptvTokenOk(m[1]) && !iptvAllowedId(relayUid)) {
+    send(res, 403, { error: 'Cette Live TV est réservée à un autre compte : ajoute ton propre abonnement IPTV dans Live TV → Sources' });
+    return true;
+  }
   if (!iptvTokenOk(m[1])) {
     send(res, 403, { error: 'Lien IPTV invalide' });
     return true;
@@ -8692,6 +8729,10 @@ async function iptvRelayRoutes(req, res, p) {
 }
 /** Routes admin (avec jeton) : configurer la source IPTV du serveur. */
 async function iptvAdminRoutes(req, res, p, user) {
+  if ((p === '/api/iptv/matches' || p === '/api/iptv/guide') && req.method === 'GET' && !iptvAllowed(user)) {
+    send(res, 200, p === '/api/iptv/guide' ? { channels: [], restricted: true } : { at: null, info: null, matches: [], restricted: true });
+    return true;
+  }
   if (p === '/api/iptv/matches' && req.method === 'GET') {
     if (user?.id) iptvUserNames.set(String(user.id), user.name || 'Membre');
     const list = await iptvMatches(new URL(req.url, 'http://x').searchParams.get('refresh') === '1');
@@ -8723,6 +8764,12 @@ async function iptvAdminRoutes(req, res, p, user) {
   }
   if (p !== '/api/iptv/relay') return false;
   requireAdmin(user);
+  iptvClaim(user);
+  // L'IPTV d'un autre compte ne se gère que par son propriétaire
+  if (config.iptvRelay?.owner && String(config.iptvRelay.owner) !== String(user.id)) {
+    if (req.method === 'GET') return send(res, 200, { configured: false, otherOwner: true }), true;
+    throw new HttpError(403, 'Cette IPTV appartient à un autre compte');
+  }
   if (req.method === 'GET') {
     send(res, 200, iptvStatus());
     return true;
@@ -8742,6 +8789,7 @@ async function iptvAdminRoutes(req, res, p, user) {
     if (b.bufferSecs !== undefined) next.bufferSecs = Math.min(120, Math.max(0, Number(b.bufferSecs) || 0));
     if (b.proxy !== undefined) next.proxy = String(b.proxy || '').trim() || null;
     if (!next.url) throw new HttpError(400, 'Ajoute d’abord le lien de la liste IPTV');
+    next.owner = String(user.id);
     const changed = next.url !== cur.url || next.vpn !== cur.vpn || next.proxy !== cur.proxy;
     config.iptvRelay = next;
     saveConfig();
