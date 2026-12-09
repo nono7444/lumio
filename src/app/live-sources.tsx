@@ -83,7 +83,8 @@ export default function LiveSources() {
   };
 
   const add = async () => {
-    const finalUrl = kind === 'xtream' ? xtreamM3u(server, user, pass) : url.trim();
+    // Lien collé avec des espaces (copié d'un message) : espaces retirés
+    const finalUrl = kind === 'xtream' ? xtreamM3u(server.replace(/\s+/g, ''), user, pass) : url.replace(/\s+/g, '');
     if (!finalUrl || (kind === 'xtream' && (!server.trim() || !user.trim()))) return;
     const src: LiveSource = {
       id: newSourceId(),

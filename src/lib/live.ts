@@ -24,7 +24,7 @@ export const newSourceId = () => `src-${Date.now().toString(36)}${Math.random().
 
 /** Lien M3U d'un compte Xtream Codes (serveur + identifiant + mot de passe). */
 export function xtreamM3u(server: string, user: string, pass: string) {
-  let base = server.trim().replace(/\/+$/, '');
+  let base = server.replace(/\s+/g, '').replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(base)) base = `http://${base}`;
   return `${base}/get.php?username=${encodeURIComponent(user.trim())}&password=${encodeURIComponent(pass.trim())}&type=m3u_plus&output=ts`;
 }

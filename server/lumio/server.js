@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.204.0';
+const VERSION = '3.205.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -15539,7 +15539,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         return send(res, 200, { ok: true });
       }
       const b = await readBody(req);
-      let url = String(b.url || '').trim();
+      let url = String(b.url || '').replace(/\s+/g, '');
       if (b.server && b.username) {
         const base = String(b.server).trim().replace(/\/+$/, '');
         if (!/^https?:\/\//i.test(base)) throw new HttpError(400, 'Adresse du serveur IPTV invalide (http://…)');
@@ -15568,7 +15568,8 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
             id: String(x.id || '').slice(0, 60),
             name: String(x.name || 'Source').slice(0, 80),
             kind: x.kind === 'stremio' ? 'stremio' : 'm3u',
-            url: String(x.url).slice(0, 2000),
+            // Lien collé avec des espaces (« http:// serveur/get.php? username=… ») : espaces retirés
+            url: String(x.url).replace(/\s+/g, '').slice(0, 2000),
             ...(x.vpn === true && x.kind !== 'stremio' ? { vpn: true } : {}),
           }))
           .concat(managed);
