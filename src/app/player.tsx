@@ -1,3 +1,4 @@
+import { lanRewrite } from '@/lib/lan';
 import { Ionicons } from '@expo/vector-icons';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -186,9 +187,17 @@ function PlayerInner({ p }: { p: Params }) {
   useEffect(() => {
     if (!iptv || !p.uri) return;
     let alive = true;
-    const base = p.uri.replace(/\.ts$/, '');
+    const pub = p.uri;
     (async () => {
       try {
+        // À la maison : lien local du serveur (pas d'aller-retour par internet)
+        const local = await lanRewrite(pub);
+        if (!alive) return;
+        if (local !== pub) {
+          if (sources.current?.[0]?.uri === pub) sources.current[0] = { ...sources.current[0], uri: local };
+          setSource((s) => (s && s.uri === pub ? { ...s, uri: local } : s));
+        }
+        const base = local.replace(/\.ts$/, '');
         const w = await fetch(`${base}/warm`);
         if (!w.ok) throw new Error(((await w.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${w.status}`);
         const t0 = Date.now();
