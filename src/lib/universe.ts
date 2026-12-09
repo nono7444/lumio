@@ -18,7 +18,7 @@ export const UNIVERSES: { id: Universe; label: string; icon: 'film' | 'headset' 
 /** Onglets de chaque univers (le Profil est commun). */
 export const UNIVERSE_TABS: Record<Universe, string[]> = {
   media: ['index', 'search', 'library', 'calendar', 'watchlist', 'settings'],
-  auto: ['perf', 'seed', 'demandes', 'twitch', 'qbit', 'disks', 'server', 'playing', 'settings'],
+  auto: ['perf', 'seed', 'demandes', 'proposals', 'twitch', 'qbit', 'disks', 'server', 'playing', 'settings'],
   books: ['shelf', 'findbook', 'booktop', 'settings'],
   audio: ['listen', 'find', 'settings'],
   tv: ['live', 'guide', 'matches', 'settings'],

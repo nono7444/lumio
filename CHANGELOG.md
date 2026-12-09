@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Lumio Auto : nouvel onglet « Propositions » — les dernières sorties Netflix, Disney+, Prime Video… (60 derniers jours) qui ne sont pas encore sur le serveur, par semaine, avec filtres Films / Séries / plateforme et badge « Nouveau ». Un appui ouvre la fiche pour télécharger ; l'œil barré écarte le titre (serveur 3.195.0).
+
 - À voir : « Animés » devient « Séries anime » ; les animations pour adultes (Arcane…) y vont, « Dessins animés » ne garde que l'animation enfants / famille (serveur 3.194.0).
 
 ## 1.0.266 — 8 décembre 2026

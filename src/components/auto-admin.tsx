@@ -2431,7 +2431,7 @@ const styles = StyleSheet.create({
 const fmtSpeed2 = (b: number) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} Mo/s` : `${Math.round(b / 1e3)} ko/s`).replace('.', ',');
 
 /** Grand titre + une phrase d'état + la roue des réglages. */
-function AutoHeader({ title, sub, color }: { title: string; sub?: string | null; color?: string }) {
+export function AutoHeader({ title, sub, color }: { title: string; sub?: string | null; color?: string }) {
   return (
     <>
     {/* Univers Lumio Auto dans Lumio : le sélecteur pour revenir aux films, livres… */}

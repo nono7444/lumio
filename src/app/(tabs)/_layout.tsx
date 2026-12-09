@@ -90,6 +90,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="twitch" options={{ href: null }} />
         <Tabs.Screen name="perf" options={{ href: null }} />
         <Tabs.Screen name="seed" options={{ href: null }} />
+        <Tabs.Screen name="proposals" options={{ href: null }} />
         <Tabs.Screen name="demandes" options={{ href: null }} />
       </Tabs>
     );
@@ -132,6 +133,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="twitch" options={{ href: null }} />
         <Tabs.Screen name="perf" options={{ href: null }} />
         <Tabs.Screen name="seed" options={{ href: null }} />
+        <Tabs.Screen name="proposals" options={{ href: null }} />
         <Tabs.Screen name="demandes" options={{ href: null }} />
       </Tabs>
     );
@@ -149,6 +151,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="index" options={{ title: 'Performance' }} />
         <Tabs.Screen name="auto" options={{ title: 'Seed' }} />
         <Tabs.Screen name="activity" options={{ title: 'Demandes' }} />
+        <Tabs.Screen name="proposals" options={{ title: 'Propositions' }} />
         <Tabs.Screen name="qbit" options={{ title: 'qBittorrent' }} />
         <Tabs.Screen name="disks" options={{ title: 'Disques' }} />
         <Tabs.Screen name="server" options={{ title: 'Serveur' }} />
@@ -208,6 +211,7 @@ export default function TabsLayout() {
       {/* Univers Lumio Auto (admin seulement, jamais sur la TV) */}
       <Tabs.Screen name="perf" options={{ title: 'Perf', href: tab('perf', isAdmin ? undefined : null) }} />
       <Tabs.Screen name="seed" options={{ title: 'Seed', href: tab('seed', isAdmin ? undefined : null) }} />
+      <Tabs.Screen name="proposals" options={{ title: 'Propositions', href: tab('proposals', isAdmin ? undefined : null) }} />
       <Tabs.Screen name="demandes" options={{ title: 'Demandes', href: tab('demandes', isAdmin ? undefined : null) }} />
       <Tabs.Screen name="qbit" options={{ title: 'qBittorrent', href: tab('qbit', isAdmin ? undefined : null) }} />
       <Tabs.Screen name="disks" options={{ title: 'Disques', href: tab('disks', isAdmin ? undefined : null) }} />

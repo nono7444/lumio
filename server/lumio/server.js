@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.194.0';
+const VERSION = '3.195.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2031,6 +2031,45 @@ async function platformPage(pf, token, sort) {
   const value = { id: pf.id, name: pf.name, logo: info.logo, icon: info.icon || null, color: pf.color, items, library: libraryOut, latest: latestOut };
   platformCache.set(key, { at: Date.now(), value });
   return value;
+}
+
+// ——— Propositions : dernières sorties des plateformes absentes du serveur, pour ne rien rater ———
+// Par personne : titres écartés (« Pas intéressé ») et date de la dernière visite (pastille « nouveautés »).
+const PROPOSALS_FILE = path.join(DATA_DIR, 'proposals.json');
+const proposalsState = readJson(PROPOSALS_FILE, {}); // userId → { dismissed: { 'movie:123': iso }, seenAt: iso }
+const saveProposals = () => writeJson(PROPOSALS_FILE, proposalsState);
+const PROPOSALS_DAYS = 60;
+
+async function proposalsFor(user) {
+  const me = proposalsState[user.id] || {};
+  const dismissed = me.dismissed || {};
+  const lib = await loadLibrary().catch(() => null);
+  const asked = new Set(
+    requests
+      .filter((x) => x.status === RequestStatus.PENDING || x.status === RequestStatus.APPROVED)
+      .map((x) => `${x.type}:${x.tmdbId}`)
+  );
+  const since = Date.now() - PROPOSALS_DAYS * 86400_000;
+  const seenAt = Date.parse(me.seenAt || 0) || 0;
+  const out = new Map();
+  const pages = await Promise.all(PLATFORMS.map((pf) => platformPage(pf, user.token, 'desc').catch(() => null)));
+  for (const [i, pf] of PLATFORMS.entries()) {
+    const page = pages[i];
+    for (const x of (page && page.latest) || []) {
+      const key = `${x.type}:${x.tmdbId}`;
+      if (x.available || dismissed[key] || asked.has(key)) continue;
+      if (!x.date || Date.parse(x.date) < since) continue;
+      // Déjà suivi dans Radarr / Sonarr (en téléchargement ou partiellement là) → pas une proposition
+      if (lib && mediaStatus(lib, x.type, x.tmdbId, null, null).status !== MediaStatus.UNKNOWN) continue;
+      const prev = out.get(key);
+      if (prev) { if (!prev.platforms.includes(pf.name)) prev.platforms.push(pf.name); continue; }
+      out.set(key, { ...x, platform: pf.id, platforms: [pf.name], color: pf.color });
+    }
+  }
+  const items = [...out.values()].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 150);
+  // « Nouveau » : sorti depuis la dernière visite de l'onglet
+  for (const x of items) x.isNew = seenAt > 0 && (Date.parse(x.date) || 0) > seenAt - 86400_000;
+  return { items, newCount: seenAt ? items.filter((x) => x.isNew).length : 0, days: PROPOSALS_DAYS };
 }
 
 // ——— Collections : regroupe les films de Jellyfin par saga TMDB (« belongs_to_collection »), au moins 2 films ———
@@ -14639,6 +14678,32 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       if (!pf) throw new HttpError(404, 'Plateforme inconnue');
       if (!tmdbKey()) throw new HttpError(503, 'Clé TMDB manquante sur le serveur');
       return send(res, 200, await platformPage(pf, user.token, q.get('sort') === 'asc' ? 'asc' : 'desc'));
+    }
+
+    // ——— Propositions (onglet des Réglages) : dernières sorties Netflix, Disney+… pas encore sur le serveur ———
+    if (p === '/api/proposals' && req.method === 'GET') {
+      if (!tmdbKey()) throw new HttpError(503, 'Clé TMDB manquante sur le serveur');
+      return send(res, 200, await proposalsFor(user));
+    }
+    if (p === '/api/proposals/seen' && req.method === 'POST') {
+      proposalsState[user.id] = { ...(proposalsState[user.id] || {}), seenAt: new Date().toISOString() };
+      saveProposals();
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/proposals/dismiss' && req.method === 'POST') {
+      const b = await readBody(req);
+      const type = b.type === 'tv' ? 'tv' : 'movie';
+      const tmdbId = Number(b.tmdbId);
+      if (!tmdbId) throw new HttpError(400, 'Identifiant TMDB manquant');
+      const me = (proposalsState[user.id] = proposalsState[user.id] || {});
+      me.dismissed = me.dismissed || {};
+      if (b.undo === true) delete me.dismissed[`${type}:${tmdbId}`];
+      else me.dismissed[`${type}:${tmdbId}`] = new Date().toISOString();
+      // On ne garde que les 2000 derniers écartés
+      const keys = Object.keys(me.dismissed);
+      if (keys.length > 2000) for (const k of keys.sort((a, c) => me.dismissed[a].localeCompare(me.dismissed[c])).slice(0, keys.length - 2000)) delete me.dismissed[k];
+      saveProposals();
+      return send(res, 200, { ok: true });
     }
 
     // ——— Watch Party Lumio ———
