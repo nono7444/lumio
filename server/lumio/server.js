@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.203.0';
+const VERSION = '3.204.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7832,16 +7832,42 @@ async function vpnRoute(req, res, p) {
     send(res, 403, { error: 'Source IPTV retirée' });
     return true;
   }
+  // Liste d'un compte Xtream (get.php) : souvent très lente à générer chez le fournisseur (délai dépassé) →
+  // on la fabrique depuis l'API (chaînes en direct + catégories), comme pour l'IPTV du serveur
+  const xt = iptvXtreamFrom(url);
+  if (xt) {
+    try {
+      const acc = { x: xt, proxy: VPN_PROXY() };
+      const [cats, streams] = await Promise.all([vodJson(acc, 'get_live_categories').catch(() => []), vodJson(acc, 'get_live_streams')]);
+      if (!Array.isArray(streams)) throw new Error('Identifiants IPTV refusés (ou abonnement expiré)');
+      const cat = new Map((Array.isArray(cats) ? cats : []).map((c) => [String(c.category_id), String(c.category_name || '')]));
+      const q = (v) => String(v || '').replace(/"/g, "'").replace(/[\r\n]+/g, ' ');
+      const lines = ['#EXTM3U'];
+      for (const st of streams) {
+        lines.push(`#EXTINF:-1 tvg-id="${q(st.epg_channel_id)}" tvg-logo="${q(st.stream_icon)}" group-title="${q(cat.get(String(st.category_id)))}",${q(st.name)}`);
+        lines.push(`${xt.server}/live/${encodeURIComponent(xt.user)}/${encodeURIComponent(xt.pass)}/${st.stream_id}.ts`);
+      }
+      res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl', 'Cache-Control': 'no-store' });
+      res.end(vpnRewrite(lines.join('\n'), url, reqBase(req), uid));
+    } catch (e) {
+      console.log(`IPTV par le VPN (compte ${iptvUserNames.get(uid) || uid}) : ${e.message}`);
+      send(res, 502, { error: e.message });
+    }
+    return true;
+  }
   let r;
   try {
     r = await iptvGet(url, {}, 0, VPN_PROXY());
   } catch (e) {
+    console.log(`IPTV par le VPN (compte ${iptvUserNames.get(uid) || uid}) : ${e.message}`);
     send(res, 502, { error: e.message });
     return true;
   }
   if (r.statusCode !== 200) {
     r.resume();
-    send(res, r.statusCode === 404 ? 404 : 502, { error: iptvRefusal(r) });
+    const why = iptvRefusal(r);
+    console.log(`IPTV par le VPN (compte ${iptvUserNames.get(uid) || uid}) : ${why}`);
+    send(res, r.statusCode === 404 ? 404 : 502, { error: why });
     return true;
   }
   const ct = String(r.headers['content-type'] || '');

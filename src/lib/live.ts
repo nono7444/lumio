@@ -153,7 +153,14 @@ async function loadM3u(src: LiveSource): Promise<Channel[]> {
   const t = setTimeout(() => ctrl.abort(), 45000);
   try {
     const res = await fetch(src.url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`Liste IPTV : HTTP ${res.status}`);
+    if (!res.ok) {
+      // Le serveur (IPTV par le VPN) explique pourquoi : identifiants refusés, VPN injoignable…
+      const why = await res
+        .json()
+        .then((j: { error?: string }) => j?.error)
+        .catch(() => null);
+      throw new Error(why ? `Liste IPTV : ${why}` : `Liste IPTV : HTTP ${res.status}`);
+    }
     const text = await res.text();
     if (!text.includes('#EXTINF')) throw new Error('Ce lien ne renvoie pas une liste M3U');
     return parseM3u(text, src.id);

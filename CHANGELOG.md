@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Live TV : abonnement Xtream « par le VPN du serveur » — la liste est fabriquée depuis l'API du fournisseur (get.php trop lent), et l'erreur exacte s'affiche au lieu de « HTTP 502 » (serveur 3.204.0).
+
 - Streaming IPTV : démarrage plus rapide — l'adresse vidéo finale du fournisseur est gardée pour les morceaux suivants (serveur 3.203.0).
 
 - Streaming : le serveur dit ce qu'a donné l'abonnement IPTV (absent, catalogue en chargement, occupé) et le note dans ses journaux (serveur 3.202.0).
