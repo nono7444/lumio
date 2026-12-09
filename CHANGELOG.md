@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.197.0 : Live TV — le serveur lit chez le fournisseur combien de chaînes l'abonnement autorise à la fois ; au-delà, message clair au lieu de chaînes qui se coupent l'une l'autre (images figées chez tout le monde). Ping-pong détecté : la chaîne la plus récente est fermée.
+
 ## 1.0.269 — 9 décembre 2026
 
 - Live TV : à la maison, la chaîne est lue directement sur le serveur au lieu de passer par internet (moins de freezes quand on regarde à plusieurs).

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.196.0';
+const VERSION = '3.197.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7459,6 +7459,36 @@ function iptvXtreamFrom(url) {
     return null;
   }
 }
+// Nombre de chaînes que l'abonnement IPTV autorise en même temps (Xtream : user_info.max_connections).
+// Au-delà, le fournisseur coupe une chaîne dès qu'une autre s'ouvre, et elles se coupent l'une l'autre en boucle
+// (images figées chez tout le monde). Gardé 10 min ; « appris » aussi quand ce ping-pong est constaté.
+let iptvAccount = { at: 0, max: null, url: null };
+let iptvLearnedMax = { max: null, until: 0 };
+async function iptvAccountMax() {
+  const c = iptvCfg();
+  if (!c) return null;
+  if (iptvAccount.url === c.url && Date.now() - iptvAccount.at < 10 * 60_000) return iptvAccount.max;
+  let max = null;
+  const x = iptvXtreamFrom(c.url);
+  if (x) {
+    try {
+      const j = JSON.parse(await iptvText(`${x.server}/player_api.php?username=${encodeURIComponent(x.user)}&password=${encodeURIComponent(x.pass)}`));
+      const n = Number(j?.user_info?.max_connections);
+      if (n > 0) max = n;
+    } catch {}
+  }
+  iptvAccount = { at: Date.now(), max, url: c.url };
+  return max;
+}
+/** Chaînes différentes autorisées en même temps : réglage Lumio, limité par l'abonnement et par ce qu'on a constaté. */
+async function iptvMaxStreams() {
+  let max = Math.max(1, Number(iptvCfg()?.maxStreams) || 1);
+  const acc = await iptvAccountMax().catch(() => null);
+  if (acc) max = Math.min(max, acc);
+  if (iptvLearnedMax.max && Date.now() < iptvLearnedMax.until) max = Math.min(max, iptvLearnedMax.max);
+  return Math.max(1, max);
+}
+
 async function iptvXtreamLoad(x) {
   const api = `${x.server}/player_api.php?username=${encodeURIComponent(x.user)}&password=${encodeURIComponent(x.pass)}`;
   const get = async (action) => {
@@ -8484,14 +8514,21 @@ async function iptvRelayRoutes(req, res, p) {
   }
   let s = iptvStreams.get(id);
   if (!s) {
-    const max = Math.max(1, Number(iptvCfg().maxStreams) || 1);
+    // Limite de l'abonnement (lue chez le fournisseur, gardée 10 min) ; la chaîne a pu s'ouvrir pendant l'attente
+    await iptvMaxStreams().catch(() => 1);
+    s = iptvStreams.get(id);
+  }
+  if (!s) {
+    const max = await iptvMaxStreams();
     // Une chaîne que plus personne ne regarde libère sa place tout de suite (changement de chaîne)
     // (une chaîne préparée par ce même membre puis abandonnée — il a changé d'avis — se libère aussi)
     if (iptvStreams.size >= max)
       for (const [k, v] of iptvStreams) if (!v.clients.size && !v.waiting && (!(v.holdUntil > Date.now()) || v.holdBy === m[1])) iptvStop(k);
     if (iptvStreams.size >= max) {
       const busy = [...iptvStreams.values()].map((v) => v.ch.name).join(', ');
-      send(res, 503, { error: `Flux occupé : ${busy} est déjà regardé (limite de ${max} chaîne${max > 1 ? 's' : ''} en même temps)` });
+      send(res, 503, {
+        error: `Ton abonnement IPTV n'autorise que ${max} chaîne${max > 1 ? 's' : ''} à la fois : ${busy} est déjà regardé. Rejoins cette chaîne ou attends qu'elle se libère.`,
+      });
       return true;
     }
     s = { clients: new Set(), up: null, closeT: null, ch, since: Date.now(), bytes: 0, rate: 0, last: 0, buf: [], bufBytes: 0, firstAt: 0, retries: 0 };
@@ -8549,6 +8586,17 @@ async function iptvRelayRoutes(req, res, p) {
         if ((!s.clients.size && !s.waiting && !(s.holdUntil > Date.now())) || s.retries >= 8) return iptvStop(id);
         s.retries++;
         s.cuts = (s.cuts || 0) + 1;
+        // Ping-pong : plusieurs chaînes ouvertes qui se font couper sans arrêt → l'abonnement n'en accepte pas autant.
+        // On ferme la plus récente (ses spectateurs voient un message clair) et on retient la limite 6 h.
+        s.cutTimes = (s.cutTimes || []).filter((t) => t > Date.now() - 60_000).concat(Date.now());
+        if (s.cutTimes.length >= 3 && iptvStreams.size > 1) {
+          const newest = [...iptvStreams.entries()].sort((a, b) => b[1].since - a[1].since)[0];
+          iptvLearnedMax = { max: iptvStreams.size - 1, until: Date.now() + 6 * 3600_000 };
+          console.log(`Live TV : les chaînes se coupent l'une l'autre (abonnement limité à ${iptvLearnedMax.max}), « ${newest[1].ch.name} » fermée`);
+          iptvErrors.set(newest[0], `Ton abonnement IPTV n'autorise que ${iptvLearnedMax.max} chaîne${iptvLearnedMax.max > 1 ? 's' : ''} à la fois`);
+          iptvStop(newest[0]);
+          if (newest[0] === id) return;
+        }
         console.log(`Live TV : « ${ch.name} » coupée par le fournisseur, reconnexion ${s.retries}/8`);
         setTimeout(() => {
           if (iptvStreams.get(id) !== s) return;
