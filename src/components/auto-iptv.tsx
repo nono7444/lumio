@@ -82,6 +82,9 @@ export function AutoIptvScreen() {
               <Button title={relay?.configured ? 'Modifier mon IPTV' : 'Ajouter mon IPTV'} icon="create-outline" variant="secondary" onPress={() => router.push('/live-sources' as never)} />
             </View>
 
+            <Text style={styles.h2}>Ajouter l’IPTV d’un membre</Text>
+            <AddMemberCard users={others} onChanged={load} />
+
             <Text style={styles.h2}>Membres</Text>
             <Text style={styles.dim}>
               L’abonnement d’un membre n’est lu que sur son compte. Il se connecte à sa Lumio TV (ou à Lumio) avec ses identifiants, et ses chaînes y sont.
@@ -93,6 +96,76 @@ export function AutoIptvScreen() {
         )}
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/** Identifiant Jellyfin du membre + identifiants de son abonnement IPTV. */
+function AddMemberCard({ users, onChanged }: { users: Member[]; onChanged: () => void }) {
+  const { settings } = useSettings();
+  const [who, setWho] = useState('');
+  const [server, setServer] = useState('');
+  const [login, setLogin] = useState('');
+  const [pass, setPass] = useState('');
+  const [vpn, setVpn] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const q = who.trim().toLowerCase();
+  const match = users.find((u) => u.name.toLowerCase() === q);
+  const hints = q && !match ? users.filter((u) => u.name.toLowerCase().includes(q)).slice(0, 4) : [];
+
+  const save = async () => {
+    if (!match) {
+      Alert.alert('IPTV', who.trim() ? `Aucun compte Jellyfin « ${who.trim()} ».` : 'Entre l’identifiant Jellyfin du membre.');
+      return;
+    }
+    if (!server.trim() || !login.trim()) {
+      Alert.alert('IPTV', 'Remplis l’adresse du serveur IPTV et l’identifiant IPTV.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await serverCall(settings, `/api/iptv/accounts/${match.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ server: server.trim(), username: login.trim(), password: pass, vpn }),
+      });
+      toast(`IPTV ajoutée au compte de ${match.name}`);
+      setWho('');
+      setServer('');
+      setLogin('');
+      setPass('');
+      onChanged();
+    } catch (e: any) {
+      Alert.alert('IPTV', e?.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.label}>Compte Jellyfin du membre</Text>
+      <TextInput value={who} onChangeText={setWho} placeholder="Identifiant Jellyfin" placeholderTextColor={C.textFaint} style={styles.input} autoCapitalize="none" autoCorrect={false} />
+      {match ? (
+        <Text style={[styles.faint, { color: C.success }]}>✓ Compte trouvé : {match.name}</Text>
+      ) : hints.length ? (
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {hints.map((u) => (
+            <SegChip key={u.id} label={u.name} on={false} onPress={() => setWho(u.name)} />
+          ))}
+        </View>
+      ) : null}
+      <Text style={styles.faint}>Son mot de passe Jellyfin n’est pas utile : en admin, l’identifiant suffit pour rattacher l’abonnement à son compte.</Text>
+
+      <Text style={[styles.label, { marginTop: 4 }]}>Son abonnement IPTV (Xtream Codes)</Text>
+      <TextInput value={server} onChangeText={setServer} placeholder="http://serveur:port" placeholderTextColor={C.textFaint} style={styles.input} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+      <TextInput value={login} onChangeText={setLogin} placeholder="Identifiant IPTV" placeholderTextColor={C.textFaint} style={styles.input} autoCapitalize="none" autoCorrect={false} />
+      <TextInput value={pass} onChangeText={setPass} placeholder="Mot de passe IPTV" placeholderTextColor={C.textFaint} style={styles.input} autoCapitalize="none" autoCorrect={false} secureTextEntry />
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <SegChip label="Par le VPN du serveur" icon="shield-checkmark-outline" on={vpn} onPress={() => setVpn(true)} />
+        <SegChip label="En direct" icon="globe-outline" on={!vpn} onPress={() => setVpn(false)} />
+      </View>
+      <Button title="Ajouter à son compte" icon="person-add-outline" onPress={save} loading={busy} />
+    </View>
   );
 }
 
@@ -220,6 +293,7 @@ const styles = StyleSheet.create({
   title: { color: C.text, fontSize: 16, fontWeight: '700' },
   dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   faint: { color: C.textFaint, fontSize: 12, lineHeight: 17 },
+  label: { color: C.text, fontSize: 14, fontWeight: '700' },
   input: { backgroundColor: C.surfaceHigh, color: C.text, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   avatarTxt: { color: C.text, fontSize: 17, fontWeight: '800' },
