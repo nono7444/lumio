@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.202.0';
+const VERSION = '3.203.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3528,7 +3528,17 @@ async function vodRelay(st, req, res) {
   try {
     const h = {};
     if (req.headers.range) h.Range = req.headers.range;
-    const r = await iptvGet(st.url, h, 0, st.vod.proxy);
+    // Le fournisseur renvoie d'abord vers son serveur vidéo : l'adresse finale est gardée, les morceaux suivants
+    // (avance, retour, reprise du lecteur) y vont directement, sans refaire le détour à chaque fois
+    let r = st.finalUrl ? await iptvGet(st.finalUrl, h, 0, st.vod.proxy).catch(() => null) : null;
+    if (r && r.statusCode !== 200 && r.statusCode !== 206) {
+      r.resume();
+      r = null;
+    }
+    if (!r) {
+      r = await iptvGet(st.url, h, 0, st.vod.proxy);
+      if (r.finalUrl && r.finalUrl !== st.url) st.finalUrl = r.finalUrl;
+    }
     if (r.statusCode !== 200 && r.statusCode !== 206) {
       r.resume();
       release();

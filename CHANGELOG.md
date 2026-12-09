@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Streaming IPTV : démarrage plus rapide — l'adresse vidéo finale du fournisseur est gardée pour les morceaux suivants (serveur 3.203.0).
+
 - Streaming : le serveur dit ce qu'a donné l'abonnement IPTV (absent, catalogue en chargement, occupé) et le note dans ses journaux (serveur 3.202.0).
 
 ## 1.0.271 — 9 décembre 2026
