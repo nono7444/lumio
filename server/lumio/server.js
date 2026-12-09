@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.199.0';
+const VERSION = '3.200.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -15251,13 +15251,75 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       });
     }
 
+    // ——— Admin : onglet IPTV — abonnements IPTV par compte (ajoutés par l'admin, lus seulement sur ce compte) ———
+    if (p === '/api/iptv/accounts' && req.method === 'GET') {
+      requireAdmin(user);
+      const r = await fetch(`${JELLYFIN_URL}/Users`, { headers: jfHeaders(user.token) });
+      if (!r.ok) throw new HttpError(502, `Jellyfin : HTTP ${r.status}`);
+      const host = (u) => {
+        try {
+          return new URL(u).host;
+        } catch {
+          return null;
+        }
+      };
+      const xt = (u) => iptvXtreamFrom(u);
+      return send(res, 200, {
+        relay: iptvCfg() ? { ...iptvStatus(), owner: config.iptvRelay.owner || null } : null,
+        users: (await r.json()).map((u) => ({
+          id: u.Id,
+          name: u.Name,
+          me: String(u.Id) === String(user.id),
+          admin: Boolean(u.Policy && u.Policy.IsAdministrator),
+          relay: iptvAllowedId(u.Id),
+          // Jamais le mot de passe : l'hôte et l'identifiant seulement
+          sources: (liveSources[u.Id] || []).map((x) => ({
+            id: x.id,
+            name: x.name,
+            kind: x.kind,
+            vpn: !!x.vpn,
+            managed: !!x.managed,
+            host: host(x.url),
+            login: xt(x.url)?.user || null,
+          })),
+        })),
+      });
+    }
+    const iptvAcc = p.match(/^\/api\/iptv\/accounts\/([\w-]+)$/);
+    if (iptvAcc && (req.method === 'PUT' || req.method === 'DELETE')) {
+      requireAdmin(user);
+      const uid = iptvAcc[1];
+      const others = (liveSources[uid] || []).filter((x) => !x.managed);
+      if (req.method === 'DELETE') {
+        liveSources[uid] = others;
+        saveLive();
+        return send(res, 200, { ok: true });
+      }
+      const b = await readBody(req);
+      let url = String(b.url || '').trim();
+      if (b.server && b.username) {
+        const base = String(b.server).trim().replace(/\/+$/, '');
+        if (!/^https?:\/\//i.test(base)) throw new HttpError(400, 'Adresse du serveur IPTV invalide (http://…)');
+        url = `${base}/get.php?username=${encodeURIComponent(String(b.username).trim())}&password=${encodeURIComponent(String(b.password || ''))}&type=m3u_plus&output=ts`;
+      }
+      if (!/^https?:\/\//i.test(url)) throw new HttpError(400, 'Lien IPTV invalide');
+      liveSources[uid] = [
+        { id: 'lumio-admin-iptv', name: String(b.name || 'IPTV').trim().slice(0, 80) || 'IPTV', kind: 'm3u', url: url.slice(0, 2000), managed: true, ...(b.vpn !== false ? { vpn: true } : {}) },
+        ...others,
+      ];
+      saveLive();
+      return send(res, 200, { ok: true });
+    }
+
     // ——— Live TV : sources IPTV / Stremio du compte (le téléphone les envoie, la TV les lit) ———
     if (p === '/api/live/sources') {
       if (req.method === 'PUT') {
         const b = await readBody(req);
         const list = Array.isArray(b.sources) ? b.sources : [];
+        // Les abonnements ajoutés par l'admin pour ce compte (onglet IPTV) sont gardés : le téléphone ne les connaît pas
+        const managed = (liveSources[user.id] || []).filter((x) => x.managed);
         liveSources[user.id] = list
-          .filter((x) => x && !String(x.id || '').startsWith(IPTV_RELAY_ID) && typeof x.url === 'string' && /^https?:\/\//i.test(x.url))
+          .filter((x) => x && !x.managed && !String(x.id || '').startsWith(IPTV_RELAY_ID) && !managed.some((m) => m.id === x.id) && typeof x.url === 'string' && /^https?:\/\//i.test(x.url))
           .slice(0, 20)
           .map((x) => ({
             id: String(x.id || '').slice(0, 60),
@@ -15265,7 +15327,8 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
             kind: x.kind === 'stremio' ? 'stremio' : 'm3u',
             url: String(x.url).slice(0, 2000),
             ...(x.vpn === true && x.kind !== 'stremio' ? { vpn: true } : {}),
-          }));
+          }))
+          .concat(managed);
         saveLive();
         return send(res, 200, { ok: true });
       }

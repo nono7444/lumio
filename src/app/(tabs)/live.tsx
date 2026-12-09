@@ -165,14 +165,20 @@ export default function Live() {
   }, [settings.chatUrl, settings.jellyfin?.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sources « par le VPN du serveur » : on lit le lien que donne le serveur (liste et chaînes passent par son VPN)
   const [vpnUrls, setVpnUrls] = useState<Record<string, string>>({});
+  // Abonnement ajouté par l'admin pour ce compte (onglet IPTV de Lumio Auto)
+  const [managed, setManaged] = useState<LiveSource[]>([]);
   const vpnKey = settings.liveSources.filter((s) => s.vpn).map((s) => `${s.id}:${s.url}`).join('|');
   useEffect(() => {
-    if (!vpnKey || !settings.chatUrl || !settings.jellyfin) return;
+    if (!settings.chatUrl || !settings.jellyfin) return;
     let alive = true;
     // Laisse le temps à la synchronisation des sources d'arriver au serveur
     const t = setTimeout(() => {
       serverCall<{ sources: LiveSource[] }>(settings, '/api/live/sources')
-        .then((r) => alive && setVpnUrls(Object.fromEntries(r.sources.filter((s) => s.vpn).map((s) => [s.id, s.url]))))
+        .then((r) => {
+          if (!alive) return;
+          setVpnUrls(Object.fromEntries(r.sources.filter((s) => s.vpn).map((s) => [s.id, s.url])));
+          setManaged(r.sources.filter((s) => (s as LiveSource & { managed?: boolean }).managed));
+        })
         .catch(() => {});
     }, 800);
     return () => {
@@ -182,8 +188,9 @@ export default function Live() {
   }, [vpnKey, settings.chatUrl, settings.jellyfin?.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const sources = useMemo(() => {
     const mine = settings.liveSources.flatMap((s) => (s.vpn ? (vpnUrls[s.id] ? [{ ...s, url: vpnUrls[s.id] }] : []) : [s]));
-    return relay ? [relay, ...mine] : mine;
-  }, [relay, settings.liveSources, vpnUrls]);
+    const all = [...managed, ...mine];
+    return relay ? [relay, ...all] : all;
+  }, [relay, settings.liveSources, vpnUrls, managed]);
   const [sourceId, setSourceId] = useState<string | null>(sources[0]?.id ?? null);
   const [channels, setChannels] = useState<Channel[] | null>(null);
   const [error, setError] = useState<string | null>(null);
