@@ -153,3 +153,36 @@ la clé (`GLUETUN_API_KEY` ou fichier `gluetun-api-key` du dossier de données) 
 `vpn-repair.sh` (copié dans `/data`) tourne toutes les 5 min par cron : si le VPN n'a plus de port ouvert ou n'est plus
 « healthy » pendant 10 min, il reconnecte Gluetun puis recrée qBittorrent ; si qBittorrent ne répond plus pendant 10 min,
 il le recrée. Au plus une réparation par 30 min. Journal : `/data/vpn-repair.log`.
+
+## 9. Deuxième VPN pour un membre (gluetun2)
+
+Si le fournisseur IPTV d'un membre refuse l'adresse du premier VPN (erreur 403), on lui donne un VPN à lui, dans un autre pays.
+Crée d'abord une **deuxième clé WireGuard** dans ton compte ProtonVPN (Téléchargements → WireGuard), puis ajoute-la dans
+`/data/.env` :
+
+```sh
+PROTON_WG_KEY2=…la clé privée…
+```
+
+Dans `/data/docker-compose.yaml`, ajoute le service :
+
+```yaml
+  gluetun2:
+    image: qmcgaw/gluetun:v3.40.0
+    container_name: gluetun2
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - VPN_SERVICE_PROVIDER=protonvpn
+      - VPN_TYPE=wireguard
+      - WIREGUARD_PRIVATE_KEY=${PROTON_WG_KEY2}
+      - SERVER_COUNTRIES=France
+      - HTTPPROXY=on
+      - TZ=Europe/Paris
+```
+
+puis `cd /data && docker compose up -d gluetun2`. Lumio le trouve à `http://gluetun2:8888` (rien à ouvrir sur la box).
+Dans l'appli : **Lumio Auto → IPTV** → le membre → **VPN dédié**. Sa source doit être « Par le VPN du serveur ».

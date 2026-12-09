@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Onglet IPTV : « VPN principal / VPN dédié » par membre — un deuxième conteneur Gluetun (gluetun2, autre pays) pour un membre dont le fournisseur refuse l'adresse du premier VPN (serveur 3.206.0).
+
 - Live TV : les espaces d'un lien IPTV collé (« http:// serveur/get.php? username=… ») sont retirés (serveur 3.205.0 + appli).
 
 - Live TV : abonnement Xtream « par le VPN du serveur » — la liste est fabriquée depuis l'API du fournisseur (get.php trop lent), et l'erreur exacte s'affiche au lieu de « HTTP 502 » (serveur 3.204.0).

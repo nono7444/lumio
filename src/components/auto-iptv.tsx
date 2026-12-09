@@ -16,7 +16,7 @@ import { serverCall } from '@/lib/chat';
 import { useSettings } from '@/lib/settings';
 
 type Src = { id: string; name: string; kind: string; vpn: boolean; managed: boolean; host: string | null; login: string | null };
-type Member = { id: string; name: string; me: boolean; admin: boolean; relay: boolean; sources: Src[] };
+type Member = { id: string; name: string; me: boolean; admin: boolean; relay: boolean; vpn2?: boolean; sources: Src[] };
 type Relay = { configured: boolean; name: string | null; host: string | null; channels: number; error: string | null; playing: { name: string; viewers: number }[]; owner: string | null };
 type Resp = { relay: Relay | null; users: Member[] };
 
@@ -230,6 +230,23 @@ function MemberCard({ member, open, onToggle, onChanged }: { member: Member; ope
       },
     ]);
 
+  // VPN dédié (gluetun2) : pour un fournisseur qui refuse l'adresse du VPN principal
+  const setVpn2 = async (on: boolean) => {
+    tap();
+    try {
+      await serverCall(settings, `/api/iptv/accounts/${member.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ vpn2: on }),
+      });
+      toast(on ? `${member.name} passe par le VPN dédié` : `${member.name} passe par le VPN principal`);
+      onChanged();
+    } catch (e: any) {
+      Alert.alert('IPTV', e?.message ?? String(e));
+    }
+  };
+  const anyVpn = member.sources.some((x) => x.vpn);
+
   return (
     <View style={styles.card}>
       <Pressable
@@ -255,6 +272,15 @@ function MemberCard({ member, open, onToggle, onChanged }: { member: Member; ope
         </View>
         <Ionicons name={open ? 'chevron-up' : managed ? 'create-outline' : 'add-circle-outline'} size={20} color={C.textDim} />
       </Pressable>
+      {member.sources.length ? (
+        <View style={{ gap: 6 }}>
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <SegChip label="VPN principal" icon="shield-checkmark-outline" on={!member.vpn2} onPress={() => setVpn2(false)} />
+            <SegChip label="VPN dédié" icon="shield-half-outline" on={!!member.vpn2} onPress={() => setVpn2(true)} />
+          </View>
+          {!anyVpn ? <Text style={styles.faint}>Sa source est « En direct » : le VPN ne sert que si elle passe « Par le VPN du serveur ».</Text> : null}
+        </View>
+      ) : null}
       {open ? (
         <View style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>

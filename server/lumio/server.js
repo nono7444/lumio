@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.205.0';
+const VERSION = '3.206.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3401,7 +3401,7 @@ function vodAccountFor(user) {
   }
   for (const src of liveSources[user.id] || []) {
     const x = iptvXtreamFrom(src.url);
-    if (x) return { key: `user:${x.server}:${x.user}`, x, proxy: src.vpn ? VPN_PROXY() : null, relay: false };
+    if (x) return { key: `user:${x.server}:${x.user}`, x, proxy: src.vpn ? userVpnProxy(user.id) : null, relay: false };
   }
   return null;
 }
@@ -7786,6 +7786,10 @@ const reqBase = (req) => {
 // Le membre garde son propre abonnement (lu seulement sur son compte) ; le serveur ne fait que transporter ses flux
 // par le VPN (Gluetun). Liens signés : impossible de s'en servir comme proxy ouvert.
 const VPN_PROXY = () => String(config.iptvRelay?.proxy || process.env.IPTV_PROXY || 'http://gluetun:8888');
+// Deuxième VPN (conteneur gluetun2, autre pays) pour les comptes que l'admin y met (onglet IPTV → « VPN dédié ») :
+// utile quand le fournisseur d'un membre refuse l'adresse du premier VPN
+const VPN2_PROXY = () => String(process.env.IPTV_PROXY2 || 'http://gluetun2:8888');
+const userVpnProxy = (uid) => ((config.iptvVpn2Users || []).map(String).includes(String(uid)) ? VPN2_PROXY() : VPN_PROXY());
 const vpnSig = (uid, url) => crypto.createHmac('sha256', BOOK_SECRET).update(`vpn:${uid}:${url}`).digest('base64url').slice(0, 22);
 function vpnLink(base, uid, url, kind) {
   const u = Buffer.from(String(uid)).toString('base64url');
@@ -7837,7 +7841,7 @@ async function vpnRoute(req, res, p) {
   const xt = iptvXtreamFrom(url);
   if (xt) {
     try {
-      const acc = { x: xt, proxy: VPN_PROXY() };
+      const acc = { x: xt, proxy: userVpnProxy(uid) };
       const [cats, streams] = await Promise.all([vodJson(acc, 'get_live_categories').catch(() => []), vodJson(acc, 'get_live_streams')]);
       if (!Array.isArray(streams)) throw new Error('Identifiants IPTV refusés (ou abonnement expiré)');
       const cat = new Map((Array.isArray(cats) ? cats : []).map((c) => [String(c.category_id), String(c.category_name || '')]));
@@ -7857,7 +7861,7 @@ async function vpnRoute(req, res, p) {
   }
   let r;
   try {
-    r = await iptvGet(url, {}, 0, VPN_PROXY());
+    r = await iptvGet(url, {}, 0, userVpnProxy(uid));
   } catch (e) {
     console.log(`IPTV par le VPN (compte ${iptvUserNames.get(uid) || uid}) : ${e.message}`);
     send(res, 502, { error: e.message });
@@ -15515,6 +15519,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
           me: String(u.Id) === String(user.id),
           admin: Boolean(u.Policy && u.Policy.IsAdministrator),
           relay: iptvAllowedId(u.Id),
+          vpn2: (config.iptvVpn2Users || []).map(String).includes(String(u.Id)),
           // Jamais le mot de passe : l'hôte et l'identifiant seulement
           sources: (liveSources[u.Id] || []).map((x) => ({
             id: x.id,
@@ -15539,6 +15544,16 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         return send(res, 200, { ok: true });
       }
       const b = await readBody(req);
+      // Seulement le choix du VPN dédié (sans toucher à l'abonnement)
+      if (b.vpn2 !== undefined && !b.url && !b.server) {
+        const set = new Set((config.iptvVpn2Users || []).map(String));
+        b.vpn2 ? set.add(String(uid)) : set.delete(String(uid));
+        config.iptvVpn2Users = [...set];
+        saveConfig();
+        // Catalogue à la demande relu par le nouveau VPN
+        for (const k of [...vodCatalogs.keys()]) if (k.startsWith('user:')) vodCatalogs.delete(k);
+        return send(res, 200, { ok: true });
+      }
       let url = String(b.url || '').replace(/\s+/g, '');
       if (b.server && b.username) {
         const base = String(b.server).trim().replace(/\/+$/, '');
