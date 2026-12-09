@@ -201,7 +201,8 @@ export default function MediaScreen() {
   // Serveur Lumio : demandes façon Seerr pour tout le monde (admin compris)
   const serverReq = useServerRequests();
   const canStream = useCanStream(settings);
-  const streamOk = useStreamStatus(settings).ok;
+  const streamSt = useStreamStatus(settings);
+  const streamOk = streamSt.ok;
   useEffect(() => {
     if (!settings.chatUrl) return;
     requestsApi
@@ -849,7 +850,7 @@ export default function MediaScreen() {
           ) : null}
           {/* Admin : « Streaming » (caches TorBox / AllDebrid, puis Wawacity), lien en direct, lecture en une page */}
           {settings.chatUrl &&
-          settings.jellyfin?.isAdmin === true &&
+          (settings.jellyfin?.isAdmin === true || streamSt.can) &&
           !Platform.isTV &&
           jfChecked &&
           !upcoming ? (

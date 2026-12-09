@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Streaming : le catalogue à la demande de l'abonnement IPTV (films + séries, par identifiant TMDB) est cherché en premier ; trouvé dans la qualité demandée → lecture directe par le serveur (et son VPN), avance/retour possibles ; sinon TorBox puis AllDebrid. Live TV en cours (1 connexion) → TorBox / AllDebrid. Un membre avec son propre abonnement retrouve le bouton Streaming, limité à son IPTV (serveur 3.201.0).
+
 ## 1.0.270 — 9 décembre 2026
 
 - Lumio Auto : onglet « IPTV » (admin) — mon IPTV du serveur et, pour chaque membre, son propre abonnement (Xtream ou M3U) ajouté par l'admin ; lu seulement sur le compte du membre (téléphone et Lumio TV), par le VPN du serveur au choix. Mot de passe jamais réaffiché (serveur 3.200.0).

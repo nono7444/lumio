@@ -43,7 +43,7 @@ export type StreamSource = {
 export const watchNowApi = {
   /** Liste des liens pour une qualité (caches TorBox / AllDebrid + sites WAStream) */
   list: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; season?: number; episode?: number; title?: string; quality: 1080 | 2160 }) =>
-    serverCall<{ quality: number; sources: StreamSource[]; tried: string[] }>(s, '/api/watch/list', { method: 'POST', body: JSON.stringify(body) }),
+    serverCall<{ quality: number; sources: StreamSource[]; tried: string[]; autoplay?: string }>(s, '/api/watch/list', { method: 'POST', body: JSON.stringify(body) }),
   /** Ouvre le lien choisi : renvoie l'adresse à lire */
   pick: (s: Settings, id: string) =>
     serverCall<{ url: string; service: string; name?: string; source?: string; hoster?: string }>(s, '/api/watch/pick', { method: 'POST', body: JSON.stringify({ id }) }),

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.200.0';
+const VERSION = '3.201.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3106,7 +3106,7 @@ setInterval(() => {
   if (watchNowOn()) watchHealth();
 }, 5 * 60e3);
 // Membres aussi (config.watchMembers) : Wawacity d'abord, puis TorBox, puis AllDebrid ; les liens AllDebrid passent par le serveur
-const watchNowView = (user) => ({ enabled: (!STREAMING_REMOVED || Boolean(user && user.admin)) && config.watchNow !== false, streaming: Boolean(user && (user.admin || (!STREAMING_REMOVED && config.watchMembers !== false))) && watchNowOn(), on: config.watchNow !== false, torbox: Boolean(torboxKey()), alldebrid: Boolean(secourDebridKey()), download: config.watchNowDownload !== false, members: config.watchMembers !== false, health: watchNowOn() ? watchHealth() : null });
+const watchNowView = (user) => ({ enabled: (!STREAMING_REMOVED || Boolean(user && user.admin)) && config.watchNow !== false, streaming: (Boolean(user && (user.admin || (!STREAMING_REMOVED && config.watchMembers !== false))) && watchNowOn()) || Boolean(user && !user.admin && vodAccountFor(user)), iptvVod: Boolean(vodAccountFor(user)), on: config.watchNow !== false, torbox: Boolean(torboxKey()), alldebrid: Boolean(secourDebridKey()), download: config.watchNowDownload !== false, members: config.watchMembers !== false, health: watchNowOn() ? watchHealth() : null });
 const watchCache = new Map(); // « type:tmdb:s:e » → { at, out } : un second appareil reprend le même lien pendant 20 min
 const WATCH_POS_FILE = path.join(DATA_DIR, 'watch-positions.json');
 let watchPos = {};
@@ -3386,8 +3386,171 @@ async function tmdbIdByTitle(type, title, year) {
   if (id) titleIdCache.set(k, id);
   return id;
 }
+
+// ——— Vidéo à la demande de l'abonnement IPTV (Xtream) : première source du bouton « Streaming » ———
+// Le catalogue (films + séries, avec leur identifiant TMDB) est relu une fois par jour. Si le titre y est, dans la qualité
+// demandée, il est lu directement (par le VPN si l'abonnement y passe) ; sinon TorBox puis AllDebrid, comme avant.
+// Compte de l'admin : son IPTV du serveur ; membre : l'abonnement rangé sur son compte (onglet IPTV).
+// Abonnement à 1 connexion : si la Live TV ou une autre lecture l'occupe, on passe aux autres sources.
+function vodAccountFor(user) {
+  if (!user || !user.id) return null;
+  const c = iptvCfg();
+  if (c && iptvAllowed(user)) {
+    const x = iptvXtreamFrom(c.url);
+    if (x) return { key: `relay:${x.server}:${x.user}`, x, proxy: c.vpn === false ? null : String(c.proxy || process.env.IPTV_PROXY || 'http://gluetun:8888'), relay: true };
+  }
+  for (const src of liveSources[user.id] || []) {
+    const x = iptvXtreamFrom(src.url);
+    if (x) return { key: `user:${x.server}:${x.user}`, x, proxy: src.vpn ? VPN_PROXY() : null, relay: false };
+  }
+  return null;
+}
+const vodCatalogs = new Map(); // clé du compte → { at, movies: Map tmdb → [...], series: Map tmdb → [...], loading }
+const vodActive = new Map(); // clé du compte → lectures en cours
+async function vodJson(acc, action, extra = '') {
+  const api = `${acc.x.server}/player_api.php?username=${encodeURIComponent(acc.x.user)}&password=${encodeURIComponent(acc.x.pass)}&action=${action}${extra}`;
+  const r = await iptvGet(api, {}, 0, acc.proxy);
+  if (r.statusCode !== 200) {
+    r.resume();
+    throw new Error(iptvRefusal(r));
+  }
+  const chunks = [];
+  for await (const c of r) chunks.push(c);
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+const vodFrench = (name, cat) => /^\s*(fr|vf|vff|french)\b/i.test(name) || /\[(fr|vf)\]|\bfr\b|fran[cç]ais|french/i.test(cat || '');
+function vodCatalog(acc) {
+  const cur = vodCatalogs.get(acc.key);
+  if (cur && cur.movies && Date.now() - cur.at < 24 * 3600e3) return Promise.resolve(cur);
+  if (cur && cur.loading) return cur.loading;
+  const loading = (async () => {
+    const [mc, ms, sc, ss] = await Promise.all([
+      vodJson(acc, 'get_vod_categories').catch(() => []),
+      vodJson(acc, 'get_vod_streams'),
+      vodJson(acc, 'get_series_categories').catch(() => []),
+      vodJson(acc, 'get_series').catch(() => []),
+    ]);
+    const catName = (list) => new Map((Array.isArray(list) ? list : []).map((c) => [String(c.category_id), String(c.category_name || '')]));
+    const mcat = catName(mc);
+    const scat = catName(sc);
+    const movies = new Map();
+    for (const v of Array.isArray(ms) ? ms : []) {
+      const tmdb = Number(v.tmdb || v.tmdb_id);
+      if (!tmdb || v.is_adult == 1) continue;
+      const cat = mcat.get(String(v.category_id)) || '';
+      const name = String(v.name || '');
+      const e = { id: v.stream_id, ext: String(v.container_extension || 'mkv').replace(/[^a-z0-9]/gi, '') || 'mkv', name, fr: vodFrench(name, cat), res: streamLabels(`${name} ${cat}`).res };
+      (movies.get(tmdb) || movies.set(tmdb, []).get(tmdb)).push(e);
+    }
+    const series = new Map();
+    for (const v of Array.isArray(ss) ? ss : []) {
+      const tmdb = Number(v.tmdb || v.tmdb_id);
+      if (!tmdb) continue;
+      const cat = scat.get(String(v.category_id)) || '';
+      const name = String(v.name || '');
+      (series.get(tmdb) || series.set(tmdb, []).get(tmdb)).push({ id: v.series_id, name, fr: vodFrench(name, cat) });
+    }
+    const out = { at: Date.now(), movies, series, info: new Map() };
+    vodCatalogs.set(acc.key, out);
+    console.log(`IPTV : catalogue à la demande chargé (${movies.size} films, ${series.size} séries avec TMDB)`);
+    return out;
+  })();
+  vodCatalogs.set(acc.key, { ...(cur || {}), loading });
+  loading.catch((e) => {
+    console.log(`IPTV : catalogue à la demande illisible (${e.message})`);
+    vodCatalogs.set(acc.key, { ...(cur || {}), loading: null, at: cur?.at || 0 });
+  });
+  return loading;
+}
+// Catalogue de l'IPTV du serveur préparé au démarrage (le premier « Streaming » n'attend pas)
+setTimeout(() => {
+  const c = iptvCfg();
+  const x = c && iptvXtreamFrom(c.url);
+  if (x) vodCatalog({ key: `relay:${x.server}:${x.user}`, x, proxy: c.vpn === false ? null : String(c.proxy || process.env.IPTV_PROXY || 'http://gluetun:8888'), relay: true }).catch(() => {});
+}, 60_000).unref?.();
+/** Le titre dans l'abonnement, à la qualité voulue (2160 = 4K seulement ; sinon une version non 4K) → { url, name, res, ext } ou null. */
+async function vodFind(acc, type, tmdbId, season, episode, quality, tried) {
+  // Premier appel : le catalogue peut être long à lire ; on n'attend pas plus de 20 s (il continue en arrière-plan)
+  const cat = await Promise.race([vodCatalog(acc), sleep(20000).then(() => null)]).catch((e) => (tried.push(`IPTV : ${e.message}`), null));
+  if (!cat || !cat.movies) return null;
+  const want4k = quality === 2160;
+  const okRes = (res) => (want4k ? res === '4K' : res !== '4K');
+  const { user: u, pass, server } = acc.x;
+  if (type === 'movie') {
+    const list = (cat.movies.get(tmdbId) || []).filter((e) => okRes(e.res)).sort((a, b) => Number(b.fr) - Number(a.fr));
+    const e = list[0];
+    if (!e) return null;
+    return { url: `${server}/movie/${encodeURIComponent(u)}/${encodeURIComponent(pass)}/${e.id}.${e.ext}`, name: e.name, res: e.res || '1080p', ext: e.ext, fr: e.fr };
+  }
+  // Séries : la qualité n'est connue que par le nom ; la 4K n'est donnée que si le nom le dit
+  const shows = (cat.series.get(tmdbId) || []).filter((e) => (want4k ? streamLabels(e.name).res === '4K' : streamLabels(e.name).res !== '4K')).sort((a, b) => Number(b.fr) - Number(a.fr));
+  for (const sh of shows.slice(0, 3)) {
+    let info = cat.info.get(sh.id);
+    if (!info || Date.now() - info.at > 6 * 3600e3) {
+      const j = await vodJson(acc, 'get_series_info', `&series_id=${sh.id}`).catch(() => null);
+      info = { at: Date.now(), episodes: (j && j.episodes) || {} };
+      cat.info.set(sh.id, info);
+    }
+    const eps = info.episodes[String(season)] || [];
+    const ep = (Array.isArray(eps) ? eps : Object.values(eps)).find((x) => Number(x.episode_num) === Number(episode));
+    if (ep && ep.id) {
+      const ext = String(ep.container_extension || 'mkv').replace(/[^a-z0-9]/gi, '') || 'mkv';
+      return { url: `${server}/series/${encodeURIComponent(u)}/${encodeURIComponent(pass)}/${ep.id}.${ext}`, name: `${sh.name} · S${season}E${episode}`, res: streamLabels(sh.name).res || '1080p', ext, fr: sh.fr };
+    }
+  }
+  return null;
+}
+/** Abonnement occupé (1 connexion) : Live TV en cours sur le compte du serveur, ou une autre lecture à la demande. */
+function vodBusy(acc) {
+  if ((vodActive.get(acc.key) || 0) > 0) return true;
+  return acc.relay && iptvStreams.size > 0;
+}
+/** Lien de lecture (par le serveur, jamais les identifiants IPTV) pour un titre trouvé dans l'abonnement. */
+function vodLink(base, acc, hit, who) {
+  const t = crypto.randomBytes(18).toString('hex');
+  streamTokens.set(t, { url: hit.url, who, at: Date.now(), vod: { key: acc.key, proxy: acc.proxy } });
+  return `${base}/watch/s/${t}/video.${hit.ext || 'mkv'}`;
+}
+/** Relais d'une vidéo à la demande, par morceaux (avance / retour rapide), par le VPN si l'abonnement y passe. */
+async function vodRelay(st, req, res) {
+  const key = st.vod.key;
+  vodActive.set(key, (vodActive.get(key) || 0) + 1);
+  let done = false;
+  const release = () => {
+    if (done) return;
+    done = true;
+    vodActive.set(key, Math.max(0, (vodActive.get(key) || 1) - 1));
+  };
+  res.on('close', release);
+  try {
+    const h = {};
+    if (req.headers.range) h.Range = req.headers.range;
+    const r = await iptvGet(st.url, h, 0, st.vod.proxy);
+    if (r.statusCode !== 200 && r.statusCode !== 206) {
+      r.resume();
+      release();
+      res.writeHead(r.statusCode === 404 ? 404 : 502, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end(r.statusCode === 404 ? 'Vidéo introuvable chez le fournisseur IPTV' : iptvRefusal(r));
+    }
+    const out = { 'Content-Type': r.headers['content-type'] || 'video/x-matroska', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+    for (const k of ['content-length', 'content-range']) if (r.headers[k]) out[k] = r.headers[k];
+    res.writeHead(r.statusCode, out);
+    if (req.method === 'HEAD') {
+      r.destroy();
+      return res.end();
+    }
+    r.pipe(res);
+    req.on('close', () => r.destroy());
+  } catch (e) {
+    release();
+    if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(`IPTV injoignable (${e.message})`);
+  }
+}
+
 async function watchList(user, b) {
-  if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
+  const vodAcc = vodAccountFor(user);
+  if (!user.admin && !vodAcc) throw new HttpError(403, 'Réservé à l’admin');
   const type = b.type === 'tv' || b.type === 'series' ? 'tv' : 'movie';
   let tmdbId = Number(b.tmdbId);
   // Lumio TV : la fiche peut ne connaître que l'identifiant IMDb
@@ -3399,6 +3562,24 @@ async function watchList(user, b) {
   const episode = type === 'tv' ? Number(b.episode) || 1 : null;
   const quality = Number(b.quality) === 2160 ? 2160 : 1080;
   const tried = [];
+  // 1. Abonnement IPTV (vidéo à la demande) : trouvé dans la qualité voulue → lancé directement
+  if (vodAcc) {
+    if (vodBusy(vodAcc)) tried.push('IPTV occupée (Live TV en cours)');
+    else {
+      const hit = await vodFind(vodAcc, type, tmdbId, season, episode, quality, tried).catch((e) => (tried.push(`IPTV : ${e.message}`), null));
+      if (hit) {
+        const id = crypto.randomBytes(6).toString('hex');
+        watchPicks.set(id, { kind: 'iptv', hit, accKey: vodAcc.key, type, tmdbId, season, episode, at: Date.now() });
+        return {
+          quality,
+          autoplay: id,
+          sources: [{ id, service: 'IPTV', via: 'IPTV', direct: true, name: hit.name, quality: hit.res, res: hit.res, lang: hit.fr ? 'VF' : null, size: 0, origin: 'Abonnement IPTV' }],
+          tried: [],
+        };
+      }
+    }
+  }
+  if (!user.admin) return { quality, sources: [], tried: tried.length ? tried : [`pas dans ton abonnement IPTV en ${quality === 2160 ? '4K' : '1080p'}`] };
   const resOf = (q) => (/2160|4k|uhd/i.test(String(q || '')) ? 2160 : /1080/.test(String(q || '')) ? 1080 : /720/.test(String(q || '')) ? 720 : 0);
   // Sites WAStream : cherchés en même temps que les caches
   const sitesP = (async () => {
@@ -3478,9 +3659,15 @@ async function watchList(user, b) {
   return { quality, sources: out, tried: out.length ? [] : tried };
 }
 async function watchPickOpen(user, b) {
-  if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
   const e = watchPicks.get(String(b.id || ''));
+  if (!user.admin && !(e && e.kind === 'iptv')) throw new HttpError(403, 'Réservé à l’admin');
   if (!e) throw new HttpError(410, 'Liste trop ancienne : rouvre le choix des sources');
+  if (e.kind === 'iptv') {
+    const acc = vodAccountFor(user);
+    if (!acc || acc.key !== e.accKey) throw new HttpError(403, 'Abonnement IPTV indisponible');
+    if (vodBusy(acc)) throw new HttpError(409, 'Ton abonnement IPTV est occupé (Live TV en cours) : choisis une autre source');
+    return { url: vodLink(b._base || publicUrl(), acc, e.hit, user.name), service: 'iptv', name: e.hit.name };
+  }
   const { type, season, episode } = e;
   if (e.kind === 'torbox') {
     const c = await tb('/torrents/createtorrent', { method: 'POST', form: { magnet: `magnet:?xt=urn:btih:${e.hash}`, seed: 3, allow_zip: 'false' } });
@@ -3892,6 +4079,19 @@ function watchNow(user, b) {
   return pr;
 }
 async function watchNowRun(user, b) {
+  // Abonnement IPTV (vidéo à la demande) : première source, pour l'admin comme pour un membre qui a le sien
+  const vodAcc = vodAccountFor(user);
+  if (vodAcc && Number(b.tmdbId)) {
+    const vt = b.type === 'tv' || b.type === 'series' ? 'tv' : 'movie';
+    const vq = Number(b.quality) === 2160 ? 2160 : 1080;
+    const vs = vt === 'tv' ? Number(b.season) || 1 : null;
+    const ve = vt === 'tv' ? Number(b.episode) || 1 : null;
+    const hit = vodBusy(vodAcc) ? null : await vodFind(vodAcc, vt, Number(b.tmdbId), vs, ve, vq, []).catch(() => null);
+    if (hit) {
+      console.log(`Lire en streaming : « ${b.title || b.tmdbId} » pour ${user.name} (abonnement IPTV)`);
+      return { url: vodLink(b._base || publicUrl(), vodAcc, hit, user.name), service: 'iptv', name: hit.name, quality: hit.res, ...(await watchResume(user, vt, Number(b.tmdbId), vs, ve)) };
+    }
+  }
   if (STREAMING_REMOVED && !(user && user.admin)) throw new HttpError(400, 'Le streaming a été retiré de Lumio : télécharge ou demande le titre depuis sa fiche.');
   if (config.watchNow === false) throw new HttpError(400, 'Le bouton « Lire » des titres absents est coupé sur le serveur');
   const type = b.type === 'tv' || b.type === 'series' ? 'tv' : 'movie';
@@ -14244,6 +14444,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     }
     // Relais direct (https natif + connexions gardées ouvertes) et débit plafonné : le lecteur remplit sa mémoire tampon
     // à toute vitesse sinon, et le serveur (TLS + tunnel) chauffe pour rien. 40 Mb/s par défaut ≫ un film 1080p (5–15 Mb/s).
+    if (st0.vod) return vodRelay(st0, req, res);
     return streamRelay(st0.url, req, res, url.pathname);
   }
 
@@ -15664,7 +15865,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     if (req.method === 'GET' && p === '/api/watch/now') return send(res, 200, watchNowView(user));
     // Streaming (admin) : liste des sources pour une qualité, puis ouverture de la source choisie
     if (req.method === 'POST' && p === '/api/watch/list') return send(res, 200, await watchList(user, await readBody(req)));
-    if (req.method === 'POST' && p === '/api/watch/pick') return send(res, 200, await watchPickOpen(user, await readBody(req)));
+    if (req.method === 'POST' && p === '/api/watch/pick') return send(res, 200, await watchPickOpen(user, { ...(await readBody(req)), _base: reqBase(req) }));
     if (req.method === 'POST' && p === '/api/watch/probe') {
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
       const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(\d+\.\d+\.\d+\.\d+|localhost)(:\d+)?$/.test(host) ? 'http' : 'https');

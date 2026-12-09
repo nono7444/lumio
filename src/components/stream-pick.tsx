@@ -113,6 +113,12 @@ export function StreamPick({
       })
       .then((r) => {
         setSources(r.sources);
+        // Trouvé dans l'abonnement IPTV : lancé directement, sans choisir
+        const auto = r.autoplay ? r.sources.find((x) => x.id === r.autoplay) : null;
+        if (auto) {
+          play(auto);
+          return;
+        }
         if (!r.sources.length)
           setError(
             r.tried?.length

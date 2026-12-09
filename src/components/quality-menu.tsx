@@ -21,8 +21,8 @@ export const STREAMING_REMOVED = true;
 export function useStreamStatus(settings: Settings) {
   const [st, setSt] = useState<{ can: boolean; ok: boolean | null }>({ can: false, ok: null });
   useEffect(() => {
-    // Streaming retiré pour la famille : seul l'admin garde le bouton « Streaming »
-    if (STREAMING_REMOVED && settings.jellyfin?.isAdmin !== true) return;
+    // Streaming retiré pour la famille : seul l'admin garde le bouton « Streaming »,
+    // sauf un membre qui a son propre abonnement IPTV (le serveur le dit : « streaming »)
     if (!settings.chatUrl) return setSt({ can: false, ok: null });
     const load = () =>
       watchNowApi
