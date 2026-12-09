@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.270 — 9 décembre 2026
+
 - Lumio Auto : onglet « IPTV » (admin) — mon IPTV du serveur et, pour chaque membre, son propre abonnement (Xtream ou M3U) ajouté par l'admin ; lu seulement sur le compte du membre (téléphone et Lumio TV), par le VPN du serveur au choix. Mot de passe jamais réaffiché (serveur 3.200.0).
 
 - Live TV : un abonnement IPTV personnel peut passer « par le VPN du serveur » (choix à l'ajout, bouclier pour changer ensuite) ; sa liste et ses chaînes sont transportées par le VPN du serveur, toujours seulement pour son compte, sur le téléphone et Lumio TV (serveur 3.199.0).
