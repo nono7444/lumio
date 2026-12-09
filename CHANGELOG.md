@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.272 — 9 décembre 2026
+
 - Onglet IPTV : « VPN principal / VPN dédié » par membre — un deuxième conteneur Gluetun (gluetun2, autre pays) pour un membre dont le fournisseur refuse l'adresse du premier VPN (serveur 3.206.0).
 
 - Live TV : les espaces d'un lien IPTV collé (« http:// serveur/get.php? username=… ») sont retirés (serveur 3.205.0 + appli).
