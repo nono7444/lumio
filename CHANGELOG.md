@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.196.0 : donne son adresse locale (Live TV lue en direct à la maison sur Lumio TV) ; le suivi de la Live TV indique le retard de chaque spectateur et les coupures du fournisseur.
+
 ## 1.0.267 — 9 décembre 2026
 
 - Lumio Auto : nouvel onglet « Propositions » — les dernières sorties Netflix, Disney+, Prime Video… (60 derniers jours) qui ne sont pas encore sur le serveur, par semaine, avec filtres Films / Séries / plateforme et badge « Nouveau ». Un appui ouvre la fiche pour télécharger ; l'œil barré écarte le titre (serveur 3.195.0).

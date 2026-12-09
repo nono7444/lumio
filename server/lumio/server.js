@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.195.0';
+const VERSION = '3.196.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8407,7 +8407,14 @@ function iptvStatus() {
       since: new Date(s.since).toISOString(),
       bytes: s.bytes,
       rate: Math.round(s.rate),
-      watchers: [...s.clients].map((c) => iptvViewers.get(c)).filter(Boolean).map((v) => ({ ...v, since: new Date(v.since).toISOString(), rate: Math.round(v.rate) })),
+      cuts: s.cuts || 0,
+      watchers: [...s.clients].map((c) => [c, iptvViewers.get(c)]).filter(([, v]) => v).map(([c, v]) => ({
+        ...v,
+        since: new Date(v.since).toISOString(),
+        rate: Math.round(v.rate),
+        // Retard : données en attente d'envoi vers cet appareil (connexion trop lente si ça grimpe)
+        lag: s.rate > 0 ? Math.round(((c.writableLength || 0) * 8) / s.rate) : 0,
+      })),
     })),
     history: iptvHistory.map((h) => ({ ...h, since: new Date(h.since).toISOString(), end: new Date(h.end).toISOString() })),
   };
@@ -8541,6 +8548,7 @@ async function iptvRelayRoutes(req, res, p) {
         if (iptvStreams.get(id) !== s) return;
         if ((!s.clients.size && !s.waiting && !(s.holdUntil > Date.now())) || s.retries >= 8) return iptvStop(id);
         s.retries++;
+        s.cuts = (s.cuts || 0) + 1;
         console.log(`Live TV : « ${ch.name} » coupée par le fournisseur, reconnexion ${s.retries}/8`);
         setTimeout(() => {
           if (iptvStreams.get(id) !== s) return;
@@ -13925,6 +13933,26 @@ function streamRelay(target, req, res, pathname, hops = 0) {
 
 
 
+/** http://192.168.x.x:port du serveur (variable LUMIO_LAN_URL, sinon devinée), ou null. */
+let lanCache;
+function lanAddress() {
+  if (lanCache !== undefined) return lanCache;
+  if (process.env.LUMIO_LAN_URL) return (lanCache = process.env.LUMIO_LAN_URL.replace(/\/$/, ''));
+  lanCache = null;
+  // Même machine que Jellyfin en local (LOCAL_JELLYFIN_URL), sinon l'adresse du serveur maison (comme l'appli)
+  try {
+    const j = process.env.LOCAL_JELLYFIN_URL && new URL(process.env.LOCAL_JELLYFIN_URL);
+    if (j && /^(192\.168\.|10\.)/.test(j.hostname)) return (lanCache = `http://${j.hostname}:${PORT}`);
+  } catch {}
+  try {
+    for (const list of Object.values(require('os').networkInterfaces()))
+      for (const a of list || [])
+        if (a.family === 'IPv4' && !a.internal && /^(192\.168\.|10\.)/.test(a.address)) return (lanCache = `http://${a.address}:${PORT}`);
+  } catch {}
+  // Dans Docker, l'adresse de la machine n'est pas visible : adresse habituelle du serveur maison
+  return (lanCache = 'http://192.168.1.71:3456');
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204);
   const url = new URL(req.url, 'http://x');
@@ -13938,6 +13966,9 @@ const server = http.createServer(async (req, res) => {
       // Lumio Auto actif : il fait le travail de Radarr / Sonarr (l'appli ne demande plus leur config)
       radarr: arrOff() || Boolean(arrConfig('radarr')),
       sonarr: arrOff() || Boolean(arrConfig('sonarr')),
+      // Adresse du serveur sur le réseau de la maison : les appareils à la maison lisent la Live TV en direct,
+      // sans faire l'aller-retour par internet (qui partage l'envoi de la box avec les spectateurs à distance)
+      lan: lanAddress(),
     });
 
   // État public pour le widget iOS : en ligne / hors ligne et compteurs seulement (aucun titre, aucune clé)
