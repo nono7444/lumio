@@ -42,6 +42,9 @@ export default function LiveSources() {
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
+  // Abonnement perso lu par le VPN du serveur Lumio (protège le trafic IPTV)
+  const [viaVpn, setViaVpn] = useState(true);
+  const canVpn = !!settings.chatUrl && !!settings.jellyfin;
   // IPTV par le serveur (admin) : le serveur Lumio garde les identifiants et relaie les chaînes à la famille
   const admin = isManager(settings) && !!settings.chatUrl;
   const [relay, setRelay] = useState<RelayStatus | null>(null);
@@ -87,9 +90,21 @@ export default function LiveSources() {
       name: name.trim() || (kind === 'stremio' ? 'Addon Stremio' : kind === 'xtream' ? 'IPTV' : 'Liste IPTV'),
       kind: kind === 'stremio' ? 'stremio' : 'm3u',
       url: finalUrl,
+      ...(canVpn && viaVpn && kind !== 'stremio' ? { vpn: true } : {}),
     };
     setBusy(true);
     try {
+      // Par le VPN : la liste sera lue par le serveur (pas de test direct depuis le téléphone)
+      if (src.vpn) {
+        await update({ liveSources: [...settings.liveSources, src] });
+        toast(`${src.name} : ajoutée, par le VPN du serveur`);
+        setName('');
+        setUrl('');
+        setServer('');
+        setUser('');
+        setPass('');
+        return;
+      }
       const r = await probeSource(src);
       if (!r.count) throw new Error('Aucune chaîne trouvée dans cette source');
       if (!name.trim() && r.name) src.name = r.name;
@@ -140,9 +155,22 @@ export default function LiveSources() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.srcName}>{s.name}</Text>
                   <Text style={styles.dim} numberOfLines={1}>
-                    {KIND_LABEL[s.kind]} · {s.url.replace(/(password=)[^&]+/i, '$1•••')}
+                    {KIND_LABEL[s.kind]}
+                    {s.vpn ? ' · par le VPN du serveur' : ''} · {s.url.replace(/(password=)[^&]+/i, '$1•••')}
                   </Text>
                 </View>
+                {canVpn && s.kind !== 'stremio' ? (
+                  <Pressable
+                    onPress={() => {
+                      forgetChannels(s);
+                      update({ liveSources: settings.liveSources.map((x) => (x.id === s.id ? { ...x, vpn: !x.vpn } : x)) });
+                      toast(s.vpn ? 'Lecture directe (sans le VPN)' : 'Lecture par le VPN du serveur');
+                    }}
+                    hitSlop={10}
+                    accessibilityLabel={s.vpn ? 'Ne plus passer par le VPN' : 'Passer par le VPN du serveur'}>
+                    <Ionicons name={s.vpn ? 'shield-checkmark' : 'shield-outline'} size={18} color={s.vpn ? C.success : C.textDim} />
+                  </Pressable>
+                ) : null}
                 <Pressable onPress={() => remove(s)} hitSlop={10}>
                   <Ionicons name="trash-outline" size={18} color={C.danger} />
                 </Pressable>
@@ -253,6 +281,12 @@ export default function LiveSources() {
               keyboardType="url"
             />
           )}
+          {canVpn && kind !== 'stremio' ? (
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <SegChip label="Par le VPN du serveur" icon="shield-checkmark-outline" on={viaVpn} onPress={() => setViaVpn(true)} />
+              <SegChip label="En direct" icon="globe-outline" on={!viaVpn} onPress={() => setViaVpn(false)} />
+            </View>
+          ) : null}
           <Button title="Ajouter" icon="add" onPress={add} loading={busy} />
           {admin && !relay?.otherOwner && kind !== 'stremio' ? (
             <Button title="Envoyer au serveur (pour mon compte)" icon="server-outline" variant="secondary" onPress={sendToServer} loading={relayBusy} />

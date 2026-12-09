@@ -148,6 +148,8 @@ export type LiveSource = {
   kind: 'm3u' | 'stremio';
   /** Lien de la liste M3U, ou adresse de l'addon Stremio */
   url: string;
+  /** Liste et chaînes lues par le VPN du serveur Lumio (abonnement perso, mais trafic protégé) */
+  vpn?: boolean;
 };
 
 export const DEFAULT_ADDON: Addon = {

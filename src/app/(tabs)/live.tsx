@@ -163,7 +163,27 @@ export default function Live() {
       .then((r) => setRelay(r.source))
       .catch(() => {});
   }, [settings.chatUrl, settings.jellyfin?.token]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sources = useMemo(() => (relay ? [relay, ...settings.liveSources] : settings.liveSources), [relay, settings.liveSources]);
+  // Sources « par le VPN du serveur » : on lit le lien que donne le serveur (liste et chaînes passent par son VPN)
+  const [vpnUrls, setVpnUrls] = useState<Record<string, string>>({});
+  const vpnKey = settings.liveSources.filter((s) => s.vpn).map((s) => `${s.id}:${s.url}`).join('|');
+  useEffect(() => {
+    if (!vpnKey || !settings.chatUrl || !settings.jellyfin) return;
+    let alive = true;
+    // Laisse le temps à la synchronisation des sources d'arriver au serveur
+    const t = setTimeout(() => {
+      serverCall<{ sources: LiveSource[] }>(settings, '/api/live/sources')
+        .then((r) => alive && setVpnUrls(Object.fromEntries(r.sources.filter((s) => s.vpn).map((s) => [s.id, s.url]))))
+        .catch(() => {});
+    }, 800);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [vpnKey, settings.chatUrl, settings.jellyfin?.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sources = useMemo(() => {
+    const mine = settings.liveSources.flatMap((s) => (s.vpn ? (vpnUrls[s.id] ? [{ ...s, url: vpnUrls[s.id] }] : []) : [s]));
+    return relay ? [relay, ...mine] : mine;
+  }, [relay, settings.liveSources, vpnUrls]);
   const [sourceId, setSourceId] = useState<string | null>(sources[0]?.id ?? null);
   const [channels, setChannels] = useState<Channel[] | null>(null);
   const [error, setError] = useState<string | null>(null);

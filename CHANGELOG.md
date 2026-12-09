@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Live TV : un abonnement IPTV personnel peut passer « par le VPN du serveur » (choix à l'ajout, bouclier pour changer ensuite) ; sa liste et ses chaînes sont transportées par le VPN du serveur, toujours seulement pour son compte, sur le téléphone et Lumio TV (serveur 3.199.0).
+
 - Live TV : l'IPTV du serveur est réservée au compte qui l'a configurée (serveur 3.198.0) ; chaque membre ajoute son propre abonnement dans Live TV → Sources, lu seulement sur son compte (téléphone et Lumio TV).
 
 - Serveur 3.197.0 : Live TV — le serveur lit chez le fournisseur combien de chaînes l'abonnement autorise à la fois ; au-delà, message clair au lieu de chaînes qui se coupent l'une l'autre (images figées chez tout le monde). Ping-pong détecté : la chaîne la plus récente est fermée.

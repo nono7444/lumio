@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.198.0';
+const VERSION = '3.199.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7346,17 +7346,18 @@ function iptvRefusal(r) {
   return `La source IPTV refuse la chaîne (${code})`;
 }
 /** GET d'une adresse IPTV, par le proxy HTTP de Gluetun quand le VPN est demandé (aucun repli sans VPN). */
-function iptvGet(target, headers = {}, hops = 0) {
+function iptvGet(target, headers = {}, hops = 0, forceProxy) {
   const u = new URL(target);
   const h = { 'User-Agent': IPTV_UA, ...headers };
-  const proxy = iptvProxy();
+  const proxy = forceProxy !== undefined ? forceProxy : iptvProxy();
   return new Promise((resolve, reject) => {
     const done = (r) => {
       if ([301, 302, 303, 307, 308].includes(r.statusCode) && r.headers.location && hops < 5) {
         r.resume();
-        iptvGet(new URL(r.headers.location, target).href, headers, hops + 1).then(resolve, reject);
+        iptvGet(new URL(r.headers.location, target).href, headers, hops + 1, forceProxy).then(resolve, reject);
         return;
       }
+      r.finalUrl = target;
       resolve(r);
     };
     const guard = (rq, label) => {
@@ -7564,6 +7565,96 @@ const reqBase = (req) => {
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(\d+\.\d+\.\d+\.\d+|localhost)(:\d+)?$/.test(host) ? 'http' : 'https');
   return host ? `${proto}://${host}` : publicUrl();
 };
+
+// ——— Abonnement IPTV personnel d'un membre, passé par le VPN du serveur (sa liste et ses flux) ———
+// Le membre garde son propre abonnement (lu seulement sur son compte) ; le serveur ne fait que transporter ses flux
+// par le VPN (Gluetun). Liens signés : impossible de s'en servir comme proxy ouvert.
+const VPN_PROXY = () => String(config.iptvRelay?.proxy || process.env.IPTV_PROXY || 'http://gluetun:8888');
+const vpnSig = (uid, url) => crypto.createHmac('sha256', BOOK_SECRET).update(`vpn:${uid}:${url}`).digest('base64url').slice(0, 22);
+function vpnLink(base, uid, url, kind) {
+  const u = Buffer.from(String(uid)).toString('base64url');
+  const ext = kind || (/\.m3u8(\?|$)/i.test(url) ? 'm3u8' : /\.ts(\?|$)/i.test(url) ? 'ts' : /get\.php|\.m3u(\?|$)/i.test(url) ? 'm3u' : 'bin');
+  return `${base}/api/iptv/v/${u}/${vpnSig(uid, url)}/${Buffer.from(url).toString('base64url')}/f.${ext}`;
+}
+/** Réécrit une liste M3U (liste de chaînes) ou HLS : chaque lien passe par le VPN du serveur. */
+function vpnRewrite(text, from, base, uid) {
+  const channelList = /#EXTINF/i.test(text) && !/#EXT-X-/i.test(text);
+  const link = (raw) => {
+    let abs;
+    try {
+      abs = new URL(raw.trim(), from).href;
+    } catch {
+      return raw;
+    }
+    // Liste Xtream : flux MPEG-TS plutôt que HLS (un seul flux continu, plus simple à transporter)
+    if (channelList) abs = abs.replace(/(\/live\/[^/]+\/[^/]+\/\d+)\.m3u8$/i, '$1.ts');
+    return vpnLink(base, uid, abs);
+  };
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      if (!line.trim()) return line;
+      if (line.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (_, u) => `URI="${link(u)}"`);
+      return link(line);
+    })
+    .join('\n');
+}
+async function vpnRoute(req, res, p) {
+  const m = p.match(/^\/api\/iptv\/v\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
+  if (!m || req.method !== 'GET') return false;
+  let uid, url;
+  try {
+    uid = Buffer.from(m[1], 'base64url').toString('utf8');
+    url = Buffer.from(m[3], 'base64url').toString('utf8');
+  } catch {}
+  if (!uid || !url || !/^https?:\/\//i.test(url) || vpnSig(uid, url) !== m[2]) {
+    send(res, 403, { error: 'Lien invalide' });
+    return true;
+  }
+  // Seulement tant que le membre a une source « par le VPN »
+  if (!(liveSources[uid] || []).some((x) => x.vpn)) {
+    send(res, 403, { error: 'Source IPTV retirée' });
+    return true;
+  }
+  let r;
+  try {
+    r = await iptvGet(url, {}, 0, VPN_PROXY());
+  } catch (e) {
+    send(res, 502, { error: e.message });
+    return true;
+  }
+  if (r.statusCode !== 200) {
+    r.resume();
+    send(res, r.statusCode === 404 ? 404 : 502, { error: iptvRefusal(r) });
+    return true;
+  }
+  const ct = String(r.headers['content-type'] || '');
+  const listy = /mpegurl|x-mpegurl/i.test(ct) || /\.m3u8?(\?|$)|get\.php/i.test(url) || /\/f\.(m3u|m3u8)$/.test(p);
+  if (listy) {
+    const chunks = [];
+    let size = 0;
+    for await (const c of r) {
+      size += c.length;
+      if (size > 80e6) break;
+      chunks.push(c);
+    }
+    const text = Buffer.concat(chunks).toString('utf8');
+    if (/^#EXTM3U/.test(text.trimStart())) {
+      const out = vpnRewrite(text, r.finalUrl || url, reqBase(req), uid);
+      res.writeHead(200, { 'Content-Type': /#EXT-X-/.test(text) ? 'application/vnd.apple.mpegurl' : 'audio/x-mpegurl', 'Cache-Control': 'no-store' });
+      res.end(out);
+      return true;
+    }
+    res.writeHead(200, { 'Content-Type': ct || 'application/octet-stream' });
+    res.end(Buffer.concat(chunks));
+    return true;
+  }
+  // Flux : transmis tel quel, coupé dès que le spectateur s'en va
+  res.writeHead(200, { 'Content-Type': ct || 'video/mp2t', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+  r.pipe(res);
+  req.on('close', () => r.destroy());
+  return true;
+}
 // ——— Chaînes françaises rangées par catégorie (Généralistes, Sport, Cinéma…), triées, noms nettoyés ———
 const IPTV_CATS = [
   ['Généralistes', /\b(tf1|france ?[2345]|m6|arte|c8|w9|tmc|tfx|nrj ?12|lcp|public s[eé]nat|6ter|ch[eé]rie ?25|rmc story|t18|novo19|l'?[ée]quipe(?! ?(live|21))|france ?ô|cstar)\b/i],
@@ -14223,6 +14314,16 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
 
   // Book : lecture des livres par lien signé (sans jeton Jellyfin)
   if (url.pathname.startsWith('/api/books/f/') && (await bookFileRoutes(req, res, url.pathname, url.searchParams))) return;
+  // Abonnement IPTV personnel d'un membre passé par le VPN du serveur (lien signé)
+  if (url.pathname.startsWith('/api/iptv/v/')) {
+    try {
+      if (await vpnRoute(req, res, url.pathname)) return;
+    } catch (e) {
+      if (!res.headersSent) send(res, 502, { error: String(e?.message || e) });
+      else res.end();
+      return;
+    }
+  }
   // Live TV par le serveur : liste et flux IPTV par lien signé (les lecteurs n'envoient pas de jeton)
   if (url.pathname.startsWith('/api/iptv/r/')) {
     try {
@@ -15158,12 +15259,20 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         liveSources[user.id] = list
           .filter((x) => x && !String(x.id || '').startsWith(IPTV_RELAY_ID) && typeof x.url === 'string' && /^https?:\/\//i.test(x.url))
           .slice(0, 20)
-          .map((x) => ({ id: String(x.id || '').slice(0, 60), name: String(x.name || 'Source').slice(0, 80), kind: x.kind === 'stremio' ? 'stremio' : 'm3u', url: String(x.url).slice(0, 2000) }));
+          .map((x) => ({
+            id: String(x.id || '').slice(0, 60),
+            name: String(x.name || 'Source').slice(0, 80),
+            kind: x.kind === 'stremio' ? 'stremio' : 'm3u',
+            url: String(x.url).slice(0, 2000),
+            ...(x.vpn === true && x.kind !== 'stremio' ? { vpn: true } : {}),
+          }));
         saveLive();
         return send(res, 200, { ok: true });
       }
       if (req.method === 'GET') {
-        return send(res, 200, { sources: [...iptvRelaySources(req, user), ...(liveSources[user.id] || [])] });
+        // Sources « par le VPN du serveur » : la TV et le téléphone reçoivent le lien qui passe par le serveur
+        const mine = (liveSources[user.id] || []).map((x) => (x.vpn ? { ...x, url: vpnLink(reqBase(req), user.id, x.url, 'm3u') } : x));
+        return send(res, 200, { sources: [...iptvRelaySources(req, user), ...mine] });
       }
     }
 
