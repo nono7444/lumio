@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.269 — 9 décembre 2026
+
 - Live TV : à la maison, la chaîne est lue directement sur le serveur au lieu de passer par internet (moins de freezes quand on regarde à plusieurs).
 
 - Serveur 3.196.0 : donne son adresse locale (Live TV lue en direct à la maison sur Lumio TV) ; le suivi de la Live TV indique le retard de chaque spectateur et les coupures du fournisseur.
