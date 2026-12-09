@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.201.0';
+const VERSION = '3.202.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3472,7 +3472,10 @@ setTimeout(() => {
 async function vodFind(acc, type, tmdbId, season, episode, quality, tried) {
   // Premier appel : le catalogue peut être long à lire ; on n'attend pas plus de 20 s (il continue en arrière-plan)
   const cat = await Promise.race([vodCatalog(acc), sleep(20000).then(() => null)]).catch((e) => (tried.push(`IPTV : ${e.message}`), null));
-  if (!cat || !cat.movies) return null;
+  if (!cat || !cat.movies) {
+    tried.iptv = 'loading';
+    return null;
+  }
   const want4k = quality === 2160;
   const okRes = (res) => (want4k ? res === '4K' : res !== '4K');
   const { user: u, pass, server } = acc.x;
@@ -3563,10 +3566,13 @@ async function watchList(user, b) {
   const quality = Number(b.quality) === 2160 ? 2160 : 1080;
   const tried = [];
   // 1. Abonnement IPTV (vidéo à la demande) : trouvé dans la qualité voulue → lancé directement
+  let iptvNote = null;
   if (vodAcc) {
-    if (vodBusy(vodAcc)) tried.push('IPTV occupée (Live TV en cours)');
+    if (vodBusy(vodAcc)) (iptvNote = 'busy'), tried.push('IPTV occupée (Live TV en cours)');
     else {
       const hit = await vodFind(vodAcc, type, tmdbId, season, episode, quality, tried).catch((e) => (tried.push(`IPTV : ${e.message}`), null));
+      iptvNote = hit ? null : tried.iptv || 'absent';
+      console.log(`Streaming : « ${b.title || tmdbId} » ${hit ? `trouvé dans l'abonnement IPTV (${hit.name})` : iptvNote === 'loading' ? ': catalogue IPTV pas encore prêt' : `absent de l'abonnement IPTV en ${quality === 2160 ? '4K' : '1080p'}`}`);
       if (hit) {
         const id = crypto.randomBytes(6).toString('hex');
         watchPicks.set(id, { kind: 'iptv', hit, accKey: vodAcc.key, type, tmdbId, season, episode, at: Date.now() });
@@ -3579,7 +3585,7 @@ async function watchList(user, b) {
       }
     }
   }
-  if (!user.admin) return { quality, sources: [], tried: tried.length ? tried : [`pas dans ton abonnement IPTV en ${quality === 2160 ? '4K' : '1080p'}`] };
+  if (!user.admin) return { quality, iptv: iptvNote, sources: [], tried: tried.length ? tried : [`pas dans ton abonnement IPTV en ${quality === 2160 ? '4K' : '1080p'}`] };
   const resOf = (q) => (/2160|4k|uhd/i.test(String(q || '')) ? 2160 : /1080/.test(String(q || '')) ? 1080 : /720/.test(String(q || '')) ? 720 : 0);
   // Sites WAStream : cherchés en même temps que les caches
   const sitesP = (async () => {
@@ -3656,7 +3662,7 @@ async function watchList(user, b) {
       pick: { kind: 'site', link: { link: l.link, hoster: l.hoster, source: l.source, season: l.season, episode: l.episode, type: lt } },
     });
   for (const [k, v] of watchPicks) if (Date.now() - v.at > 30 * 60e3) watchPicks.delete(k);
-  return { quality, sources: out, tried: out.length ? [] : tried };
+  return { quality, iptv: iptvNote, sources: out, tried: out.length ? [] : tried };
 }
 async function watchPickOpen(user, b) {
   const e = watchPicks.get(String(b.id || ''));
