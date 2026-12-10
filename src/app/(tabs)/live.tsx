@@ -70,24 +70,88 @@ function Qualities({ e, onPlay }: { e: MergedChannel; onPlay: (v: ChannelVariant
   );
 }
 
-/** Téléphone : une ligne par chaîne (logo, nom, qualités, favori). */
-function ChannelRow({ e, fav, busy, onPlay, onLong }: { e: MergedChannel; fav: boolean; busy: boolean; onPlay: (v?: ChannelVariant) => void; onLong: () => void }) {
+/** Programme TV du serveur Lumio (guide de la catégorie affichée). */
+type Prog = { start: number; end: number; title: string; desc?: string; img?: string };
+const guideKey = (n: string) =>
+  n
+    .toLowerCase()
+    .replace(/\s*(?:[·|]|\s-)\s*(8k|4k|uhd|fhd|hd|sd|hevc|h265|raw|1080p?|720p?)\s*$/i, '')
+    .replace(/^\s*fr\s*[-:|]\s*/, '')
+    .replace(/[^a-z0-9+]/g, '');
+const hhmm = (t: number) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+/** Icône ronde d'une catégorie, d'après son nom. */
+function catIcon(name: string): keyof typeof Ionicons.glyphMap {
+  const n = name.toLowerCase();
+  if (name === 'Favoris') return 'star';
+  if (name === ALL) return 'apps';
+  if (/4k|uhd/.test(n)) return 'sparkles';
+  if (/sport|foot|ligue/.test(n)) return 'football';
+  if (/info|news|actu/.test(n)) return 'newspaper';
+  if (/cin[ée]|film/.test(n)) return 'film';
+  if (/s[ée]rie/.test(n)) return 'albums';
+  if (/jeunesse|enfant|kid|dessin/.test(n)) return 'happy';
+  if (/doc|d[ée]couverte|nature/.test(n)) return 'leaf';
+  if (/musique|music/.test(n)) return 'musical-notes';
+  if (/monde|inter|world/.test(n)) return 'globe';
+  return 'tv';
+}
+
+/** Rail des catégories : icône ronde, nom ; la catégorie choisie en grand avec son nombre de chaînes. */
+function CategoryRail({ items, selected, onSelect }: { items: { id: string; label: string; count: number }[]; selected: string; onSelect: (id: string) => void }) {
   return (
-    <Pressable onPress={() => onPlay()} onLongPress={onLong} style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.surfaceHigh }]}>
-      <Logo uri={e.logo} name={e.name} style={styles.rowLogo} />
-      <View style={{ flex: 1, gap: 5 }}>
-        <Text style={styles.rowName} numberOfLines={1}>
-          {e.name}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+      {items.map((it) => {
+        const on = it.id === selected;
+        return (
+          <Pressable key={it.id} onPress={() => (tap(), onSelect(it.id))} style={[styles.railItem, on && styles.railItemOn]} accessibilityLabel={it.label}>
+            <View style={[styles.railIcon, on && styles.railIconOn]}>
+              <Ionicons name={catIcon(it.id)} size={on ? 20 : 17} color={on ? '#000' : 'rgba(255,255,255,0.7)'} />
+            </View>
+            <View>
+              <Text style={[styles.railLabel, on && styles.railLabelOn]} numberOfLines={1}>
+                {it.label}
+              </Text>
+              {on ? <Text style={styles.railCount}>{it.count} chaîne{it.count > 1 ? 's' : ''}</Text> : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** Téléphone : carte d'une chaîne (logo, nom, programme en cours, qualités, progression). */
+function ChannelRow({ e, fav, busy, now, onPlay, onLong }: { e: MergedChannel; fav: boolean; busy: boolean; now?: Prog | null; onPlay: (v?: ChannelVariant) => void; onLong: () => void }) {
+  const t = Date.now();
+  const f = now ? Math.min(1, Math.max(0, (t - now.start) / Math.max(1, now.end - now.start))) : 0;
+  return (
+    <Pressable onPress={() => onPlay()} onLongPress={onLong} style={({ pressed }) => [styles.card, pressed && { backgroundColor: C.surfaceHigh }]}>
+      <Logo uri={e.logo} name={e.name} style={styles.cardLogo} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={[styles.rowName, { flex: 1 }]} numberOfLines={1}>
+            {e.name}
+          </Text>
+          {busy ? <ActivityIndicator color={C.text} /> : fav ? <Ionicons name="star" size={15} color="#FF8A3D" /> : null}
+        </View>
+        <Text style={styles.cardProg} numberOfLines={1}>
+          {now ? `${now.title} · ${hhmm(now.start)}–${hhmm(now.end)}` : 'Pas de programme annoncé'}
         </Text>
-        <Qualities e={e} onPlay={onPlay} />
+        {now ? (
+          <View style={styles.cardBar}>
+            <View style={{ width: `${f * 100}%`, height: '100%', backgroundColor: '#fff', borderRadius: 2 }} />
+          </View>
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Qualities e={e} onPlay={onPlay} />
+          {now ? (
+            <View style={styles.epg}>
+              <Text style={styles.epgText}>EPG</Text>
+            </View>
+          ) : null}
+        </View>
       </View>
-      {busy ? (
-        <ActivityIndicator color={C.text} />
-      ) : fav ? (
-        <Ionicons name="star" size={16} color={C.warning} />
-      ) : (
-        <Ionicons name="play-circle" size={26} color={C.textFaint} />
-      )}
     </Pressable>
   );
 }
@@ -249,6 +313,9 @@ export default function Live() {
 
   const favs = useMemo(() => new Set(settings.liveFavorites), [settings.liveFavorites]);
 
+  // Programme TV de la catégorie affichée (source du serveur) ; les catégories lues restent en mémoire
+  const [guide, setGuide] = useState<Record<string, Prog[]>>({});
+
   // Classement de chaque chaîne (pays / langue, thème), calculé une fois par liste
   const tagged = useMemo(
     () => (channels ?? []).map((c) => ({ c, country: fromServer ? 'FR' : countryOf(c), theme: themeOf(c) })),
@@ -296,6 +363,30 @@ export default function Live() {
     if (fromServer && group === ALL && groups.length > 1) setGroup(groups[1]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromServer, channels]);
+
+  useEffect(() => {
+    if (!fromServer || !settings.chatUrl) return;
+    const g = group === ALL || theme === 'fav' || /4k/i.test(group) ? 'Généralistes' : group;
+    let alive = true;
+    serverCall<{ channels: { name: string; progs?: Prog[] }[] }>(settings, `/api/iptv/guide?group=${encodeURIComponent(g)}`)
+      .then((r) => {
+        if (!alive) return;
+        const add: Record<string, Prog[]> = {};
+        for (const c of r.channels ?? []) if (c.name && c.progs?.length) add[guideKey(c.name)] = c.progs;
+        setGuide((o) => ({ ...o, ...add }));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromServer, group, theme]);
+  const nowOf = (name: string): Prog | null => {
+    const list = guide[guideKey(name)];
+    if (!list) return null;
+    const t = Date.now();
+    return list.find((p) => p.start <= t && p.end > t) ?? null;
+  };
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -462,7 +553,24 @@ export default function Live() {
           </ScrollView>
           )}
           {/* Groupes d'origine de la liste (affinage) ; source du serveur : ses catégories, dans son ordre */}
-          {groups.length > 2 ? (
+          {fromServer && groups.length > 2 ? (
+            <CategoryRail
+              items={[
+                ...(hasFav ? [{ id: 'Favoris', label: 'Favoris', count: byLang.filter((t) => favs.has(t.c.key)).length }] : []),
+                ...groups.map((g) => ({ id: g, label: g === ALL ? 'Tout' : g, count: g === ALL ? byTheme.length : byTheme.filter((t) => t.c.group === g).length })),
+              ]}
+              selected={theme === 'fav' ? 'Favoris' : group}
+              onSelect={(id) => {
+                if (id === 'Favoris') {
+                  setTheme('fav');
+                  setGroup(ALL);
+                } else {
+                  setTheme('all');
+                  setGroup(id);
+                }
+              }}
+            />
+          ) : groups.length > 2 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
               {fromServer && hasFav ? (
                 <SegChip label="Favoris" icon="star" on={theme === 'fav'} onPress={() => { setTheme('fav'); setGroup(ALL); }} />
@@ -519,7 +627,7 @@ export default function Live() {
           grid ? (
             <ChannelTile e={item} width={tileW} fav={isFav(item)} busy={opening === item.key} onPlay={(v) => play(item, v)} onLong={() => toggleFav(item)} />
           ) : (
-            <ChannelRow e={item} fav={isFav(item)} busy={opening === item.key} onPlay={(v) => play(item, v)} onLong={() => toggleFav(item)} />
+            <ChannelRow e={item} fav={isFav(item)} busy={opening === item.key} now={fromServer ? nowOf(item.name) : null} onPlay={(v) => play(item, v)} onLong={() => toggleFav(item)} />
           )
         }
         ListEmptyComponent={
@@ -571,6 +679,20 @@ const styles = StyleSheet.create({
   initials: { color: C.textDim, fontSize: 13, fontWeight: '800', textAlign: 'center' },
   star: { position: 'absolute', top: 6, right: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 16, marginBottom: 10, padding: 10, borderRadius: 14, backgroundColor: C.surface },
+  cardLogo: { width: 84, height: 84, padding: 10, backgroundColor: '#111217', borderRadius: 10 },
+  cardProg: { color: C.textDim, fontSize: 13 },
+  cardBar: { height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
+  epg: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.18)' },
+  epgText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  rail: { gap: 6, paddingHorizontal: 16, paddingBottom: 14, alignItems: 'center' },
+  railItem: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 10, borderRadius: 30 },
+  railItemOn: { paddingRight: 14 },
+  railIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
+  railIconOn: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#fff' },
+  railLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 14, fontWeight: '600' },
+  railLabelOn: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  railCount: { color: 'rgba(255,255,255,0.6)', fontSize: 12 },
   rowLogo: { width: 78, height: 48, padding: 6 },
   rowName: { color: C.text, fontSize: 15, fontWeight: '700' },
   qRow: { flexDirection: 'row', gap: 5, flexWrap: 'wrap', marginTop: 4 },

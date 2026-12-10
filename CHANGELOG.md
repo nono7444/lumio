@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Live TV repensée : catégories en icônes rondes (la catégorie choisie en grand avec son nombre de chaînes), chaînes en cartes avec le programme en cours, ses horaires, une barre de progression et les badges de qualité / EPG.
 - Live TV : écran épuré (boutons VPN, Qui regarde et + retirés) ; « Qui regarde » et « Mes sources » sont dans Réglages → IPTV.
 - Réouverture de l'appli : le menu déroulant (Films & séries, Réglages…) correspond toujours à l'écran affiché.
 - Plus d'animation au lancement de l'appli ni de logo pendant le chargement d'une vidéo.
