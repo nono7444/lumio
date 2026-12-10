@@ -630,6 +630,7 @@ export default function Live() {
         }}
         channels={shown}
         nowOf={nowOf}
+        scheduleOf={(name) => guide[guideKey(name)] ?? []}
         isFav={isFav}
         opening={opening}
         onPlay={(e, v) => play(e, v)}

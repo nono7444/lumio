@@ -6,7 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
-- Live TV repensée façon « deck » : fond bleu nuit, en haut l'image du programme en cours de la chaîne sélectionnée (titre, résumé, horaires, progression), catégories en pastilles rondes à gauche (la choisie cerclée de blanc), chaînes en cartes à droite (la sélectionnée plus large avec une barre blanche). Une touche sélectionne, une deuxième lance la chaîne.
+- Live TV au design d'OwnTV (comme sur Lumio TV) : fond presque noir avec halo vert, en haut la chaîne sélectionnée en 16:9 avec le badge EN DIRECT, puis son programme (titre, horaires, progression, temps restant, résumé, la suite) ; « Live TV ‹ Catégorie · N chaînes », outils Catégories / Favoris / Matchs, lignes de chaînes numérotées avec programme, temps restant, barre verte et étiquettes de qualité. Une touche sélectionne, une deuxième lance.
 - Live TV : écran épuré (boutons VPN, Qui regarde et + retirés) ; « Qui regarde » et « Mes sources » sont dans Réglages → IPTV.
 - Réouverture de l'appli : le menu déroulant (Films & séries, Réglages…) correspond toujours à l'écran affiché.
 - Plus d'animation au lancement de l'appli ni de logo pendant le chargement d'une vidéo.
