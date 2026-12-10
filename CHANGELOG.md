@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.274 — 10 décembre 2026
+
 - Live TV au design d'OwnTV (comme sur Lumio TV) : fond presque noir avec halo vert, en haut la chaîne sélectionnée en 16:9 avec le badge EN DIRECT, puis son programme (titre, horaires, progression, temps restant, résumé, la suite) ; « Live TV ‹ Catégorie · N chaînes », outils Catégories / Favoris / Matchs, lignes de chaînes numérotées avec programme, temps restant, barre verte et étiquettes de qualité. Une touche sélectionne, une deuxième lance.
 - Live TV : écran épuré (boutons VPN, Qui regarde et + retirés) ; « Qui regarde » et « Mes sources » sont dans Réglages → IPTV.
 - Réouverture de l'appli : le menu déroulant (Films & séries, Réglages…) correspond toujours à l'écran affiché.
