@@ -11,7 +11,6 @@ import { toast } from '@/components/toast';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { Button, ScreenTitle, SegChip, tap } from '@/components/ui';
 import { UniverseSwitch } from '@/components/universe-switch';
-import { VpnButton } from '@/components/vpn-button';
 import { C, R, TAB_SPACE } from '@/constants/theme';
 import {
   channelStreams,
@@ -374,22 +373,7 @@ export default function Live() {
   const header = (
     <View>
       <UniverseSwitch style={{ marginLeft: 16, marginTop: 8 }} />
-      <ScreenTitle
-        title="Live TV"
-        right={
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <VpnButton />
-            {isManager(settings) ? (
-              <Pressable onPress={() => router.push('/iptv-watch')} hitSlop={10} style={styles.headerBtn} accessibilityLabel="Qui regarde">
-                <Ionicons name="people-outline" size={20} color={C.text} />
-              </Pressable>
-            ) : null}
-            <Pressable onPress={() => router.push('/live-sources')} hitSlop={10} style={styles.headerBtn}>
-              <Ionicons name="add" size={22} color={C.text} />
-            </Pressable>
-          </View>
-        }
-      />
+      <ScreenTitle title="Live TV" />
       {sources.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {sources.map((s) => (

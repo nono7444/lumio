@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Live TV : écran épuré (boutons VPN, Qui regarde et + retirés) ; « Qui regarde » et « Mes sources » sont dans Réglages → IPTV.
 - Réouverture de l'appli : le menu déroulant (Films & séries, Réglages…) correspond toujours à l'écran affiché.
 - Plus d'animation au lancement de l'appli ni de logo pendant le chargement d'une vidéo.
 - Intro Lumio (la même que sur Lumio TV, 4 s avec le son) avant chaque film ou épisode ; la vidéo démarre à la fin de l'intro. Pas d'intro pour l'IPTV, Twitch et les bandes-annonces.

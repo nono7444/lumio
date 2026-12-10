@@ -51,6 +51,11 @@ export function AutoIptvScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.text} />}>
         <AutoHeader title="IPTV" sub={data ? `${others.filter((u) => u.sources.some((s) => s.managed)).length} membre(s) avec un abonnement` : null} />
+        {/* Retirés de l'écran Live TV : qui regarde et les sources sont ici */}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Qui regarde" icon="people-outline" variant="glass" onPress={() => router.push('/iptv-watch')} style={{ flex: 1 }} />
+          <Button title="Mes sources" icon="list-outline" variant="glass" onPress={() => router.push('/live-sources')} style={{ flex: 1 }} />
+        </View>
 
         {!data ? (
           error ? <Text style={[styles.dim, { color: C.danger }]}>{error}</Text> : <ActivityIndicator color={C.text} style={{ marginTop: 40 }} />
