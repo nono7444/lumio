@@ -3,8 +3,8 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { hapticImpact, hapticTap } from '@/lib/haptics';
-import { type Tabs } from 'expo-router';
-import { useRef, useState, type ComponentProps } from 'react';
+import { router, type Tabs } from 'expo-router';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Animated, LayoutAnimation, Platform, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,7 +19,7 @@ import { useSeason } from '@/lib/seasons';
 import { useAppUpdate } from '@/lib/app-update';
 import { useSettings } from '@/lib/settings';
 import { IS_AUDIO, IS_AUTO, IS_BOOKS } from '@/lib/variant';
-import { useUniverse } from '@/lib/universe';
+import { takeRestoredUniverse, UNIVERSE_TABS, UNIVERSES, useUniverse } from '@/lib/universe';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -124,6 +124,17 @@ function PhoneTabBar({ state, descriptors, navigation }: TabBarProps) {
   const update = useAppUpdate();
   const initial = (settings.jellyfin?.userName ?? 'L').slice(0, 1).toUpperCase();
   const universe = useUniverse();
+  // Réouverture de l'appli : l'univers gardé (ex. Réglages) est relu après le démarrage sur Accueil ;
+  // on ouvre alors son propre écran, pour que le menu déroulant et les onglets correspondent à ce qui est affiché
+  const activeName = state.routes[state.index]?.name;
+  useEffect(() => {
+    if (!takeRestoredUniverse()) return;
+    const tabs = UNIVERSE_TABS[universe];
+    if (!activeName || tabs.includes(activeName)) return;
+    const home = UNIVERSES.find((u) => u.id === universe)?.home ?? 'index';
+    router.navigate(home === 'index' ? '/' : (`/${home}` as '/listen'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [universe]);
 
   // Onglets cachés (href: null) : expo-router les transforme en tabBarItemStyle { display: 'none' }
   const visible = state.routes.filter((r) => {

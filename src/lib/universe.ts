@@ -27,12 +27,20 @@ export const UNIVERSE_TABS: Record<Universe, string[]> = {
 const KEY = 'lumio:univers';
 let current: Universe = IS_AUDIO ? 'audio' : IS_BOOKS ? 'books' : 'media';
 const subs = new Set<() => void>();
+// Univers relu au lancement : la barre d'onglets doit encore ouvrir son écran d'accueil (l'appli démarre sur Accueil)
+let restoredPending = false;
+export function takeRestoredUniverse() {
+  const v = restoredPending;
+  restoredPending = false;
+  return v;
+}
 AsyncStorage.getItem(KEY)
   .then((raw) => {
     // L'ancien univers Twitch est maintenant dans Lumio Auto
     const v = raw === 'twitch' ? 'auto' : raw;
     if ((v === 'audio' || v === 'books' || v === 'media' || v === 'tv' || v === 'auto') && !IS_AUDIO && !IS_BOOKS && v !== current) {
       current = v;
+      restoredPending = true;
       subs.forEach((f) => f());
     }
   })
