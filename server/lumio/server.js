@@ -508,7 +508,10 @@ function arrMetaCached(key, load, maxAge = 10 * 60 * 1000) {
   return (hit && hit.loading) || refresh();
 }
 function arrMetaWarm() {
-  if (autoOn()) return;
+  if (autoOn()) {
+    for (const k of ['radarr', 'sonarr']) folders(k).catch(() => {});
+    return;
+  }
   for (const k of ['radarr', 'sonarr']) {
     arrMetaCached(`rf:${k}`, () => arr(k, '/rootfolder'), 0).catch(() => {});
     arrMetaCached(`qp:${k}`, () => arr(k, '/qualityprofile'), 0).catch(() => {});
@@ -519,7 +522,13 @@ setInterval(arrMetaWarm, 5 * 60 * 1000);
 
 async function folders(kind) {
   if (autoOn()) {
-    const list = autoFolderChoices(kind);
+    // Lumio Auto : liste lue sur les disques, gardée 5 min (un disque en veille met du temps à répondre)
+    const hit = arrMetaCache.get(`auto:${kind}`);
+    let list = hit && Date.now() - hit.at < 5 * 60 * 1000 ? hit.value : null;
+    if (!list) {
+      list = autoFolderChoices(kind);
+      arrMetaCache.set(`auto:${kind}`, { at: Date.now(), value: list });
+    }
     const def = (autoCfg().folders || {})[kind === 'radarr' ? 'movie' : 'tv'];
     return { folders: list.map((f) => ({ path: f.path, accessible: true })), default: (list.find((f) => f.path === def) || list[0] || {}).path || null };
   }
