@@ -7,6 +7,8 @@ import { serverHealth, type ServerFolder } from './lumio-server';
 import { useSettings, type Settings } from './settings';
 import { adminUI } from './variant';
 
+const optionsCache: Partial<Record<'movie' | 'tv', ArrOptions>> = {};
+
 // Valeurs identiques à Seerr (server/constants/media.ts)
 export const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 } as const;
 export const MediaStatus = { UNKNOWN: 1, PENDING: 2, PROCESSING: 3, PARTIALLY_AVAILABLE: 4, AVAILABLE: 5 } as const;
@@ -151,7 +153,20 @@ export const requestsApi = {
   /** arr (admin) : 'keep' = arrêter + retirer de Radarr / Sonarr en gardant les fichiers, 'files' = tout supprimer */
   remove: (s: Settings, id: string, arr?: 'keep' | 'files') =>
     serverCall<{ message?: string } | undefined>(s, `/api/requests/${id}${arr ? `?arr=${arr}` : ''}`, { method: 'DELETE' }),
-  options: (s: Settings, type: 'movie' | 'tv') => serverCall<ArrOptions>(s, `/api/arr/options?type=${type}`),
+  options: (s: Settings, type: 'movie' | 'tv') => {
+    const p = serverCall<ArrOptions>(s, `/api/arr/options?type=${type}`).then((o) => {
+      optionsCache[type] = o;
+      return o;
+    });
+    return p;
+  },
+  /** Dernière liste connue (dossiers / profils), pour afficher le choix tout de suite */
+  cachedOptions: (type: 'movie' | 'tv') => optionsCache[type] ?? null,
+  /** Précharge les dossiers dès l'ouverture d'une fiche */
+  warmOptions: (s: Settings, type: 'movie' | 'tv') => {
+    if (optionsCache[type]) return;
+    serverCall<ArrOptions>(s, `/api/arr/options?type=${type}`).then((o) => { optionsCache[type] = o; }).catch(() => {});
+  },
   users: (s: Settings) => serverCall<{ settings: AdminSettings; users: AdminUser[] }>(s, '/api/admin/users'),
   updateUser: (s: Settings, id: string, patch: Record<string, number | boolean | null>) =>
     serverCall(s, `/api/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(patch) }),

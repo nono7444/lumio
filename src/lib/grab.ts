@@ -67,6 +67,23 @@ async function pick(
 const isAnimeFolder = (p?: string | null) => Boolean(p && ANIME_RE.test(lastPart(p)));
 const SKIPPED = 'Pas de téléchargement : lecture en streaming seulement.';
 
+// Dossiers racine mis en cache : Radarr / Sonarr mettent parfois plusieurs secondes à les lister
+const rootCache = new Map<string, { at: number; list: ServerFolder[] }>();
+async function cachedRootFolders(svc: Parameters<typeof arr.rootFolders>[0]): Promise<ServerFolder[]> {
+  const key = svc.url;
+  const hit = rootCache.get(key);
+  const load = () =>
+    arr.rootFolders(svc).then((l: any) => {
+      rootCache.set(key, { at: Date.now(), list: l });
+      return l as ServerFolder[];
+    });
+  if (hit) {
+    if (Date.now() - hit.at > 10 * 60 * 1000) load().catch(() => {});
+    return hit.list;
+  }
+  return load().catch(() => []);
+}
+
 export async function grab(s: Settings, t: GrabTarget, opts: GrabOptions = {}): Promise<string | null> {
   if (!isManager(s)) return request(s, t);
 
@@ -75,7 +92,7 @@ export async function grab(s: Settings, t: GrabTarget, opts: GrabOptions = {}): 
     const existing = await radarr.byTmdb(s.radarr, t.tmdbId);
     if (existing) return existing.hasFile ? null : 'Déjà dans Radarr : le téléchargement suit son cours.';
     if (!arrReady(s.radarr)) return null;
-    const [details, folders] = await Promise.all([tmdb.movie(s, t.tmdbId), arr.rootFolders(s.radarr).catch(() => [])]);
+    const [details, folders] = await Promise.all([tmdb.movie(s, t.tmdbId), cachedRootFolders(s.radarr)]);
     const folder = await pick(opts, 'movie', details, folders, s.radarr.rootFolderPath);
     if (folder === null) return opts.streaming ? SKIPPED : null;
     await radarr.add(s.radarr, t.tmdbId, { rootFolderPath: folder });
@@ -98,7 +115,7 @@ export async function grab(s: Settings, t: GrabTarget, opts: GrabOptions = {}): 
     return missing.length === 1 ? `Saison ${missing[0]} envoyée à Sonarr.` : `${missing.length} saisons envoyées à Sonarr.`;
   }
   if (!arrReady(s.sonarr)) return null;
-  const folders = await arr.rootFolders(s.sonarr).catch(() => []);
+  const folders = await cachedRootFolders(s.sonarr);
   const folder = await pick(opts, 'tv', tv, folders, s.sonarr.rootFolderPath);
   if (folder === null) return opts.streaming ? SKIPPED : null;
   await sonarr.add(s.sonarr, tvdb, wanted, { rootFolderPath: folder, seriesType: isAnimeFolder(folder) ? 'anime' : undefined });

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.206.0';
+const VERSION = '3.207.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -489,13 +489,41 @@ async function arr(kind, p, init = {}) {
   }
 }
 
+// Cache des dossiers / profils Radarr-Sonarr : /rootfolder est lent (Radarr scanne les dossiers non liés).
+// On répond tout de suite avec la dernière liste connue et on la rafraîchit en arrière-plan.
+const arrMetaCache = new Map();
+function arrMetaCached(key, load, maxAge = 10 * 60 * 1000) {
+  const hit = arrMetaCache.get(key);
+  const refresh = () => {
+    if (hit && hit.loading) return hit.loading;
+    const loading = load().then((v) => { arrMetaCache.set(key, { at: Date.now(), value: v }); return v; })
+      .catch((e) => { const h = arrMetaCache.get(key); if (h) h.loading = null; throw e; });
+    if (hit) hit.loading = loading; else arrMetaCache.set(key, { at: 0, value: null, loading });
+    return loading;
+  };
+  if (hit && hit.value) {
+    if (Date.now() - hit.at > maxAge) refresh().catch(() => {});
+    return Promise.resolve(hit.value);
+  }
+  return (hit && hit.loading) || refresh();
+}
+function arrMetaWarm() {
+  if (autoOn()) return;
+  for (const k of ['radarr', 'sonarr']) {
+    arrMetaCached(`rf:${k}`, () => arr(k, '/rootfolder'), 0).catch(() => {});
+    arrMetaCached(`qp:${k}`, () => arr(k, '/qualityprofile'), 0).catch(() => {});
+  }
+}
+setTimeout(arrMetaWarm, 20 * 1000);
+setInterval(arrMetaWarm, 5 * 60 * 1000);
+
 async function folders(kind) {
   if (autoOn()) {
     const list = autoFolderChoices(kind);
     const def = (autoCfg().folders || {})[kind === 'radarr' ? 'movie' : 'tv'];
     return { folders: list.map((f) => ({ path: f.path, accessible: true })), default: (list.find((f) => f.path === def) || list[0] || {}).path || null };
   }
-  const list = await arr(kind, '/rootfolder');
+  const list = await arrMetaCached(`rf:${kind}`, () => arr(kind, '/rootfolder'));
   const c = arrConfig(kind);
   // Ordre de préférence : Films d'abord (Kids en dernier) ; pour les séries, Séries puis Animés
   const last = (p2) => String(p2).replace(/\/+$/, '').split('/').pop().toLowerCase();
@@ -527,7 +555,7 @@ async function profiles(kind) {
     const name = `Lumio Auto · FR ${pf.resolution}p${pf.h265 === 'required' ? ' H.265' : ''}`;
     return { profiles: [{ id: 1, name }], default: 1, locked: { id: 1, name } };
   }
-  const list = await arr(kind, '/qualityprofile');
+  const list = await arrMetaCached(`qp:${kind}`, () => arr(kind, '/qualityprofile'));
   const c = arrConfig(kind);
   const lockName = normName(lockedProfileName(kind));
   const locked = lockName ? list.find((p) => normName(p.name) === lockName) : null;

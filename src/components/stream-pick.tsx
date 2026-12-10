@@ -1,6 +1,6 @@
 // Fiche (admin) : bouton « Streaming » pleine largeur, visible même si le titre est sur le serveur.
-// Un appui : (série) saison + épisode, puis 1080p ou 4K → liste des liens (comme WAStream dans Stremio) :
-// qualité, format, langue et d'où vient le lien (TorBox / AllDebrid). Un appui sur un lien lance la lecture.
+// Un appui : (série) saison + épisode, puis 1080p ou 4K → le meilleur lien se lance tout seul
+// (IPTV d'abord, puis TorBox / AllDebrid) ; si un lien refuse de s'ouvrir, on essaie le suivant.
 // Le lien 1080p est préparé dès l'ouverture de la fiche, pour démarrer tout de suite.
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -112,11 +112,13 @@ export function StreamPick({
         ...(type === "tv" ? { season: se.s, episode: se.e } : {}),
       })
       .then((r) => {
-        setSources(r.sources);
-        // Trouvé dans l'abonnement IPTV : lancé directement, sans choisir
+        // Plus de choix : le meilleur lien (IPTV d'abord, sinon le premier de la liste) part tout de suite,
+        // et si un lien refuse de s'ouvrir on passe au suivant
         const auto = r.autoplay ? r.sources.find((x) => x.id === r.autoplay) : null;
-        if (auto) {
-          play(auto);
+        const order = auto ? [auto, ...r.sources.filter((x) => x !== auto)] : r.sources;
+        setSources([]);
+        if (order.length) {
+          play(order[0], order.slice(1));
           return;
         }
         if (!r.sources.length)
@@ -129,8 +131,7 @@ export function StreamPick({
       .catch((e: any) => setError(e?.message ?? String(e)));
   };
 
-  const play = (src: StreamSource) => {
-    tap();
+  const play = (src: StreamSource, rest: StreamSource[] = []) => {
     setOpening(src.id);
     watchNowApi
       .pick(settings, src.id)
@@ -156,6 +157,7 @@ export function StreamPick({
         });
       })
       .catch((e: any) => {
+        if (rest.length) return play(rest[0], rest.slice(1));
         setOpening(null);
         setError(e?.message ?? String(e));
       });
@@ -205,52 +207,17 @@ export function StreamPick({
             {quality ? (
               <View style={{ gap: 8 }}>
                 <Text style={styles.label}>
-                  Liens {quality === 2160 ? "4K" : "1080p"}
+                  {quality === 2160 ? "4K" : "1080p"}
                 </Text>
-                {sources == null && !error ? (
+                {!error ? (
                   <View style={styles.wait}>
                     <ActivityIndicator color={C.text} />
                     <Text style={styles.waitText}>
-                      Recherche dans TorBox, AllDebrid et sur les sites…
+                      {opening ? "Lancement de la lecture…" : "Recherche du meilleur lien…"}
                     </Text>
                   </View>
                 ) : null}
                 {error ? <Text style={styles.waitText}>{error}</Text> : null}
-                {sources?.length ? (
-                  <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 8 }}>
-                    {sources.map((src) => (
-                      <Pressable
-                        key={src.id}
-                        disabled={!!opening}
-                        onPress={() => play(src)}
-                        style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
-                        accessibilityLabel={[src.res, src.lang, src.via].filter(Boolean).join(", ")}
-                      >
-                        <Text style={styles.res}>{src.res ?? "?"}</Text>
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={styles.lang}>{src.lang ?? "Langue ?"}</Text>
-                          {src.format ? (
-                            <Text style={styles.fmt} numberOfLines={1}>
-                              {src.format}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <View style={{ alignItems: "flex-end", gap: 2 }}>
-                          {opening === src.id ? (
-                            <ActivityIndicator color={C.text} />
-                          ) : (
-                            <Text style={styles.via}>{src.via}</Text>
-                          )}
-                          {src.site ? (
-                            <Text style={styles.fmt} numberOfLines={1}>
-                              {src.site}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                ) : null}
               </View>
             ) : null}
             {!quality && type === "tv" && seasons.length ? (

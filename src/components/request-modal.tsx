@@ -96,14 +96,24 @@ export function RequestModal({
       .me(settings)
       .then(setMe)
       .catch(() => {});
+    const cached = requestsApi.cachedOptions(target.type);
+    if (cached) {
+      setOpts(cached);
+      setFolder(suggestFolder(cached.folders, target.flavor, cached.default));
+      setProfile(cached.defaultProfile);
+    }
     requestsApi
       .options(settings, target.type)
       .then((o) => {
+        if (cached) {
+          setOpts(o);
+          return;
+        }
         setOpts(o);
         setFolder(suggestFolder(o.folders, target.flavor, o.default));
         setProfile(o.defaultProfile);
       })
-      .catch(() => setOpts(null));
+      .catch(() => { if (!cached) setOpts(null); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 

@@ -205,6 +205,8 @@ export default function MediaScreen() {
   const streamOk = streamSt.ok;
   useEffect(() => {
     if (!settings.chatUrl) return;
+    // Dossiers de téléchargement préchargés : le choix automatique est prêt avant l'appui
+    requestsApi.warmOptions(settings, isTv ? "tv" : "movie");
     requestsApi
       .media(settings, isTv ? "tv" : "movie", Number(id))
       .then(

@@ -6,6 +6,10 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Nouvelle animation de lancement : le logo Lumio plonge vers l'écran dans un éventail de rubans de lumière.
+- Télécharger : le dossier (Films, Animés, Kids…) est choisi instantanément, les dossiers sont préparés dès l'ouverture de la fiche.
+- Streaming : 1080p ou 4K lance directement le meilleur lien, sans liste à choisir (si un lien ne marche pas, le suivant est essayé).
+
 ## 1.0.272 — 9 décembre 2026
 
 - Onglet IPTV : « VPN principal / VPN dédié » par membre — un deuxième conteneur Gluetun (gluetun2, autre pays) pour un membre dont le fournisseur refuse l'adresse du premier VPN (serveur 3.206.0).
