@@ -11,6 +11,7 @@ import { toast } from '@/components/toast';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { Button, ScreenTitle, SegChip, tap } from '@/components/ui';
 import { UniverseSwitch } from '@/components/universe-switch';
+import { LiveDeck } from '@/components/live-deck';
 import { C, R, TAB_SPACE } from '@/constants/theme';
 import {
   channelStreams,
@@ -606,6 +607,36 @@ export default function Live() {
           <Button title="Ajouter une source" icon="add" onPress={() => router.push('/live-sources')} />
         </View>
       </View>
+    );
+
+  // Source du serveur Lumio sur téléphone : interface « deck » (components/live-deck.tsx)
+  if (fromServer && !Platform.isTV)
+    return (
+      <LiveDeck
+        all={ALL}
+        categories={[
+          ...(hasFav ? [{ id: 'Favoris', label: 'Favoris', count: byLang.filter((t) => favs.has(t.c.key)).length }] : []),
+          ...groups.map((g) => ({ id: g, label: g === ALL ? 'Tout' : g, count: g === ALL ? byTheme.length : byTheme.filter((t) => t.c.group === g).length })),
+        ]}
+        selectedCategory={theme === 'fav' ? 'Favoris' : group}
+        onCategory={(id) => {
+          if (id === 'Favoris') {
+            setTheme('fav');
+            setGroup(ALL);
+          } else {
+            setTheme('all');
+            setGroup(id);
+          }
+        }}
+        channels={shown}
+        nowOf={nowOf}
+        isFav={isFav}
+        opening={opening}
+        onPlay={(e, v) => play(e, v)}
+        onLong={toggleFav}
+        onMatches={() => router.navigate('/matches')}
+        loading={channels == null}
+      />
     );
 
   return (
