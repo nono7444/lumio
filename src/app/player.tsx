@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CastIcon, CastingScreen, guessContentType, useCasting } from '@/components/players/cast';
 import { MpvPlayer } from '@/components/players/mpv-player';
 import { NativePlayer } from '@/components/players/native-player';
-import { LoadingMark } from '@/components/loading-mark';
+import { PlayerIntro } from '@/components/player-intro';
 import { STREAMING_REMOVED } from '@/components/quality-menu';
 import { Toasts, toast } from '@/components/toast';
 import { GOOGLE_COLORS, GoogleSpinner } from '@/components/google-spinner';
@@ -152,9 +152,7 @@ function StreamResolve({ raw, onReady }: { raw: Params; onReady: (p: Params) => 
             <Ionicons name="alert-circle-outline" size={40} color="#fff" />
             <Text style={{ color: '#fff', fontSize: 15, textAlign: 'center', lineHeight: 21 }}>{failure}</Text>
           </View>
-        ) : (
-          <LoadingMark from={Number(raw.veil) || 0} levelRef={level} />
-        )}
+        ) : null}
       </View>
       {!Platform.isTV ? (
         <Pressable onPress={() => router.back()} hitSlop={12} style={[styles.veilClose, { top: insets.top + 8 }]}>
@@ -414,7 +412,10 @@ function PlayerInner({ p }: { p: Params }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
 
-  // Voile de chargement (même fond, même logo que l'écran précédent) qui s'efface en fondu quand la vidéo démarre
+  // Intro Lumio (comme sur Lumio TV) avant un film ou un épisode — pas pour l'IPTV, Twitch, les bandes-annonces
+  // ni l'épisode suivant enchaîné tout seul. La vidéo se charge derrière en pause et démarre à la fin.
+  const [intro, setIntro] = useState(!iptv && !p.twitch && !p.audio && !Number(p.autoCount));
+  // Voile de chargement (fond flouté) qui s'efface en fondu quand la vidéo démarre
   const [shown, setShown] = useState(false);
   const veil = useRef(new Animated.Value(1)).current;
   const [veilGone, setVeilGone] = useState(false);
@@ -702,6 +703,7 @@ function PlayerInner({ p }: { p: Params }) {
             statsInfo={statsInfo}
             subtitleFinder={subtitleFinder}
             segments={segments}
+            hold={intro}
             onPip={
               Platform.OS === 'ios' && !p.audio
                 ? () => {
@@ -715,6 +717,7 @@ function PlayerInner({ p }: { p: Params }) {
           <NativePlayer
             key={`native-${attempt}`}
             segments={segments}
+            hold={intro}
             uri={source.uri}
             headers={source.headers}
             isHls={source.isHls}
@@ -737,9 +740,6 @@ function PlayerInner({ p }: { p: Params }) {
         <Animated.View pointerEvents={shown ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, { opacity: veil, backgroundColor: '#000' }]}>
           {p.backdrop ? <Image source={{ uri: p.backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} /> : null}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
-          <View style={styles.center}>
-            <LoadingMark from={Number(p.veil) || 0} done={shown} />
-          </View>
           {!Platform.isTV ? (
             <Pressable onPress={() => router.back()} hitSlop={12} style={[styles.veilClose, { top: insets.top + 8 }]}>
               <Ionicons name="close" size={24} color="#fff" />
@@ -747,6 +747,8 @@ function PlayerInner({ p }: { p: Params }) {
           ) : null}
         </Animated.View>
       ) : null}
+
+      {intro && !error && !casting ? <PlayerIntro onDone={() => setIntro(false)} /> : null}
 
       {error && (
         <View style={[styles.center, { backgroundColor: 'rgba(0,0,0,0.9)', padding: 28 }]}>

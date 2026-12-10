@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.207.0';
+const VERSION = '3.208.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8856,6 +8856,26 @@ function iptvStop(id) {
   try { s.up?.destroy(); } catch {}
   for (const c of s.clients) c.end();
 }
+/** Même chaîne en qualité plus basse (« TF1 FHD » → « TF1 HD » → « TF1 SD »), ou null. */
+function iptvLighter(list, ch) {
+  if (!ch) return null;
+  const rank = (n) => (/\b(4k|uhd|2160)\b/i.test(n) ? 4 : /\b(fhd|1080p?)\b/i.test(n) ? 3 : /\b(sd|lq|480p?|576p?)\b/i.test(n) ? 1 : 2);
+  const base = (n) =>
+    String(n)
+      .toLowerCase()
+      .replace(/^\s*[a-z]{2,3}\s*[-:|]\s*/, '')
+      .replace(/\b(4k|uhd|2160p?|fhd|1080p?|hd|720p?|sd|lq|480p?|576p?|hevc|h265|raw|backup|vip)\b/g, '')
+      .replace(/[^a-z0-9+]+/g, '');
+  const b = base(ch.name);
+  const r = rank(ch.name);
+  let best = null;
+  for (const c of list.channels) {
+    if (c.id === ch.id || base(c.name) !== b) continue;
+    const rc = rank(c.name);
+    if (rc < r && (!best || rc > rank(best.name))) best = c;
+  }
+  return best;
+}
 /** Routes sans jeton Jellyfin (liste et flux, par lien signé). */
 async function iptvRelayRoutes(req, res, p) {
   const m = p.match(/^\/api\/iptv\/r\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\/(playlist\.m3u|all\.m3u|c\/([0-9a-f]{12})(\.ts|\/warm|\/state))$/);
@@ -8908,7 +8928,7 @@ async function iptvRelayRoutes(req, res, p) {
     }
     return true;
   }
-  const id = m[3];
+  let id = m[3];
   // Avancement de la réserve (pour l'animation de chargement des applis)
   if (m[4] === '/state') {
     const st = iptvStreams.get(id);
@@ -8918,6 +8938,14 @@ async function iptvRelayRoutes(req, res, p) {
     return true;
   }
   const list = await iptvLoad(false);
+  // Secours débit (Lumio TV) : ?lite=1 → même chaîne en version plus légère (FHD → HD → SD) si la liste en a une
+  if (new URL(req.url, 'http://x').searchParams.get('lite') === '1') {
+    const alt = iptvLighter(list, list.byId.get(id));
+    if (alt) {
+      console.log(`Live TV : débit trop faible, « ${list.byId.get(id).name} » → « ${alt.name} »`);
+      id = alt.id;
+    }
+  }
   const ch = list.byId.get(id);
   if (!ch) {
     send(res, 404, { error: 'Chaîne introuvable (recharge la liste)' });
@@ -9054,7 +9082,9 @@ async function iptvRelayRoutes(req, res, p) {
   req.on('close', () => (gone = true));
   const t0 = Date.now();
   s.waiting = (s.waiting || 0) + 1;
-  while (!gone && iptvStreams.get(id) === s && (!s.firstAt || Date.now() - s.firstAt < want) && Date.now() - t0 < want + 15000) {
+  // Ouverture directe : on attend seulement les premières données de la chaîne (plus de réserve de 15 s avant l'image).
+  // Si la chaîne tournait déjà, sa réserve en mémoire part d'un coup et sert de coussin.
+  while (!gone && iptvStreams.get(id) === s && !s.firstAt && Date.now() - t0 < want + 15000) {
     res.write(TS_NULL);
     await new Promise((r) => setTimeout(r, 1000));
   }

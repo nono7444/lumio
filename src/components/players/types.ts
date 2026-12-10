@@ -29,6 +29,8 @@ export type PlayerProps = {
   subtitleFinder?: SubtitleFinder;
   /** Intro, récap, générique détectés par Jellyfin (extension « Intro Skipper ») : bouton « Passer » */
   segments?: SkipSegment[];
+  /** Intro Lumio en cours : la vidéo se charge mais reste en pause jusqu'à la fin de l'intro */
+  hold?: boolean;
 };
 
 export type SkipSegment = { type: 'intro' | 'recap' | 'outro' | 'preview'; start: number; end: number };

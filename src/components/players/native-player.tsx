@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PlayerProps } from './types';
 
 /** Lecteur natif du téléphone (AVPlayer / ExoPlayer) avec ses contrôles système. */
-export function NativePlayer({ uri, headers, isHls, title, subtitle, startAt, onTime, onReady, onError, onClose, onEnded, extra, statsInfo, autoPip, segments }: PlayerProps) {
+export function NativePlayer({ uri, headers, isHls, title, subtitle, startAt, onTime, onReady, onError, onClose, onEnded, extra, statsInfo, autoPip, segments, hold }: PlayerProps) {
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const seeked = useRef(false);
@@ -19,6 +19,14 @@ export function NativePlayer({ uri, headers, isHls, title, subtitle, startAt, on
   // Remplir l'écran (recadrage) pour supprimer les bandes noires
   const [fill, setFill] = useState(false);
 
+  const holdRef = useRef(!!hold);
+  useEffect(() => {
+    const was = holdRef.current;
+    holdRef.current = !!hold;
+    if (hold) player.pause();
+    else if (was) player.play();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hold]);
   const player = useVideoPlayer(null, (pl) => {
     pl.timeUpdateEventInterval = 1;
     pl.staysActiveInBackground = true;
@@ -40,7 +48,9 @@ export function NativePlayer({ uri, headers, isHls, title, subtitle, startAt, on
         contentType: isHls || /\.m3u8(\?|$)/i.test(uri) ? 'hls' : 'auto',
         metadata: { title: title ?? 'Lumio', artist: subtitle || undefined },
       })
-      .then(() => player.play())
+      .then(() => {
+        if (!holdRef.current) player.play();
+      })
       .catch((e) => onError(e?.message ?? String(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uri]);

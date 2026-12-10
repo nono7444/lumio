@@ -25,7 +25,7 @@ function trackLabel(t: TrackInfo) {
 }
 
 /** Lecteur mpv avec contrôles maison (lecture, barre de progression, pistes, vitesse, zoom). */
-export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onReady, onError, onClose, onEnded, extra, statsInfo, onPip, audioUri, subtitleFinder, segments }: PlayerProps) {
+export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onReady, onError, onClose, onEnded, extra, statsInfo, onPip, audioUri, subtitleFinder, segments, hold }: PlayerProps) {
   const insets = useSafeAreaInsets();
   const ref = useRef<ExpoMpvViewRef>(null);
   const [source, setSource] = useState<string | undefined>();
@@ -278,7 +278,7 @@ export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onRe
       <ExpoMpvView
         ref={ref}
         source={source}
-        paused={paused}
+        paused={paused || !!hold}
         speed={SPEEDS[speedIdx]}
         style={StyleSheet.absoluteFill}
         onLoad={({ nativeEvent }) => {

@@ -7,10 +7,9 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import '@/lib/web-dialogs';
-import { AnimatedSplash } from '@/components/animated-splash';
 import { FolderPickerHost } from '@/components/folder-picker';
 import { Toasts } from '@/components/toast';
 import { UpdateBanner } from '@/components/update-banner';
@@ -91,10 +90,11 @@ function Root() {
   );
 }
 
-/** Logo animé au lancement. */
+/** Lancement : simple écran noir le temps de lire les réglages (plus d'animation). */
 function LaunchOverlays() {
   const { ready } = useSettings();
-  return <AnimatedSplash ready={ready} />;
+  if (ready) return null;
+  return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, backgroundColor: '#000' }} />;
 }
 
 export default function RootLayout() {

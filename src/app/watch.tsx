@@ -6,7 +6,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { LoadingMark } from '@/components/loading-mark';
 import { toast, Toasts } from '@/components/toast';
 import { Button, Fade } from '@/components/ui';
 import { C } from '@/constants/theme';
@@ -188,10 +187,7 @@ export default function Watch() {
             <Text style={styles.msg}>{failure}</Text>
             <Button title="Fermer" variant="glass" onPress={() => router.back()} style={{ alignSelf: 'stretch' }} />
           </View>
-        ) : (
-          // Chargement sans texte : le symbole Lumio se remplit
-          <LoadingMark label={step} levelRef={level} />
-        )}
+        ) : null}
       </View>
 
       <Pressable onPress={() => router.back()} hitSlop={12} style={[styles.close, { top: insets.top + 8 }]}>
