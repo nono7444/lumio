@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.214.0 : quand AllDebrid refuse un lien, l'erreur dit en français ce qui ne va pas et quel hébergeur est en cause (1fichier, Uptobox, Rapidgator…).
 - Intro plus légère (720p) qui finit en fondu au noir, puis le film apparaît en douceur (fondu d'une seconde) au lieu d'une coupure.
 
 ## 1.0.279 — 11 décembre 2026

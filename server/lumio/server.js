@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.213.0';
+const VERSION = '3.214.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2750,7 +2750,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Lien hébergeur / AllDebrid → lien direct (attend les liens « différés »). */
 async function unlockLink(link, job) {
-  const d = await ad('/v4/link/unlock', { link });
+  // Hébergeur du lien (1fichier, Uptobox, Rapidgator…) : affiché dans l'erreur pour savoir lequel ne passe pas
+  const host = (() => {
+    try {
+      return new URL(link).hostname.replace(/^www\./, '');
+    } catch {
+      return '';
+    }
+  })();
+  let d;
+  try {
+    d = await ad('/v4/link/unlock', { link });
+  } catch (e) {
+    const msg = String(e.message || e)
+      .replace(/This link is not available on the file hoster website/i, 'fichier supprimé ou indisponible chez l’hébergeur')
+      .replace(/This host is not supported|Host unsupported/i, 'hébergeur non pris en charge par AllDebrid')
+      .replace(/Link is dead|link_dead/i, 'lien mort');
+    console.log(`AllDebrid : ${host || 'lien'} refusé — ${msg}`);
+    throw new HttpError(502, `${msg}${host ? ` (hébergeur : ${host})` : ''}`);
+  }
   if (d.link) return { url: d.link, name: d.filename, size: d.filesize };
   if (d.delayed) {
     for (let i = 0; i < 120 && !job.cancelled; i++) {
