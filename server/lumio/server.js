@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.212.0';
+const VERSION = '3.213.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8399,7 +8399,8 @@ async function iptvGuide(group) {
   // Clé sans accents ni signes (« W9 », « W9 ᴴᴰ », « W 9 » = la même chaîne) : une seule carte par chaîne
   for (const ch of list.fr) {
     const k = xmltvKey(iptvDesup(ch.base));
-    if (ch.group !== group || !k || pick.has(k)) continue;
+    // Pas les chaînes décalées (« TF1 +1 ») : même programme qu'une heure plus tôt, elles doublaient les cartes
+    if (ch.group !== group || !k || pick.has(k) || /\+\s*1\b/.test(ch.base)) continue;
     const sid = (String(ch.url).match(/\/live\/[^/]+\/[^/]+\/(\d+)/) || [])[1];
     if (sid) pick.set(k, { ch, sid });
   }

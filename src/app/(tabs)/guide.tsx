@@ -90,8 +90,12 @@ export default function GuideRoute() {
           <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.88)']} style={StyleSheet.absoluteFill} />
           {/* Logo de la chaîne en pastille blanche, et l'état (direct / heure) */}
           <View style={styles.topRow}>
+            {/* Logo et nom de la chaîne (« TF1 », « TF1 Séries Films »… même logo, chaînes différentes) */}
             <View style={styles.logoPill}>
-              {c.logo ? <Image source={{ uri: c.logo }} style={styles.pillLogo} contentFit="contain" /> : <Text style={styles.pillText}>{c.name}</Text>}
+              {c.logo ? <Image source={{ uri: c.logo }} style={styles.pillLogo} contentFit="contain" /> : null}
+              <Text style={styles.pillText} numberOfLines={1}>
+                {c.name}
+              </Text>
             </View>
             {live ? (
               <View style={styles.liveBadge}>
@@ -200,9 +204,9 @@ const styles = StyleSheet.create({
   heroEmpty: { backgroundColor: '#1B1D26', alignItems: 'center', justifyContent: 'center' },
   heroLogo: { width: '40%', height: '40%', opacity: 0.9 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12 },
-  logoPill: { height: 32, minWidth: 54, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  pillLogo: { width: 52, height: 22 },
-  pillText: { color: '#000', fontWeight: '900', fontSize: 12 },
+  logoPill: { height: 32, minWidth: 54, maxWidth: '62%', paddingHorizontal: 10, gap: 8, flexDirection: 'row', borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  pillLogo: { width: 44, height: 22 },
+  pillText: { color: '#000', fontWeight: '900', fontSize: 12, flexShrink: 1 },
   liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: '#E5281F' },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#fff' },
   liveText: { color: '#fff', fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
