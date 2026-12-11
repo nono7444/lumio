@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.216.0';
+const VERSION = '3.217.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8577,6 +8577,54 @@ async function iptvGuide(group) {
   await Promise.race([Promise.all(Array.from({ length: 4 }, imgWorker)), new Promise((r) => setTimeout(r, 8000))]);
   return { groups, channels: out };
 }
+// Programme TV d'un abonnement perso : sa liste triée (même tri que le serveur) + le guide xmltvfr.fr et les images TMDB.
+// Le fournisseur n'est pas sollicité pour le guide (une seule connexion, et il bloque vite).
+const personalSource = (user) => (user?.id ? (liveSources[user.id] || []).find((x) => x.kind !== 'stremio' && iptvXtreamFrom(x.url)) : null);
+async function personalGuide(user, group, reqB) {
+  const src = personalSource(user);
+  const lines = await personalM3u(user.id, iptvXtreamFrom(src.url), src.vpn ? userVpnProxy(user.id) : null);
+  const chans = [];
+  for (let i = 1; i < lines.length - 1; i += 2) {
+    const inf = lines[i];
+    chans.push({
+      name: inf.slice(inf.lastIndexOf(',') + 1),
+      group: (inf.match(/group-title="([^"]*)"/) || [])[1] || 'Autres',
+      logo: (inf.match(/tvg-logo="([^"]*)"/) || [])[1] || null,
+      // Flux du membre : par le VPN du serveur si sa source passe par lui, sinon direct chez son fournisseur
+      url: src.vpn ? vpnLink(reqB, user.id, lines[i + 1]) : lines[i + 1],
+    });
+  }
+  const groups = [...new Set(chans.filter((c) => c.group !== '4K').map((c) => c.group))];
+  const now = Date.now();
+  await Promise.race([xmltvLoad(), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
+  const paris = (t) => {
+    const [h, m] = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date(t)).split(':').map(Number);
+    return h * 60 + m;
+  };
+  const pick = new Map();
+  for (const c of chans) {
+    const base = c.name.split(' · ')[0].trim();
+    const k = xmltvKey(iptvDesup(base));
+    if (c.group !== group || !k || pick.has(k) || /\+\s*1\b/.test(base)) continue;
+    pick.set(k, { ...c, base });
+  }
+  const out = [...pick.values()].slice(0, 60).map((c) => {
+    const progs = (xmltvFor(c.base) || []).filter((x) => x.end > now).map((x) => ({ ...x }));
+    const prime = progs.find((x) => x.start > now - 3600e3 && paris(x.start) >= 20 * 60 + 45 && paris(x.start) <= 21 * 60 + 30 && x.end - x.start >= 40 * 60e3) || null;
+    return { id: c.base, name: c.base, logo: c.logo, url: c.url, progs: progs.slice(0, 8), prime };
+  });
+  const want = [];
+  for (const c of out) for (const x of [c.progs[0], c.progs[1], c.prime]) if (x && !x.img && !want.includes(x)) want.push(x);
+  let k = 0;
+  const imgWorker = async () => {
+    while (k < want.length) {
+      const x = want[k++];
+      x.img = await guideImage(x.title);
+    }
+  };
+  await Promise.race([Promise.all(Array.from({ length: 4 }, imgWorker)), new Promise((r) => setTimeout(r, 8000))]);
+  return { groups, channels: out, personal: true };
+}
 // ——— Football : tous les matchs du jour (ESPN, gratuit et sans clé) + la chaîne française qui les diffuse (livefoot.fr) ———
 const FOOT_LEAGUES = [
   ['fra.1', 'Ligue 1'], ['fra.2', 'Ligue 2'], ['fra.coupe_de_france', 'Coupe de France'],
@@ -9509,6 +9557,14 @@ async function iptvRelayRoutes(req, res, p) {
 }
 /** Routes admin (avec jeton) : configurer la source IPTV du serveur. */
 async function iptvAdminRoutes(req, res, p, user) {
+  // Programme TV d'un abonnement perso (membre sans l'IPTV du serveur, ou source perso choisie sur la TV)
+  if (p === '/api/iptv/guide' && req.method === 'GET') {
+    const sp = new URL(req.url, 'http://x').searchParams;
+    if ((sp.get('src') === 'perso' || !iptvAllowed(user)) && personalSource(user)) {
+      send(res, 200, await personalGuide(user, sp.get('group') || 'Généralistes', reqBase(req)));
+      return true;
+    }
+  }
   if ((p === '/api/iptv/matches' || p === '/api/iptv/guide') && req.method === 'GET' && !iptvAllowed(user)) {
     send(res, 200, p === '/api/iptv/guide' ? { channels: [], restricted: true } : { at: null, info: null, matches: [], restricted: true });
     return true;
