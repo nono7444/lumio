@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.210.0';
+const VERSION = '3.211.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8395,10 +8395,12 @@ async function iptvGuide(group) {
   const groups = [...new Set(list.fr.filter((ch) => ch.group !== '4K').map((ch) => ch.group))];
   // Une version par chaîne (la meilleure, déjà en premier), dans l'ordre de la liste (TNT pour les généralistes)
   const pick = new Map();
+  // Clé sans accents ni signes (« W9 », « W9 ᴴᴰ », « W 9 » = la même chaîne) : une seule carte par chaîne
   for (const ch of list.fr) {
-    if (ch.group !== group || pick.has(ch.base.toLowerCase())) continue;
+    const k = xmltvKey(iptvDesup(ch.base));
+    if (ch.group !== group || !k || pick.has(k)) continue;
     const sid = (String(ch.url).match(/\/live\/[^/]+\/[^/]+\/(\d+)/) || [])[1];
-    if (sid) pick.set(ch.base.toLowerCase(), { ch, sid });
+    if (sid) pick.set(k, { ch, sid });
   }
   const chans = [...pick.values()].slice(0, 60);
   const api = `${x.server}/player_api.php?username=${encodeURIComponent(x.user)}&password=${encodeURIComponent(x.pass)}`;

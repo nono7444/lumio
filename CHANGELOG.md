@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Matchs au design de la Live TV : fond « Stage », titre « Matchs ‹ À la télé · N matchs », cartes avec l'heure (ou EN DIRECT) à gauche, les deux équipes l'une sous l'autre avec leur score, la compétition, et les chaînes (la première en vert) ; mes équipes en vert.
+- Serveur 3.211.0 : plus de chaînes en double dans le Programme.
 - Serveur 3.210.0 : catégorie Sport rangée (beIN, Canal+, RMC, Eurosport, L'Équipe, DAZN… dans cet ordre ; plus de séparateurs « ##### », de chaînes étrangères, ni de beIN films / dessins animés ; versions « FRANCE ᴴᴰ / ᴿᴬᵂ / ULTRA » réunies avec la bonne qualité) et chaînes qui ne marchent pas vérifiées chaque nuit puis cachées.
 - Serveur 3.209.0 : programme TV complété par le guide gratuit xmltvfr.fr (mis à jour chaque jour) — beaucoup moins de « Programme indisponible », avec images et résumés.
 ## 1.0.276 — 10 décembre 2026

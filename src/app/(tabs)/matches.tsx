@@ -9,8 +9,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { toast } from '@/components/toast';
 import { FocusPressable as Pressable } from '@/components/tv';
-import { ScreenTitle, SegChip, tap } from '@/components/ui';
+import { SegChip, tap } from '@/components/ui';
 import { UniverseSwitch } from '@/components/universe-switch';
+import { S, StageBackground, StageLive, StageTag, StageTitle, StageTool } from '@/components/stage';
+import { LinearGradient } from 'expo-linear-gradient';
 import { C, R, TAB_SPACE } from '@/constants/theme';
 import { cachedMatches, favSide, loadMatches, loadTeams, sportIcon, teamKey, type Match, type MatchChannel, type MatchInfo, type TeamEntry } from '@/lib/matches';
 import { useSettings, type FavTeam } from '@/lib/settings';
@@ -108,116 +110,147 @@ export default function MatchesRoute() {
     });
   };
 
-  const teamLine = (name: string, logo: string | null | undefined, id: string | null | undefined, m: Match, right = false) => {
+  // Une équipe : écusson, nom (★ en vert si favorite) ; toucher = ajouter / retirer de mes équipes
+  const teamLine = (name: string, logo: string | null | undefined, id: string | null | undefined, m: Match) => {
     const fav = isFavTeam(id, name);
     return (
       <Pressable
         onPress={() => toggleTeam({ id: id || `name:${teamKey(name)}`, name, logo: logo ?? null, sport: m.sport })}
         hitSlop={4}
-        style={[styles.team, right && { justifyContent: 'flex-end' }]}
+        style={styles.team}
         accessibilityLabel={fav ? `Retirer ${name} de mes équipes` : `Ajouter ${name} à mes équipes`}>
-        {!right && logo ? <Image source={{ uri: logo }} style={styles.crest} contentFit="contain" /> : null}
-        {right && fav ? <Ionicons name="star" size={12} color={C.warning} /> : null}
-        <Text style={[styles.title, right && { textAlign: 'right' }, fav && { color: C.warning }]} numberOfLines={1}>
+        <View style={styles.crestBox}>{logo ? <Image source={{ uri: logo }} style={styles.crest} contentFit="contain" /> : <Text style={{ fontSize: 13 }}>{sportIcon(m.sport)}</Text>}</View>
+        <Text style={[styles.title, fav && { color: S.accent }]} numberOfLines={1}>
           {name}
         </Text>
-        {!right && fav ? <Ionicons name="star" size={12} color={C.warning} /> : null}
-        {right && logo ? <Image source={{ uri: logo }} style={styles.crest} contentFit="contain" /> : null}
+        {fav ? <Ionicons name="heart" size={12} color={S.accent} /> : null}
       </Pressable>
     );
   };
+  // Score « 2 - 1 » → [2, 1] pour l'afficher en face de chaque équipe
+  const scores = (m: Match) => {
+    const g = (m.score ?? '').match(/(\d+)\D+(\d+)/);
+    return g ? [g[1], g[2]] : null;
+  };
 
-  const card = (m: Match) => (
-    <View key={m.id} style={[styles.card, favSide(m, teams) && styles.cardFav]}>
-      <View style={styles.row}>
-        <Text style={[styles.hour, m.live && { color: C.danger }, m.done && { color: C.textDim }]}>
-          {m.live ? `● DIRECT${m.clock ? ` · ${m.clock}` : ''}` : m.done ? `Terminé · ${m.hour}` : m.hour}
-        </Text>
-        <Text style={styles.sport} numberOfLines={1}>
-          {sportIcon(m.sport)} {m.comp || m.sport}
-        </Text>
-      </View>
-      {m.home && m.away ? (
-        <View style={styles.teams}>
-          {teamLine(m.home, m.homeLogo, m.homeId, m)}
-          <Text style={[styles.score, m.score ? null : { color: C.textDim }]}>{m.score ?? 'vs'}</Text>
-          {teamLine(m.away, m.awayLogo, m.awayId, m, true)}
-        </View>
-      ) : (
-        <Text style={styles.title}>{m.title}</Text>
-      )}
-      {m.done ? null : m.tv?.length ? (
-        <Text style={styles.dim}>
-          📺 {m.tv.join(' · ')}
-          {!m.channels.length ? ' — absente de ton IPTV' : ''}
-        </Text>
-      ) : !m.channels.length ? (
-        <Text style={styles.dim}>Pas de diffusion TV connue</Text>
-      ) : null}
-      {m.channels.length && !m.done ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {m.channels.map((c, i) => (
-            <Pressable key={c.id} onPress={() => play(m, c)} style={[styles.chan, i === 0 && styles.chanMain]} accessibilityLabel={`Regarder sur ${c.name}`}>
-              {c.logo ? <Image source={{ uri: c.logo }} style={styles.logo} contentFit="contain" /> : <Ionicons name="play" size={13} color={i === 0 ? '#000' : C.text} />}
-              <Text style={[styles.chanText, i === 0 && { color: '#000' }]} numberOfLines={1}>
-                {c.name}
+  // Carte d'un match, au design de la Live TV : heure (ou EN DIRECT) à gauche, les deux équipes l'une sous l'autre
+  // avec leur score, la compétition, puis les chaînes (la première en vert)
+  const card = (m: Match) => {
+    const fav = !!favSide(m, teams);
+    const sc = scores(m);
+    return (
+      <View key={m.id} style={[styles.card, fav && styles.cardFav]}>
+        {fav ? <LinearGradient colors={['rgba(139,212,80,0.26)', 'rgba(139,212,80,0.08)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[StyleSheet.absoluteFill, { borderRadius: 14 }]} /> : null}
+        <View style={styles.cardTop}>
+          <View style={styles.timeCol}>
+            {m.live ? (
+              <>
+                <StageLive text="DIRECT" />
+                {m.clock ? <Text style={[styles.clock, { color: S.live }]}>{m.clock}</Text> : null}
+              </>
+            ) : (
+              <>
+                <Text style={[styles.hour, m.done && { color: S.dim }]}>{m.hour}</Text>
+                {m.done ? <Text style={styles.clock}>Terminé</Text> : null}
+              </>
+            )}
+          </View>
+          <View style={{ flex: 1, gap: 6 }}>
+            {m.home && m.away ? (
+              <>
+                <View style={styles.teamRow}>
+                  {teamLine(m.home, m.homeLogo, m.homeId, m)}
+                  {sc ? <Text style={styles.score}>{sc[0]}</Text> : null}
+                </View>
+                <View style={styles.teamRow}>
+                  {teamLine(m.away, m.awayLogo, m.awayId, m)}
+                  {sc ? <Text style={styles.score}>{sc[1]}</Text> : null}
+                </View>
+              </>
+            ) : (
+              <Text style={styles.title} numberOfLines={2}>
+                {m.title}
               </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      ) : null}
-    </View>
-  );
+            )}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <StageTag text={`${sportIcon(m.sport)} ${(m.comp || m.sport).toUpperCase()}`} />
+              {m.done ? null : m.tv?.length ? (
+                <Text style={styles.dim} numberOfLines={1}>
+                  {m.tv.join(' · ')}
+                  {!m.channels.length ? ' — absente de ton IPTV' : ''}
+                </Text>
+              ) : !m.channels.length ? (
+                <Text style={styles.dim}>Pas de diffusion TV connue</Text>
+              ) : null}
+            </View>
+          </View>
+        </View>
+        {m.channels.length && !m.done ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingLeft: 70 }}>
+            {m.channels.map((c, i) => (
+              <Pressable key={c.id} onPress={() => play(m, c)} style={[styles.chan, i === 0 && styles.chanMain]} accessibilityLabel={`Regarder sur ${c.name}`}>
+                {c.logo ? <Image source={{ uri: c.logo }} style={styles.logo} contentFit="contain" /> : <Ionicons name="play" size={13} color={i === 0 ? S.onAccent : S.text} />}
+                <Text style={[styles.chanText, i === 0 && { color: S.onAccent }]} numberOfLines={1}>
+                  {c.name}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+      </View>
+    );
+  };
 
+  const crumb = filter === 'fav' ? 'Mes équipes' : sport ?? (filter === 'all' ? 'Tous les sports' : 'À la télé');
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: S.page }} edges={['top']}>
+      <StageBackground />
       <ScrollView
-        contentContainerStyle={{ paddingBottom: TAB_SPACE }}
-        refreshControl={<RefreshControl refreshing={busy && !!list} onRefresh={() => load(true)} tintColor={C.text} />}>
-        <UniverseSwitch style={{ marginLeft: 16, marginTop: 8 }} />
-        <ScreenTitle
-          title="Matchs"
-          right={
-            <Pressable onPress={() => setPicker(true)} hitSlop={10} style={styles.headerBtn} accessibilityLabel="Mes équipes">
-              <Ionicons name="star" size={18} color={teams.length ? C.warning : C.text} />
-            </Pressable>
-          }
-        />
-        {/* Mes équipes : leurs logos, toucher = choisir / gérer */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingBottom: 14 }}>
+        contentContainerStyle={{ paddingBottom: TAB_SPACE, paddingHorizontal: 16 }}
+        refreshControl={<RefreshControl refreshing={busy && !!list} onRefresh={() => load(true)} tintColor={S.text} />}>
+        <View style={styles.headRow}>
+          <UniverseSwitch />
+          <View style={{ flex: 1 }} />
+          <Pressable onPress={() => setPicker(true)} hitSlop={10} style={styles.headerBtn} accessibilityLabel="Mes équipes">
+            <Ionicons name={teams.length ? 'heart' : 'heart-outline'} size={18} color={teams.length ? S.accent : S.text} />
+          </Pressable>
+        </View>
+        <StageTitle title="Matchs" crumb={crumb} count={`${shown.length} match${shown.length > 1 ? 's' : ''}`} />
+        {/* Mes équipes : leurs écussons, toucher = choisir / gérer */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 14 }}>
           {teams.map((t) => (
             <Pressable key={t.id} onPress={() => setPicker(true)} style={styles.favTeam}>
-              {t.logo ? <Image source={{ uri: t.logo }} style={{ width: 34, height: 34 }} contentFit="contain" /> : <Text style={{ fontSize: 22 }}>{sportIcon(t.sport)}</Text>}
+              {t.logo ? <Image source={{ uri: t.logo }} style={{ width: 30, height: 30 }} contentFit="contain" /> : <Text style={{ fontSize: 20 }}>{sportIcon(t.sport)}</Text>}
               <Text style={styles.favName} numberOfLines={1}>
                 {t.name}
               </Text>
             </Pressable>
           ))}
-          <Pressable onPress={() => setPicker(true)} style={[styles.favTeam, { borderStyle: 'dashed' }]}>
-            <Ionicons name="add" size={28} color={C.textDim} />
+          <Pressable onPress={() => setPicker(true)} style={[styles.favTeam, { borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.15)' }]}>
+            <Ionicons name="add" size={24} color={S.muted} />
             <Text style={styles.favName}>{teams.length ? 'Gérer' : 'Mes équipes'}</Text>
           </Pressable>
         </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 8 }}>
-          <SegChip label={`Mes équipes${mine.length ? ` · ${mine.length}` : ''}`} icon="star" on={filter === 'fav'} onPress={() => setFilter(filter === 'fav' ? 'tv' : 'fav')} />
-          <SegChip label="À la télé" icon="tv" on={filter === 'tv'} onPress={() => setFilter('tv')} />
-          <SegChip label="Tous les matchs" icon="list" on={filter === 'all'} onPress={() => setFilter('all')} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 8 }}>
+          <StageTool label={`Mes équipes${mine.length ? ` · ${mine.length}` : ''}`} icon="heart-outline" on={filter === 'fav'} onPress={() => setFilter(filter === 'fav' ? 'tv' : 'fav')} />
+          <StageTool label="À la télé" icon="tv-outline" on={filter === 'tv'} onPress={() => setFilter('tv')} />
+          <StageTool label="Tous les matchs" icon="list-outline" on={filter === 'all'} onPress={() => setFilter('all')} />
         </ScrollView>
         {sports.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 12 }}>
-            <SegChip label="Tous les sports" on={!sport} onPress={() => setSport(null)} />
-            {sports.map(([s, n]) => (
-              <SegChip key={s} label={`${sportIcon(s)} ${s} · ${n}`} on={sport === s} onPress={() => setSport(sport === s ? null : s)} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 14 }}>
+            <StageTool label="Tous les sports" on={!sport} onPress={() => setSport(null)} />
+            {sports.map(([sp, n]) => (
+              <StageTool key={sp} label={`${sportIcon(sp)} ${sp} · ${n}`} on={sport === sp} onPress={() => setSport(sport === sp ? null : sp)} />
             ))}
           </ScrollView>
         ) : null}
-        <View style={{ paddingHorizontal: 16, gap: 12 }}>
-          {!list && !err ? <ActivityIndicator color={C.text} style={{ marginTop: 40 }} /> : null}
+        <View style={{ gap: 10 }}>
+          {!list && !err ? <ActivityIndicator color={S.text} style={{ marginTop: 40 }} /> : null}
           {err ? <Text style={styles.dim}>{err}</Text> : null}
           {/* Mes équipes en tête (sauf si on filtre déjà dessus) */}
           {filter !== 'fav' && mine.length && !sport ? (
             <>
-              <Text style={styles.h}>★ Mes équipes</Text>
+              <Text style={[styles.h, { color: S.accent }]}>MES ÉQUIPES</Text>
               {mine.map(card)}
             </>
           ) : null}
@@ -226,18 +259,18 @@ export default function MatchesRoute() {
               {filter === 'fav'
                 ? teams.length
                   ? 'Aucun match de tes équipes aujourd’hui.'
-                  : 'Touche ★ en haut (ou le nom d’une équipe dans un match) pour choisir tes équipes.'
+                  : 'Touche ♡ en haut (ou le nom d’une équipe dans un match) pour choisir tes équipes.'
                 : 'Aucun match trouvé pour aujourd’hui. Tire vers le bas pour actualiser.'}
             </Text>
           ) : null}
-          {sections.map((s) => (
-            <View key={s.title} style={{ gap: 10 }}>
-              <Text style={[styles.h, s.title.startsWith('●') && { color: C.danger }]}>{s.title}</Text>
-              {s.items.filter((m) => filter === 'fav' || !(mine.includes(m) && !sport)).map(card)}
+          {sections.map((sec) => (
+            <View key={sec.title} style={{ gap: 10 }}>
+              <Text style={[styles.h, sec.title.startsWith('●') && { color: S.live }]}>{sec.title.replace(/^[^\p{L}●✓]+/u, '').toUpperCase()}</Text>
+              {sec.items.filter((m) => filter === 'fav' || !(mine.includes(m) && !sport)).map(card)}
             </View>
           ))}
           {list?.length ? (
-            <Text style={styles.dim}>
+            <Text style={[styles.dim, { marginTop: 8 }]}>
               Touche le nom d’une équipe pour l’ajouter à tes équipes. Matchs : ESPN et le guide de ton IPTV · chaînes : livefoot.fr, matchendirect.fr.
               {info && typeof info.livefoot === 'string' ? `\n⚠︎ Programme TV du foot indisponible (${info.livefoot}).` : ''}
             </Text>
@@ -348,36 +381,39 @@ function TeamPicker({
 }
 
 const styles = StyleSheet.create({
-  headerBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
-  h: { color: C.text, fontSize: 17, fontWeight: '800', marginTop: 6 },
-  card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.06)' },
-  cardFav: { borderColor: C.warning },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  hour: { color: C.text, fontSize: 14, fontWeight: '800' },
-  sport: { color: C.textDim, fontSize: 13, fontWeight: '600', flexShrink: 1 },
-  title: { color: C.text, fontSize: 16, fontWeight: '700', lineHeight: 21, flexShrink: 1 },
-  teams: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  team: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  crest: { width: 24, height: 24 },
-  score: { color: C.text, fontSize: 17, fontWeight: '900', minWidth: 44, textAlign: 'center' },
-  chan: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 36, borderRadius: 18, backgroundColor: C.surfaceHigh },
-  chanMain: { backgroundColor: C.text },
-  logo: { width: 28, height: 18 },
-  chanText: { color: C.text, fontSize: 13, fontWeight: '700', maxWidth: 160 },
-  dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
+  headRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8, marginBottom: 12 },
+  headerBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  h: { color: S.muted, fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginTop: 10 },
+  card: { backgroundColor: S.card, borderRadius: 14, padding: 12, gap: 10 },
+  cardFav: { borderWidth: 1.5, borderColor: S.focus },
+  cardTop: { flexDirection: 'row', gap: 12 },
+  timeCol: { width: 58, gap: 4, paddingTop: 2 },
+  hour: { color: S.text, fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.3 },
+  clock: { color: S.muted, fontSize: 11, fontWeight: '700' },
+  teamRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { color: S.text, fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  team: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  crestBox: { width: 26, height: 26, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  crest: { width: 20, height: 20 },
+  score: { color: S.text, fontSize: 17, fontWeight: '900', minWidth: 22, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  chan: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 32, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)' },
+  chanMain: { backgroundColor: S.accent },
+  logo: { width: 26, height: 16 },
+  chanText: { color: S.text, fontSize: 12, fontWeight: '800', maxWidth: 160 },
+  dim: { color: S.muted, fontSize: 12, lineHeight: 17, flexShrink: 1 },
   favTeam: {
-    width: 78,
-    height: 78,
-    borderRadius: R.lg,
-    backgroundColor: C.surface,
+    width: 72,
+    height: 72,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.05)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
     padding: 6,
     borderWidth: 1,
-    borderColor: C.border,
+    borderColor: 'transparent',
   },
-  favName: { color: C.textDim, fontSize: 10, fontWeight: '700', textAlign: 'center' },
+  favName: { color: S.muted, fontSize: 10, fontWeight: '700', textAlign: 'center' },
   pickHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 12 },
   pickTitle: { color: C.text, fontSize: 22, fontWeight: '900' },
   selChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 32, borderRadius: 16, backgroundColor: C.surfaceHigh },
