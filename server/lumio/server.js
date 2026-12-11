@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.217.0';
+const VERSION = '3.218.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8746,7 +8746,9 @@ const chanNorm = (n) =>
     .replace(/\bchaine\b/g, '')
     .replace(/\+/g, 'plus')
     .replace(/sports?/g, 'sport')
-    .replace(/[^a-z0-9]+/g, '');
+    .replace(/[^a-z0-9]+/g, '')
+    // beIN Sports 4 à 10 = beIN Sports MAX 4 à 10 (livefoot écrit « beIN Sports 7 », l'IPTV « BEIN SPORTS MAX 7 »)
+    .replace(/^beinsport(?:max)?([4-9]|10)(?=$|[a-z])/, 'beinsportmax$1');
 async function webText(url, ms = 12000) {
   const r = await fetch(url, {
     headers: {
