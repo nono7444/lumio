@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.216.0 : les abonnements IPTV perso (Xtream) sont triés comme la Live TV du serveur — séparateurs « ##### » et chaînes étrangères cachés, noms épurés (« TF1 · FHD »), catégories Généralistes / Sport / Cinéma…, ordre de la télécommande, logos nets ; liste gardée 30 min par le serveur (le fournisseur ne bloque plus).
 ## 1.0.280 — 11 décembre 2026
 
 - Livres et Livres audio : nouveau design inspiré des meilleurs lecteurs iOS — grande carte « À reprendre » sur fond flouté de la couverture avec bouton Reprendre, progression posée sur les couvertures, un seul bouton de tri ; le fond de page prend la couleur du livre en cours (couverture floutée) au lieu du noir.
