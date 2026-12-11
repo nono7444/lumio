@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.280 — 11 décembre 2026
+
 - Livres et Livres audio : nouveau design inspiré des meilleurs lecteurs iOS — grande carte « À reprendre » sur fond flouté de la couverture avec bouton Reprendre, progression posée sur les couvertures, un seul bouton de tri ; le fond de page prend la couleur du livre en cours (couverture floutée) au lieu du noir.
 - Serveur 3.215.0 : les liens Wawacity (1fichier, Uptobox…) passent par AllDebrid puis, s'il refuse, par TorBox ; l'erreur indique ce que chacun a répondu et l'hébergeur en cause.
 - Serveur 3.214.0 : quand AllDebrid refuse un lien, l'erreur dit en français ce qui ne va pas et quel hébergeur est en cause (1fichier, Uptobox, Rapidgator…).
