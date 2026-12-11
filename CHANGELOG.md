@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.278 — 11 décembre 2026
+
 - Programme : le nom de la chaîne à côté de son logo ; serveur 3.213.0 : plus de chaînes décalées (« +1 ») qui doublaient les cartes.
 - Serveur 3.212.0 : après une mise à jour du serveur (ou la vérification des chaînes de la nuit), le téléphone et la TV relisent tout de suite la liste des chaînes au lieu de garder l'ancienne jusqu'à 6 h.
 
