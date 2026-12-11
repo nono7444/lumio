@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.212.0 : après une mise à jour du serveur (ou la vérification des chaînes de la nuit), le téléphone et la TV relisent tout de suite la liste des chaînes au lieu de garder l'ancienne jusqu'à 6 h.
+
 ## 1.0.277 — 11 décembre 2026
 
 - Matchs au design de la Live TV : fond « Stage », titre « Matchs ‹ À la télé · N matchs », cartes avec l'heure (ou EN DIRECT) à gauche, les deux équipes l'une sous l'autre avec leur score, la compétition, et les chaînes (la première en vert) ; mes équipes en vert.

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.211.0';
+const VERSION = '3.212.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8126,6 +8126,7 @@ async function iptvProbeAll() {
     console.log(`Live TV : vérification annulée — ${dead.size}/${iptvProbe.done} chaînes sans image, sûrement une panne du fournisseur ou du VPN`);
   }
   iptvProbe.running = false;
+  iptvProbe.doneAt = Date.now();
   return iptvProbe;
 }
 // Chaque nuit à 4 h 30 (heure de Paris)
@@ -9041,9 +9042,12 @@ function iptvRelaySources(req, user) {
   const c = iptvCfg();
   if (!c || !iptvAllowed(user)) return [];
   const base = `${reqBase(req)}/api/iptv/r/${iptvToken(user.id)}`;
+  // « ?v= » change à chaque mise à jour du serveur et après la vérification des chaînes : le téléphone et la TV
+  // gardent la liste en mémoire plusieurs heures, ce lien différent leur fait relire la liste rangée tout de suite
+  const v = `?v=${VERSION}-${iptvProbe.doneAt || 0}`;
   return [
-    { id: IPTV_RELAY_ID, name: 'TV française', kind: 'm3u', url: `${base}/playlist.m3u` },
-    { id: `${IPTV_RELAY_ID}-all`, name: `${c.name || 'IPTV'} · tout`, kind: 'm3u', url: `${base}/all.m3u` },
+    { id: IPTV_RELAY_ID, name: 'TV française', kind: 'm3u', url: `${base}/playlist.m3u${v}` },
+    { id: `${IPTV_RELAY_ID}-all`, name: `${c.name || 'IPTV'} · tout`, kind: 'm3u', url: `${base}/all.m3u${v}` },
   ];
 }
 const iptvRelaySource = (req, user) => iptvRelaySources(req, user)[0] || null;
