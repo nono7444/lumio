@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.218.0';
+const VERSION = '3.219.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5395,7 +5395,14 @@ async function bookTidy(force) {
         if (isZip) await fs.promises.rename(f, out);
         else {
           await fs.promises.mkdir(tmp, { recursive: true });
-          await run('bsdtar', ['-xf', f, '-C', tmp], { timeout: 30 * 60_000 });
+          // RAR5 / archives « solides » : bsdtar ne sait pas toujours les lire → unrar d'abord, bsdtar en secours
+          try {
+            await run('unrar', ['x', '-o+', '-y', '-p-', f, `${tmp}${path.sep}`], { timeout: 30 * 60_000 });
+          } catch (e) {
+            await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
+            await fs.promises.mkdir(tmp, { recursive: true });
+            await run('bsdtar', ['-xf', f, '-C', tmp], { timeout: 30 * 60_000 });
+          }
           await packCbz(tmp, out);
           await fs.promises.unlink(f).catch(() => {});
         }
