@@ -32,7 +32,7 @@ export function ShelfHero({ backdrop, cover, kicker, title, sub, progress, meta,
   return (
     <Pressable onPress={onOpen} style={styles.card} accessibilityLabel={`${kicker} : ${title}`}>
       {backdrop ? <Image source={{ uri: backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} cachePolicy="memory-disk" /> : null}
-      <LinearGradient colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0.7)']} style={StyleSheet.absoluteFill} />
+      {backdrop ? <LinearGradient colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0.7)']} style={StyleSheet.absoluteFill} /> : null}
       <View style={styles.row}>
         <View style={styles.shadow}>{cover}</View>
         <View style={{ flex: 1, gap: 4 }}>
@@ -57,6 +57,18 @@ export function ShelfHero({ backdrop, cover, kicker, title, sub, progress, meta,
         </View>
       </View>
     </Pressable>
+  );
+}
+
+/** Fond de page : la couverture du livre en cours, très floutée, colore tout l'écran (plus de noir uni).
+ *  Sans livre en cours : dégradé coloré doux. */
+export function AmbientBackdrop({ uri, fallback = ['#2a1f3d', '#13202b'] }: { uri?: string | null; fallback?: [string, string] }) {
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <LinearGradient colors={fallback} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={60} cachePolicy="memory-disk" transition={400} /> : null}
+      <LinearGradient colors={['rgba(10,10,14,0.15)', 'rgba(10,10,14,0.45)', 'rgba(10,10,14,0.7)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+    </View>
   );
 }
 
@@ -113,7 +125,7 @@ export function SortButton({ value, onChange }: { value: SortKey; onChange: (s: 
 }
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 16, marginBottom: 22, borderRadius: 16, overflow: 'hidden', backgroundColor: C.surface },
+  card: { marginHorizontal: 16, marginBottom: 22, borderRadius: 16, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.1)' },
   row: { flexDirection: 'row', gap: 16, padding: 16 },
   shadow: { shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   kicker: { ...T.footnote, color: SECONDARY, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6 },
@@ -127,6 +139,6 @@ const styles = StyleSheet.create({
   h: { ...T.title2, color: C.text, paddingHorizontal: 16, marginBottom: 10 },
   coverBar: { position: 'absolute', left: 6, right: 6, bottom: 6, height: 3, borderRadius: 2, backgroundColor: 'rgba(0,0,0,0.45)', overflow: 'hidden' },
   done: { position: 'absolute', right: 6, top: 6, width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  sort: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: C.surfaceHigh },
+  sort: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)' },
   sortText: { ...T.subhead, fontSize: 14, color: C.text, fontWeight: '600' },
 });

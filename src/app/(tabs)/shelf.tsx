@@ -7,7 +7,7 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWind
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BookCover, ReadBar } from '@/components/ebook-ui';
-import { CoverProgress, DoneMark, Shelf as ShelfRow, ShelfHero, SortButton } from '@/components/shelf-hero';
+import { AmbientBackdrop, CoverProgress, DoneMark, Shelf as ShelfRow, ShelfHero, SortButton } from '@/components/shelf-hero';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { UniverseSwitch } from '@/components/universe-switch';
 import { ScreenTitle, SegChip, tap } from '@/components/ui';
@@ -100,7 +100,8 @@ function Shelf() {
   }, [shown, books]);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#14141a' }} edges={['top']}>
+      <AmbientBackdrop uri={going[0] ? fileUrl(settings, going[0], 'cover') : null} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: TAB_SPACE }}
         refreshControl={<RefreshControl refreshing={loading && !!lib} onRefresh={reload} tintColor={C.text} />}>
@@ -152,7 +153,7 @@ function Shelf() {
 
             {going[0] ? (
               <ShelfHero
-                backdrop={fileUrl(settings, going[0], 'cover')}
+                
                 cover={<BookCover book={going[0]} width={104} radius={8} />}
                 kicker="À reprendre"
                 title={going[0].title}
@@ -304,7 +305,7 @@ function Empty({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: str
 }
 
 const styles = StyleSheet.create({
-  switch: { flexDirection: 'row', gap: 6, marginHorizontal: 16, marginBottom: 16, padding: 4, borderRadius: 14, backgroundColor: C.surface },
+  switch: { flexDirection: 'row', gap: 6, marginHorizontal: 16, marginBottom: 16, padding: 4, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.1)' },
   switchBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: 10 },
   switchOn: { backgroundColor: C.text },
   switchText: { color: C.text, fontWeight: '700', fontSize: 15 },
@@ -322,6 +323,6 @@ const styles = StyleSheet.create({
   stack: { position: 'absolute', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.2)' },
   count: { position: 'absolute', right: 12, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, height: 22, borderRadius: 11, backgroundColor: '#fff' },
   countText: { color: '#000', fontWeight: '700', fontSize: 12 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 10, paddingHorizontal: 12, height: 40, borderRadius: 12, backgroundColor: C.surfaceHigh },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 10, paddingHorizontal: 12, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.12)' },
   search: { flex: 1, color: C.text, fontSize: 15 },
 });

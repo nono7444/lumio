@@ -8,7 +8,7 @@ import { FocusPressable as Pressable } from '@/components/tv';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { bookProgress, Cover, useAudioLibrary } from '@/components/audio-ui';
-import { CoverProgress, DoneMark, Shelf as ShelfRow, ShelfHero, SortButton } from '@/components/shelf-hero';
+import { AmbientBackdrop, CoverProgress, DoneMark, Shelf as ShelfRow, ShelfHero, SortButton } from '@/components/shelf-hero';
 import { UniverseSwitch } from '@/components/universe-switch';
 import { ScreenTitle, SegChip, tap } from '@/components/ui';
 import { C, TAB_SPACE } from '@/constants/theme';
@@ -64,7 +64,8 @@ function Listen() {
   }, [books, filter, q, sort]);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#14141a' }} edges={['top']}>
+      <AmbientBackdrop uri={going[0] ? audioUrl(settings, going[0].cover) : null} fallback={['#3a2418', '#14202a']} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: TAB_SPACE + (a.book ? 70 : 0) }}
         refreshControl={<RefreshControl refreshing={loading && !!lib} onRefresh={() => reload(true)} tintColor={C.text} />}>
@@ -89,7 +90,7 @@ function Listen() {
           <>
             {going[0] ? (
               <ShelfHero
-                backdrop={audioUrl(settings, going[0].cover)}
+                
                 cover={<Cover book={going[0]} size={120} radius={10} />}
                 kicker="À reprendre"
                 title={going[0].title}
@@ -227,7 +228,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 40,
     borderRadius: 12,
-    backgroundColor: C.surfaceHigh,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
   search: { flex: 1, color: C.text, fontSize: 15 },
 });
