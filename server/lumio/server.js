@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.208.0';
+const VERSION = '3.209.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -8140,6 +8140,144 @@ async function guideImage(title) {
   guideImg.set(k, { at: Date.now(), img });
   return img;
 }
+// ——— Guide TV xmltvfr.fr (gratuit, mis à jour chaque jour) : programmes, résumés et images des chaînes françaises ———
+// Lu en flux (fichier compressé), gardé en mémoire de 2 h avant à 36 h après ; sert dès que le fournisseur IPTV n'a rien.
+const XMLTV_URLS = ['https://xmltvfr.fr/xmltv/xmltv_fr.xml.gz', 'https://xmltvfr.fr/xmltv/xmltv_tnt.xml.gz', 'https://xmltvfr.fr/xmltv/xmltv_tnt.xml'];
+let xmltv = { at: 0, byName: new Map(), count: 0, loading: null };
+const xmltvKey = (n) =>
+  String(n || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/&amp;/g, '&')
+    .replace(/\b(hd|fhd|uhd|4k|sd)\b/g, '')
+    .replace(/[^a-z0-9+]/g, '');
+const xmlUnesc = (t) =>
+  String(t || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCharCode(+d)).replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+// « 20261211064000 +0100 » → millisecondes
+function xmltvTime(t) {
+  const m = String(t || '').match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4})?/);
+  if (!m) return 0;
+  const tz = m[7] || '+0000';
+  const off = (tz[0] === '-' ? -1 : 1) * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(3, 5)));
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - off * 60e3;
+}
+function xmltvFetch(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { headers: { 'User-Agent': 'Lumio', 'Accept-Encoding': 'identity' }, timeout: 60e3 }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        return resolve(xmltvFetch(new URL(res.headers.location, url).toString()));
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      resolve(url.endsWith('.gz') ? res.pipe(zlib.createGunzip()) : res);
+    });
+    req.on('timeout', () => req.destroy(new Error('délai dépassé')));
+    req.on('error', reject);
+  });
+}
+async function xmltvLoadFrom(url) {
+  const stream = await xmltvFetch(url);
+  const names = new Map(); // id de chaîne → noms
+  const progs = new Map(); // id de chaîne → programmes
+  const now = Date.now();
+  const from = now - 2 * 3600e3;
+  const to = now + 36 * 3600e3;
+  let buf = '';
+  let count = 0;
+  const take = () => {
+    let i;
+    while ((i = buf.search(/<\/(channel|programme)>/)) >= 0) {
+      const endTag = buf.indexOf('>', i) + 1;
+      const el = buf.slice(0, endTag);
+      buf = buf.slice(endTag);
+      if (el.lastIndexOf('<channel') > el.lastIndexOf('<programme')) {
+        const c = el.slice(el.lastIndexOf('<channel'));
+        const id = (c.match(/id="([^"]+)"/) || [])[1];
+        if (!id) continue;
+        const list = [...c.matchAll(/<display-name[^>]*>([\s\S]*?)<\/display-name>/g)].map((m) => xmlUnesc(m[1]));
+        names.set(id, [...(names.get(id) || []), ...list, id.replace(/\.[a-z]{2,3}$/i, '')]);
+      } else {
+        const pr = el.slice(el.lastIndexOf('<programme'));
+        const head = pr.slice(0, pr.indexOf('>'));
+        const ch = (head.match(/channel="([^"]+)"/) || [])[1];
+        const start = xmltvTime((head.match(/start="([^"]+)"/) || [])[1]);
+        const end = xmltvTime((head.match(/stop="([^"]+)"/) || [])[1]);
+        if (!ch || !start || !end || end < from || start > to) continue;
+        const title = xmlUnesc((pr.match(/<title[^>]*>([\s\S]*?)<\/title>/) || [])[1]);
+        if (!title) continue;
+        const sub = xmlUnesc((pr.match(/<sub-title[^>]*>([\s\S]*?)<\/sub-title>/) || [])[1]);
+        const desc = xmlUnesc((pr.match(/<desc[^>]*>([\s\S]*?)<\/desc>/) || [])[1]);
+        const img = (pr.match(/<icon[^>]*src="([^"]+)"/) || [])[1] || null;
+        const cat = xmlUnesc((pr.match(/<category[^>]*>([\s\S]*?)<\/category>/) || [])[1]);
+        if (!progs.has(ch)) progs.set(ch, []);
+        progs.get(ch).push({ start, end, title, desc: (sub && !desc.startsWith(sub) ? `${sub}. ${desc}` : desc).slice(0, 280), img: img ? xmlUnesc(img) : null, cat: cat || null });
+        count++;
+      }
+    }
+    // Garde-fou : un élément qui ne se termine jamais
+    if (buf.length > 4e6) buf = buf.slice(-1e6);
+  };
+  await new Promise((resolve, reject) => {
+    stream.setEncoding('utf8');
+    stream.on('data', (d) => {
+      buf += d;
+      take();
+    });
+    stream.on('end', resolve);
+    stream.on('error', reject);
+  });
+  const byName = new Map();
+  for (const [id, list] of progs) {
+    list.sort((a, b) => a.start - b.start);
+    for (const n of names.get(id) || [id]) {
+      const k = xmltvKey(n);
+      if (k && !byName.has(k)) byName.set(k, list);
+    }
+  }
+  return { byName, count };
+}
+async function xmltvLoad(force = false) {
+  if (!force && xmltv.count && Date.now() - xmltv.at < 12 * 3600e3) return xmltv;
+  if (xmltv.loading) return xmltv.loading;
+  xmltv.loading = (async () => {
+    for (const url of XMLTV_URLS) {
+      try {
+        const t0 = Date.now();
+        const r = await xmltvLoadFrom(url);
+        if (!r.count) throw new Error('guide vide');
+        xmltv = { at: Date.now(), byName: r.byName, count: r.count, loading: null };
+        console.log(`Guide TV xmltvfr.fr : ${r.byName.size} noms de chaînes, ${r.count} programmes (${Math.round((Date.now() - t0) / 1000)} s, ${url.split('/').pop()})`);
+        return xmltv;
+      } catch (e) {
+        console.log(`Guide TV xmltvfr.fr (${url.split('/').pop()}) : ${e.message}`);
+      }
+    }
+    xmltv.loading = null;
+    return xmltv;
+  })();
+  return xmltv.loading;
+}
+/** Programmes xmltvfr.fr d'une chaîne d'après son nom (« TF1 », « France 2 », « TF1 +1 » décalé d'une heure). */
+function xmltvFor(name) {
+  if (!xmltv.count) return null;
+  const k = xmltvKey(name);
+  let list = xmltv.byName.get(k);
+  if (list) return list;
+  const plus1 = k.match(/^(.+?)\+1$/);
+  if (plus1 && (list = xmltv.byName.get(plus1[1]))) return list.map((p) => ({ ...p, start: p.start + 3600e3, end: p.end + 3600e3 }));
+  return null;
+}
+setTimeout(() => xmltvLoad().catch(() => {}), 45e3);
+setInterval(() => xmltvLoad(true).catch(() => {}), 12 * 3600e3);
+
 async function iptvGuide(group) {
   const c = iptvCfg();
   const x = c && iptvXtreamFrom(c.url);
@@ -8157,10 +8295,13 @@ async function iptvGuide(group) {
   const chans = [...pick.values()].slice(0, 60);
   const api = `${x.server}/player_api.php?username=${encodeURIComponent(x.user)}&password=${encodeURIComponent(x.pass)}`;
   const now = Date.now();
+  await Promise.race([xmltvLoad(), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
   let i = 0;
   const worker = async () => {
     while (i < chans.length) {
       const { ch, sid } = chans[i++];
+      // Déjà dans le guide xmltvfr.fr : pas besoin de demander au fournisseur
+      if (xmltvFor(ch.base)?.some((p) => p.end > now)) continue;
       const hit = guideCache.get(ch.id);
       if (hit && now - hit.at < 20 * 60e3 && hit.progs.some((p) => p.end > now)) continue;
       try {
@@ -8186,8 +8327,10 @@ async function iptvGuide(group) {
     const [h, m] = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date(t)).split(':').map(Number);
     return h * 60 + m;
   };
+  // Guide xmltvfr.fr d'abord (images, résumés, plus de chaînes) ; sinon celui du fournisseur IPTV
   const out = chans.map(({ ch }) => {
-    const progs = (guideCache.get(ch.id)?.progs || []).filter((p) => p.end > now);
+    const fromXml = (xmltvFor(ch.base) || []).filter((p) => p.end > now);
+    const progs = fromXml.length ? fromXml.map((p) => ({ ...p })) : (guideCache.get(ch.id)?.progs || []).filter((p) => p.end > now);
     const prime = progs.find((p) => p.start > now - 3600e3 && paris(p.start) >= 20 * 60 + 45 && paris(p.start) <= 21 * 60 + 30 && p.end - p.start >= 40 * 60e3) || null;
     return { id: ch.id, name: ch.base, logo: ch.logo || null, progs: progs.slice(0, 8), prime };
   });
@@ -8198,7 +8341,7 @@ async function iptvGuide(group) {
   const imgWorker = async () => {
     while (k < want.length) {
       const p = want[k++];
-      p.img = await guideImage(p.title);
+      if (!p.img) p.img = await guideImage(p.title);
     }
   };
   await Promise.race([Promise.all(Array.from({ length: 4 }, imgWorker)), new Promise((r) => setTimeout(r, 8000))]);
