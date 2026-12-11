@@ -7,17 +7,20 @@ import { DiscoverRow } from '@/components/discover-row';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { bookProgress, Cover, ProgressLine, useAudioLibrary } from '@/components/audio-ui';
+import { bookProgress, Cover, useAudioLibrary } from '@/components/audio-ui';
+import { CoverProgress, DoneMark, Shelf as ShelfRow, ShelfHero, SortButton } from '@/components/shelf-hero';
 import { UniverseSwitch } from '@/components/universe-switch';
 import { ScreenTitle, SegChip, tap } from '@/components/ui';
 import { C, TAB_SPACE } from '@/constants/theme';
+import { SECONDARY, T } from '@/constants/type';
 import { playBook, useAudio } from '@/lib/audio-player';
-import { type AudioBook } from '@/lib/audiobooks';
+import { audioUrl, type AudioBook } from '@/lib/audiobooks';
 import { useSettings } from '@/lib/settings';
 
 type Sort = 'recent' | 'title' | 'author';
 type Filter = 'all' | 'progress' | 'new' | 'done';
 
+const where = (x: AudioBook) => (x.files.length > 1 ? `Chapitre ${(x.progress?.file ?? 0) + 1}/${x.files.length}` : `${Math.round(bookProgress(x) * 100)} %`);
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 export default function ListenRoute() {
@@ -84,35 +87,49 @@ function Listen() {
           />
         ) : (
           <>
-            {going.length ? (
-              <View style={{ marginBottom: 18 }}>
-                <Text style={styles.h}>Continuer l'écoute</Text>
+            {going[0] ? (
+              <ShelfHero
+                backdrop={audioUrl(settings, going[0].cover)}
+                cover={<Cover book={going[0]} size={120} radius={10} />}
+                kicker="À reprendre"
+                title={going[0].title}
+                sub={[going[0].author, going[0].narrator ? `lu par ${going[0].narrator}` : null].filter(Boolean).join(' · ')}
+                progress={bookProgress(going[0])}
+                meta={`${where(going[0])} · ${Math.round(bookProgress(going[0]) * 100)} %`}
+                action={a.book?.id === going[0].id && a.playing ? 'Pause' : 'Reprendre'}
+                playing={a.book?.id === going[0].id && a.playing}
+                onAction={() => playBook(settings, going[0])}
+                onOpen={() => (tap(), router.push({ pathname: '/audiobook/[id]', params: { id: going[0].id } }))}
+              />
+            ) : null}
+            {going.length > 1 ? (
+              <ShelfRow title="Continuer l'écoute">
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }}>
-                  {going.map((b) => (
+                  {going.slice(1).map((b) => (
                     <Pressable
                       key={b.id}
                       onPress={() => (tap(), router.push({ pathname: '/audiobook/[id]', params: { id: b.id } }))}
-                      style={{ width: 150, gap: 6 }}>
+                      style={{ width: 140, gap: 6 }}>
                       <View>
-                        <Cover book={b} size={150} />
+                        <Cover book={b} size={140} />
+                        <CoverProgress value={bookProgress(b)} />
                         <Pressable
                           onPress={() => (tap(), playBook(settings, b))}
                           style={styles.playOver}
                           accessibilityLabel={`Reprendre ${b.title}`}>
-                          <Ionicons name={a.book?.id === b.id && a.playing ? 'pause' : 'play'} size={18} color="#000" />
+                          <Ionicons name={a.book?.id === b.id && a.playing ? 'pause' : 'play'} size={16} color="#000" />
                         </Pressable>
                       </View>
-                      <ProgressLine value={bookProgress(b)} />
                       <Text numberOfLines={1} style={styles.t}>
                         {b.title}
                       </Text>
                       <Text numberOfLines={1} style={styles.s}>
-                        {b.files.length > 1 ? `Chapitre ${(b.progress?.file ?? 0) + 1}/${b.files.length}` : `${Math.round(bookProgress(b) * 100)} %`}
+                        {where(b)}
                       </Text>
                     </Pressable>
                   ))}
                 </ScrollView>
-              </View>
+              </ShelfRow>
             ) : null}
 
             <DiscoverRow kind="audio" title="Top livres audio" admin={Boolean(lib.admin)} />
@@ -130,17 +147,16 @@ function Listen() {
                 returnKeyType="search"
               />
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 12 }}>
+            <View style={styles.toolRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingLeft: 16, paddingRight: 8, gap: 8 }}>
               <SegChip label="Tous" on={filter === 'all'} onPress={() => setFilter('all')} />
               <SegChip label="En cours" on={filter === 'progress'} onPress={() => setFilter('progress')} />
               <SegChip label="Pas commencés" on={filter === 'new'} onPress={() => setFilter('new')} />
               <SegChip label="Terminés" on={filter === 'done'} onPress={() => setFilter('done')} />
-              <View style={{ width: 10 }} />
-              <SegChip label="Récents" icon="time-outline" on={sort === 'recent'} onPress={() => setSort('recent')} />
-              <SegChip label="Titre" icon="text-outline" on={sort === 'title'} onPress={() => setSort('title')} />
-              <SegChip label="Auteur" icon="person-outline" on={sort === 'author'} onPress={() => setSort('author')} />
             </ScrollView>
-            <View style={[styles.grid, { gap: 14 }]}>
+              <SortButton value={sort} onChange={setSort} />
+            </View>
+            <View style={[styles.grid, { columnGap: 14, rowGap: 20 }]}>
               {shown.map((b) => {
                 const pr = bookProgress(b);
                 return (
@@ -150,13 +166,8 @@ function Listen() {
                     style={{ width: size, gap: 5 }}>
                     <View>
                       <Cover book={b} size={size} />
-                      {b.progress?.done ? (
-                        <View style={styles.done}>
-                          <Ionicons name="checkmark" size={13} color="#000" />
-                        </View>
-                      ) : null}
+                      {b.progress?.done ? <DoneMark /> : <CoverProgress value={pr} />}
                     </View>
-                    {pr > 0 && pr < 1 ? <ProgressLine value={pr} /> : null}
                     <Text numberOfLines={2} style={styles.t}>
                       {b.title}
                     </Text>
@@ -190,17 +201,18 @@ function Empty({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: str
 }
 
 const styles = StyleSheet.create({
-  h: { color: C.text, fontSize: 20, fontWeight: '700', paddingHorizontal: 16, marginBottom: 10 },
-  t: { color: C.text, fontWeight: '700', fontSize: 13 },
-  s: { color: C.textDim, fontSize: 12 },
+  h: { ...T.title2, color: C.text, paddingHorizontal: 16, marginBottom: 10 },
+  t: { ...T.posterTitle, color: C.text },
+  s: { ...T.caption, color: SECONDARY },
+  toolRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 16, marginBottom: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16 },
   playOver: {
     position: 'absolute',
     right: 8,
     bottom: 8,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: C.text,
     alignItems: 'center',
     justifyContent: 'center',

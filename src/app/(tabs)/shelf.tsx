@@ -7,11 +7,13 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWind
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BookCover, ReadBar } from '@/components/ebook-ui';
+import { CoverProgress, DoneMark, Shelf as ShelfRow, ShelfHero, SortButton } from '@/components/shelf-hero';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { UniverseSwitch } from '@/components/universe-switch';
 import { ScreenTitle, SegChip, tap } from '@/components/ui';
 import { C, TAB_SPACE } from '@/constants/theme';
-import { ebookApi, groupSeries, loadEbooks, mo, rememberSeries, useEbooks, type Ebook, type Series } from '@/lib/ebooks';
+import { SECONDARY, T } from '@/constants/type';
+import { ebookApi, fileUrl, groupSeries, loadEbooks, mo, rememberSeries, useEbooks, type Ebook, type Series } from '@/lib/ebooks';
 import { useSettings } from '@/lib/settings';
 
 type Sort = 'recent' | 'title' | 'author';
@@ -148,14 +150,29 @@ function Shelf() {
         ) : (
           <>
 
-            {going.length ? (
-              <View style={{ marginBottom: 18 }}>
-                <Text style={styles.h}>Continuer la lecture</Text>
+            {going[0] ? (
+              <ShelfHero
+                backdrop={fileUrl(settings, going[0], 'cover')}
+                cover={<BookCover book={going[0]} width={104} radius={8} />}
+                kicker="À reprendre"
+                title={going[0].title}
+                sub={going[0].author}
+                progress={going[0].progress?.pct ?? 0}
+                meta={`${Math.round((going[0].progress?.pct ?? 0) * 100)} % lu`}
+                action="Reprendre"
+                onAction={() => read(going[0])}
+                onOpen={() => open(going[0])}
+              />
+            ) : null}
+            {going.length > 1 ? (
+              <ShelfRow title="Continuer la lecture">
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }}>
-                  {going.map((b) => (
-                    <Pressable key={b.id} onPress={() => read(b)} onLongPress={() => open(b)} style={{ width: 120, gap: 6 }}>
-                      <BookCover book={b} width={120} />
-                      <ReadBar value={b.progress?.pct ?? 0} />
+                  {going.slice(1).map((b) => (
+                    <Pressable key={b.id} onPress={() => read(b)} onLongPress={() => open(b)} style={{ width: 112, gap: 6 }}>
+                      <View>
+                        <BookCover book={b} width={112} />
+                        <CoverProgress value={b.progress?.pct ?? 0} />
+                      </View>
                       <Text numberOfLines={1} style={styles.t}>
                         {b.title}
                       </Text>
@@ -165,7 +182,7 @@ function Shelf() {
                     </Pressable>
                   ))}
                 </ScrollView>
-              </View>
+              </ShelfRow>
             ) : null}
 
             <Text style={styles.h}>
@@ -183,17 +200,16 @@ function Shelf() {
                 returnKeyType="search"
               />
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            <View style={styles.toolRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={styles.chips}>
               <SegChip label="Tous" on={filter === 'all'} onPress={() => setFilter('all')} />
               <SegChip label="En cours" on={filter === 'progress'} onPress={() => setFilter('progress')} />
               <SegChip label="Non lus" on={filter === 'new'} onPress={() => setFilter('new')} />
               <SegChip label="Terminés" on={filter === 'done'} onPress={() => setFilter('done')} />
-              <View style={{ width: 10 }} />
-              <SegChip label="Récents" icon="time-outline" on={sort === 'recent'} onPress={() => setSort('recent')} />
-              <SegChip label="Titre" icon="text-outline" on={sort === 'title'} onPress={() => setSort('title')} />
-              <SegChip label="Auteur" icon="person-outline" on={sort === 'author'} onPress={() => setSort('author')} />
             </ScrollView>
-            <View style={[styles.grid, { gap: 14 }]}>
+              <SortButton value={sort} onChange={setSort} />
+            </View>
+            <View style={[styles.grid, { columnGap: 14, rowGap: 20 }]}>
               {items.map((it) =>
                 it.t === 'series' ? (
                   <SeriesCard key={`s-${it.s.key}`} s={it.s} w={w} onLong={lib.admin ? () => askKind(settings, it.s.name, it.s.books.map((b) => b.title), kind) : undefined} />
@@ -235,13 +251,8 @@ function BookCard({ b, w, onLong }: { b: Ebook; w: number; onLong?: () => void }
     <Pressable onPress={() => open(b)} onLongPress={onLong} style={{ width: w, gap: 5 }}>
       <View>
         <BookCover book={b} width={w} />
-        {b.progress?.done ? (
-          <View style={styles.done}>
-            <Ionicons name="checkmark" size={13} color="#000" />
-          </View>
-        ) : null}
+        {b.progress?.done ? <DoneMark /> : <CoverProgress value={pr} />}
       </View>
-      {pr > 0 && !b.progress?.done ? <ReadBar value={pr} /> : null}
       <Text numberOfLines={2} style={styles.t}>
         {b.title}
       </Text>
@@ -300,11 +311,12 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: C.info, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   autoBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
-  h: { color: C.text, fontSize: 20, fontWeight: '700', paddingHorizontal: 16, marginBottom: 10 },
-  t: { color: C.text, fontWeight: '700', fontSize: 13 },
-  s: { color: C.textDim, fontSize: 12 },
+  h: { ...T.title2, color: C.text, paddingHorizontal: 16, marginBottom: 10 },
+  t: { ...T.posterTitle, color: C.text },
+  s: { ...T.caption, color: SECONDARY },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16 },
-  chips: { paddingHorizontal: 16, gap: 8, paddingBottom: 12 },
+  chips: { paddingLeft: 16, paddingRight: 8, gap: 8 },
+  toolRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 16, marginBottom: 14 },
   done: { position: 'absolute', right: 6, top: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: C.success, alignItems: 'center', justifyContent: 'center' },
   unread: { margin: 16, marginTop: 20, padding: 14, borderRadius: 14, backgroundColor: C.surface, gap: 6 },
   stack: { position: 'absolute', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.2)' },
