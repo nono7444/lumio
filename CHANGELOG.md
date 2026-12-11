@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Intro plus légère (720p) qui finit en fondu au noir, puis le film apparaît en douceur (fondu d'une seconde) au lieu d'une coupure.
+
 ## 1.0.279 — 11 décembre 2026
 
 - Intro avant les films : le film démarre dessous à la fin et l'intro s'y fond en douceur, au lieu de couper au noir.
