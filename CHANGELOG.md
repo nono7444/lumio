@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.215.0 : les liens Wawacity (1fichier, Uptobox…) passent par AllDebrid puis, s'il refuse, par TorBox ; l'erreur indique ce que chacun a répondu et l'hébergeur en cause.
 - Serveur 3.214.0 : quand AllDebrid refuse un lien, l'erreur dit en français ce qui ne va pas et quel hébergeur est en cause (1fichier, Uptobox, Rapidgator…).
 - Intro plus légère (720p) qui finit en fondu au noir, puis le film apparaît en douceur (fondu d'une seconde) au lieu d'une coupure.
 

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.214.0';
+const VERSION = '3.215.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -2749,26 +2749,23 @@ async function ad(pathname, params = {}) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Lien hébergeur / AllDebrid → lien direct (attend les liens « différés »). */
-async function unlockLink(link, job) {
-  // Hébergeur du lien (1fichier, Uptobox, Rapidgator…) : affiché dans l'erreur pour savoir lequel ne passe pas
-  const host = (() => {
-    try {
-      return new URL(link).hostname.replace(/^www\./, '');
-    } catch {
-      return '';
-    }
-  })();
-  let d;
+/** Hébergeur d'un lien (1fichier, Uptobox, Rapidgator…), pour les messages d'erreur. */
+const linkHost = (link) => {
   try {
-    d = await ad('/v4/link/unlock', { link });
-  } catch (e) {
-    const msg = String(e.message || e)
-      .replace(/This link is not available on the file hoster website/i, 'fichier supprimé ou indisponible chez l’hébergeur')
-      .replace(/This host is not supported|Host unsupported/i, 'hébergeur non pris en charge par AllDebrid')
-      .replace(/Link is dead|link_dead/i, 'lien mort');
-    console.log(`AllDebrid : ${host || 'lien'} refusé — ${msg}`);
-    throw new HttpError(502, `${msg}${host ? ` (hébergeur : ${host})` : ''}`);
+    return new URL(link).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
   }
+};
+const frDebridError = (m) =>
+  String(m || '')
+    .replace(/This link is not available on the file hoster website/i, 'fichier supprimé ou indisponible chez l’hébergeur')
+    .replace(/This host is not supported|Host unsupported|unsupported host/i, 'hébergeur non pris en charge')
+    .replace(/Link is dead|link_dead|dead link/i, 'lien mort');
+
+/** AllDebrid : lien hébergeur → lien direct (attend les liens « différés »). */
+async function adUnlock(link, job) {
+  const d = await ad('/v4/link/unlock', { link });
   if (d.link) return { url: d.link, name: d.filename, size: d.filesize };
   if (d.delayed) {
     for (let i = 0; i < 120 && !job.cancelled; i++) {
@@ -2779,6 +2776,54 @@ async function unlockLink(link, job) {
     }
   }
   throw new Error('AllDebrid : lien indisponible');
+}
+
+/** TorBox (téléchargements web) : lien hébergeur → TorBox récupère le fichier → lien direct. */
+async function tbUnlock(link, job) {
+  const c = await tb('/webdl/createwebdownload', { method: 'POST', form: { link } });
+  const id = c && (c.webdownload_id ?? c.id);
+  if (!id) throw new Error('TorBox : lien refusé');
+  // TorBox télécharge le fichier chez l'hébergeur avant de le servir (souvent quelques secondes, jusqu'à 15 min)
+  for (let i = 0; i < 180 && !job.cancelled; i++) {
+    const l = await tb('/webdl/mylist', { query: { id, bypass_cache: 'true' } });
+    const w = Array.isArray(l) ? l.find((x) => String(x.id) === String(id)) : l;
+    if (w && w.download_finished && Array.isArray(w.files) && w.files.length) {
+      const f = w.files[0];
+      const url = await tb('/webdl/requestdl', { query: { token: torboxKey(), web_id: id, file_id: f.id } });
+      if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new Error('TorBox : pas de lien de téléchargement');
+      return { url, name: f.name || f.short_name || w.name, size: Number(f.size || w.size) || 0 };
+    }
+    if (w && /error|fail|dead|stalled/i.test(String(w.download_state || ''))) throw new Error(`TorBox : ${w.download_state}`);
+    if (job.status === 'debrid' || job.status === 'downloading') job.note = 'TorBox récupère le fichier chez l’hébergeur…';
+    await sleep(5000);
+  }
+  throw new Error('TorBox : délai dépassé');
+}
+
+/**
+ * Lien hébergeur (Wawacity…) → lien direct : AllDebrid d'abord, puis TorBox si AllDebrid refuse
+ * (fichier supprimé chez lui, hébergeur non pris en charge…). L'erreur dit quel hébergeur ne passe pas.
+ */
+async function unlockLink(link, job) {
+  const host = linkHost(link);
+  const errs = [];
+  const tries = [];
+  if (process.env.ALLDEBRID_KEY || config.alldebridKey) tries.push(['AllDebrid', adUnlock]);
+  if (torboxKey()) tries.push(['TorBox', tbUnlock]);
+  for (const [name, f] of tries) {
+    if (job.cancelled) break;
+    try {
+      const r = await f(link, job);
+      if (errs.length) console.log(`Téléchargement : ${host || 'lien'} débridé par ${name} après refus (${errs.join(' ; ')})`);
+      return r;
+    } catch (e) {
+      const msg = frDebridError(String(e.message || e).replace(/^(AllDebrid|TorBox) : /, ''));
+      errs.push(`${name} : ${msg}`);
+      console.log(`Téléchargement : ${host || 'lien'} refusé par ${name} — ${msg}`);
+    }
+  }
+  if (!tries.length) throw new HttpError(400, 'Aucun service de débridage configuré (AllDebrid ou TorBox)');
+  throw new HttpError(502, `${errs.join(' · ')}${host ? ` (hébergeur : ${host})` : ''}`);
 }
 
 function flattenFiles(nodes, prefix = '') {
