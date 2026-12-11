@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.210.0 : catégorie Sport rangée (beIN, Canal+, RMC, Eurosport, L'Équipe, DAZN… dans cet ordre ; plus de séparateurs « ##### », de chaînes étrangères, ni de beIN films / dessins animés ; versions « FRANCE ᴴᴰ / ᴿᴬᵂ / ULTRA » réunies avec la bonne qualité) et chaînes qui ne marchent pas vérifiées chaque nuit puis cachées.
 - Serveur 3.209.0 : programme TV complété par le guide gratuit xmltvfr.fr (mis à jour chaque jour) — beaucoup moins de « Programme indisponible », avec images et résumés.
 ## 1.0.276 — 10 décembre 2026
 

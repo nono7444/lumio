@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.209.0';
+const VERSION = '3.210.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7949,8 +7949,11 @@ const IPTV_CATS = [
   ['Musique', /music|musique|\bmtv\b|\bmcm\b|\btrace\b|nrj ?hits|clubbing|\bmezzo\b|\bm6 ?music/i],
 ];
 const IPTV_FR = /(^|[\s|:\[(\-])(fr|france|fran[cç]ais|french|vf)([\s|:\])\-]|$)/i;
+// Lettres en exposant des noms de chaînes (« ᴴᴰ », « ᴿᴬᵂ », « ᵁᴴᴰ ») → lettres normales
+const IPTV_SUP = { 'ᴬ': 'A', 'ᴮ': 'B', 'ᴰ': 'D', 'ᴱ': 'E', 'ᴳ': 'G', 'ᴴ': 'H', 'ᴵ': 'I', 'ᴶ': 'J', 'ᴷ': 'K', 'ᴸ': 'L', 'ᴹ': 'M', 'ᴺ': 'N', 'ᴼ': 'O', 'ᴾ': 'P', 'ᴿ': 'R', 'ᵀ': 'T', 'ᵁ': 'U', 'ⱽ': 'V', 'ᵂ': 'W', 'ᶠ': 'F', 'ˢ': 'S', '⁴': '4', 'ᵏ': 'K', '⁸': '8' };
+const iptvDesup = (n) => String(n || '').replace(/[ᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂᶠˢ⁴ᵏ⁸]+/g, (m) => ' ' + [...m].map((c) => IPTV_SUP[c] || '').join(''));
 const iptvCleanName = (n) =>
-  String(n || '')
+  iptvDesup(n)
     .replace(/^\s*[|[(]?\s*(fr|france|vf)\s*[|\]):\-]+\s*/i, '')
     // « 8K - », « 4K | », « FHD : » devant le nom : la qualité va à la fin (« · 4K »)
     .replace(/^\s*[|[(]?\s*(8k|4k|uhd|fhd|hd|sd|hevc)\s*[|\]):\-]+\s*(.+)$/i, '$2 $1')
@@ -7958,12 +7961,15 @@ const iptvCleanName = (n) =>
     .replace(/\s*[|[(]\s*(fr|vf)\s*[|\])]\s*/gi, ' ')
     // « BEIN SPORTS FRENCH 1 » → « BEIN SPORTS 1 » (toutes les versions de la chaîne côte à côte)
     .replace(/\s+(french|fr)(?=\s|$)/gi, ' ')
+    // « BEIN SPORTS 1 FRANCE HD » → « BEIN SPORTS 1 HD » ; « RAW » (flux brut) = FHD ; « ULTRA » = 4K
+    .replace(/(\S)\s+france(?=\s+(hd|fhd|uhd|4k|sd|raw|ultra)\b|\s*$)/gi, '$1')
+    .replace(/\braw\b/gi, 'FHD')
+    .replace(/\bultra\b/gi, '4K')
     .replace(/\s{2,}/g, ' ')
     .trim() || String(n || 'Chaîne');
 // Qualité lue dans le nom : 4K > FHD (1080p) > HD (720p) > SD ; le nom affiché finit par « · 4K », « · FHD »…
 const IPTV_Q = [
-  ['8K', /\b(8k|4320p?)\b/i, 5],
-  ['4K', /\b(4k|uhd|2160p?)\b/i, 4],
+  ['4K', /\b(8k|4320p?|4k|uhd|2160p?)\b/i, 4],
   ['FHD', /\b(fhd|full ?hd|1080[pi]?|hevc|h\.?265)\b/i, 3],
   ['HD', /\b(hd|720p?)\b/i, 2],
   ['SD', /\b(sd|576p?|480p?|low)\b/i, 1],
@@ -8002,10 +8008,18 @@ function iptvCurate(channels) {
     if (!IPTV_FR.test(`${ch.group || ''} ${ch.name || ''}`)) continue;
     // Pas les films / séries « 24/7 », replays et adultes
     if (/24\/7|\bvod\b|replay|adult|xxx|\+18|18\+/i.test(`${ch.group || ''} ${ch.name || ''}`)) continue;
+    // Séparateurs de la liste (« ##### SPORT ##### », « ===== ») et chaînes d'autres pays (« AR - », « BE - », « CAFR - », « (FLSP 307) | »)
+    if (/[#=*~]{3,}|^\s*[-_.]{4,}/.test(ch.name || '')) continue;
+    if (/^\s*(\([a-z]{2,5}\s*\d+\)|(ar|be|ca|cafr|ch|uk|us|usa|de|es|it|pt|nl|tr|ma|dz|tn|afr|af|lu|qc|pl|ro|ex|ru|in|pk|latin|lat)\b)\s*[|:\-]/i.test(iptvDesup(ch.name))) continue;
+    // Chaînes qui ne marchent pas (vérifiées la nuit par le serveur)
+    if (iptvDead.has(ch.id)) continue;
     const name = iptvCleanName(ch.name);
     const hay = `${name} ${ch.group || ''}`;
-    // Le nom de la chaîne d'abord (beIN Sports dans un groupe « Canal+ » reste du sport), puis le groupe
-    let cat = (IPTV_CATS.find(([, re]) => re.test(name)) || IPTV_CATS.find(([, re]) => re.test(hay)) || ['Autres'])[0];
+    // Le nom de la chaîne d'abord (beIN Sports dans un groupe « Canal+ » reste du sport), puis le groupe ;
+    // les chaînes beIN de films / séries / dessins animés ne sont pas du sport
+    let cat = /bein ?(movies|action|anime|series|drama|box ?office)/i.test(name)
+      ? (/anime/i.test(name) ? 'Jeunesse' : 'Cinéma & séries')
+      : (IPTV_CATS.find(([, re]) => re.test(name)) || IPTV_CATS.find(([, re]) => re.test(hay)) || ['Autres'])[0];
     const q = iptvQuality(name);
     const label = q.label ? `${q.base} · ${q.label}` : q.base;
     const key = `${cat}|${label.toLowerCase()}`;
@@ -8017,7 +8031,12 @@ function iptvCurate(channels) {
   const coll = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
   // Généralistes dans l'ordre de la télécommande (TNT)
   const TNT = ['tf1', 'france ?2', 'france ?3', 'france ?5', 'm6', 'arte', 'c8', 'w9', 'tmc', 'tfx', 'nrj ?12', 'lcp', 'france ?4', 'cstar', 't18', 'novo19', "l'?[ée]quipe", '6ter', 'rmc story', 'ch[ée]rie ?25'].map((x) => new RegExp(`^${x}\\b`, 'i'));
-  const rank = (c) => (c.group === 'Généralistes' ? ((i) => (i < 0 ? 99 : i))(TNT.findIndex((re) => re.test(c.base))) : 0);
+  // Sport dans l'ordre des abonnements français : beIN, Canal+, RMC, Eurosport, L'Équipe, DAZN, Ligue 1+…, puis le reste
+  const SPORT = ['bein sports? ?\\d', 'bein sports? max', 'bein', 'canal ?\\+ ?(sport|foot)', 'canal ?\\+', 'rmc ?sport', 'eurosport', "l'?[ée]quipe", 'dazn', 'ligue ?1', 'infosport', 'multisports', 'golf', 'automoto', 'equidia'].map((x) => new RegExp(`^${x}`, 'i'));
+  const rank = (c) =>
+    c.group === 'Généralistes' ? ((i) => (i < 0 ? 99 : i))(TNT.findIndex((re) => re.test(c.base)))
+    : c.group === 'Sport' ? ((i) => (i < 0 ? 99 : i))(SPORT.findIndex((re) => re.test(c.base)))
+    : 0;
   // Même chaîne : la meilleure qualité d'abord (TF1 · 4K, TF1 · FHD, TF1 · HD…)
   const sorted = out.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || rank(a) - rank(b) || coll.compare(a.base, b.base) || b.q - a.q);
   // Catégorie « 4K » juste après les généralistes : toutes les chaînes en 4K, réunies
@@ -8026,6 +8045,95 @@ function iptvCurate(channels) {
   return cut < 0 ? [...sorted, ...uhd] : [...sorted.slice(0, cut), ...uhd, ...sorted.slice(cut)];
 }
 const iptvGz = new Map(); // liste prête (gzip) par adresse, recalculée quand la liste change
+// ——— Chaînes qui ne marchent pas : vérifiées chaque nuit (4 h 30), une à la fois, uniquement quand personne ne regarde ———
+// Une chaîne est « morte » si le fournisseur répond une erreur ou n'envoie aucune image en 8 s ; elle est cachée
+// des listes jusqu'à la vérification suivante. Admin : POST /api/iptv/probe pour lancer la vérification tout de suite.
+const IPTV_DEAD_FILE = path.join(DATA_DIR, 'iptv-dead.json');
+const iptvDead = new Map(Object.entries(readJson(IPTV_DEAD_FILE, {})));
+let iptvProbe = { running: false, done: 0, total: 0, dead: 0, at: 0 };
+function iptvProbeOne(ch) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(t);
+      resolve(ok);
+    };
+    const t = setTimeout(() => finish(false), 8000);
+    iptvGet(ch.url)
+      .then((r) => {
+        if (r.statusCode >= 400) {
+          r.resume();
+          return finish(false);
+        }
+        let got = 0;
+        r.on('data', (d) => {
+          got += d.length;
+          // 188 octets = un paquet MPEG-TS : quelques dizaines de Ko = la chaîne envoie bien de l'image
+          if (got > 64 * 1024) {
+            r.destroy();
+            finish(true);
+          }
+        });
+        r.on('end', () => finish(got > 8 * 1024));
+        r.on('error', () => finish(got > 8 * 1024));
+        setTimeout(() => r.destroy(), 8500);
+      })
+      .catch(() => finish(false));
+  });
+}
+async function iptvProbeAll() {
+  if (iptvProbe.running) return iptvProbe;
+  const c = iptvCfg();
+  if (!c) return iptvProbe;
+  const list = await iptvLoad(false);
+  // Toutes les chaînes françaises (y compris celles déjà marquées mortes, pour les rendre si elles reviennent)
+  const keep = iptvDead;
+  const saved = new Map(keep);
+  keep.clear();
+  const fr = iptvCurate(list.channels);
+  for (const [id, v] of saved) keep.set(id, v);
+  const ids = new Set(fr.map((x) => x.id));
+  for (const id of saved.keys()) ids.add(id);
+  const chans = [...ids].map((id) => list.byId.get(id)).filter(Boolean);
+  iptvProbe = { running: true, done: 0, total: chans.length, dead: 0, at: Date.now() };
+  const dead = new Map();
+  for (const ch of chans) {
+    // Quelqu'un regarde : on s'arrête (l'abonnement n'a qu'une connexion), la suite au prochain passage
+    while (iptvStreams.size) {
+      await new Promise((r) => setTimeout(r, 60e3));
+      if (Date.now() - iptvProbe.at > 3 * 3600e3) break;
+    }
+    if (iptvStreams.size) break;
+    const ok = await iptvProbeOne(ch);
+    iptvProbe.done++;
+    if (!ok) {
+      dead.set(ch.id, { name: ch.name, at: Date.now() });
+      iptvProbe.dead++;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  // Garde-fou : si presque tout est « mort », c'est le fournisseur ou le VPN qui est en panne, pas les chaînes
+  if (iptvProbe.done && dead.size < iptvProbe.done * 0.6) {
+    iptvDead.clear();
+    for (const [id, v] of dead) iptvDead.set(id, v);
+    writeJson(IPTV_DEAD_FILE, Object.fromEntries(iptvDead));
+    if (iptvList) iptvList.fr = null;
+    iptvGz.clear();
+    console.log(`Live TV : vérification des chaînes — ${iptvProbe.done} testées, ${dead.size} ne marchent pas (cachées)`);
+  } else {
+    console.log(`Live TV : vérification annulée — ${dead.size}/${iptvProbe.done} chaînes sans image, sûrement une panne du fournisseur ou du VPN`);
+  }
+  iptvProbe.running = false;
+  return iptvProbe;
+}
+// Chaque nuit à 4 h 30 (heure de Paris)
+setInterval(() => {
+  const [h, m] = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date()).split(':').map(Number);
+  if (h === 4 && m >= 30 && m < 40 && Date.now() - iptvProbe.at > 20 * 3600e3) iptvProbeAll().catch((e) => console.log('Vérification des chaînes :', e.message));
+}, 5 * 60e3);
+
 
 // ——— Matchs du jour : le guide des programmes (EPG) du fournisseur, sur les chaînes de sport et les grandes chaînes ———
 // Chaque match est associé aux chaînes qui le diffusent (une connexion seulement par chaîne, comme le reste).
@@ -15709,6 +15817,12 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     }
 
     // ——— Admin : onglet IPTV — abonnements IPTV par compte (ajoutés par l'admin, lus seulement sur ce compte) ———
+    // Vérification des chaînes (admin) : GET = état et chaînes cachées, POST = lancer tout de suite
+    if (p === '/api/iptv/probe') {
+      requireAdmin(user);
+      if (req.method === 'POST') iptvProbeAll().catch((e) => console.log('Vérification des chaînes :', e.message));
+      return send(res, 200, { ...iptvProbe, hidden: [...iptvDead.values()].map((x) => x.name).sort() });
+    }
     if (p === '/api/iptv/accounts' && req.method === 'GET') {
       requireAdmin(user);
       const r = await fetch(`${JELLYFIN_URL}/Users`, { headers: jfHeaders(user.token) });
