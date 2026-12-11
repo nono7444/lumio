@@ -64,7 +64,7 @@ export function ConnectTvButton() {
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   sheet: { backgroundColor: C.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 36, gap: 14 },
-  title: { color: C.text, fontSize: 20, fontWeight: '800' },
+  title: { color: C.text, fontSize: 20, fontWeight: '700' },
   dim: { color: C.textDim, fontSize: 14, lineHeight: 20 },
   input: {
     color: C.text,
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 14,
     fontSize: 30,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 6,
     textAlign: 'center',
   },

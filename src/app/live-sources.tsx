@@ -303,9 +303,9 @@ export default function LiveSources() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
-  h1: { color: C.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  h1: { color: C.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
   close: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
-  section: { color: C.text, fontSize: 17, fontWeight: '800' },
+  section: { color: C.text, fontSize: 17, fontWeight: '700' },
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 10 },
   srcRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
   srcName: { color: C.text, fontSize: 15, fontWeight: '700' },

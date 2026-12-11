@@ -1230,7 +1230,7 @@ const styles = StyleSheet.create({
   title: {
     color: C.text,
     fontSize: 34,
-    fontWeight: "900",
+    fontWeight: "700",
     textAlign: "center",
     letterSpacing: -0.8,
   },
@@ -1254,7 +1254,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: C.text,
     fontSize: 20,
-    fontWeight: "800",
+    fontWeight: "700",
     marginBottom: 12,
     letterSpacing: -0.3,
   },

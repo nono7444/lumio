@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   chipText: { color: C.text, fontSize: 13, fontWeight: '700' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   sheet: { backgroundColor: C.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 34, maxHeight: '88%' },
-  title: { color: C.text, fontSize: 20, fontWeight: '800' },
+  title: { color: C.text, fontSize: 20, fontWeight: '700' },
   dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   steps: { backgroundColor: C.surfaceHigh, borderRadius: R.md, padding: 12, gap: 6 },
   step: { color: C.text, fontSize: 13, lineHeight: 19 },

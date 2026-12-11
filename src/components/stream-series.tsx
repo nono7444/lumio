@@ -269,7 +269,7 @@ export function StreamSeries({
                   key={x.season_number}
                   onPress={() => (tap(), setSeason(x.season_number), setPick(false))}
                   style={({ pressed }) => [styles.sheetRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
-                  <Text style={[styles.sheetText, season === x.season_number && { color: C.text, fontWeight: '800' }]}>{seasonName(x)}</Text>
+                  <Text style={[styles.sheetText, season === x.season_number && { color: C.text, fontWeight: '700' }]}>{seasonName(x)}</Text>
                   <Text style={styles.seasonCount}>{x.episode_count} ép.</Text>
                   {season === x.season_number ? <Ionicons name="checkmark" size={18} color={C.text} /> : null}
                 </Pressable>
@@ -290,11 +290,11 @@ const styles = StyleSheet.create({
   moreText: { color: C.text, fontSize: 14, fontWeight: '700' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   play: { flex: 1, height: 46, borderRadius: 23, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
-  playText: { color: '#000', fontSize: 16, fontWeight: '800' },
+  playText: { color: '#000', fontSize: 16, fontWeight: '700' },
   qPill: { height: 46, minWidth: 74, paddingHorizontal: 16, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
-  qPillText: { color: C.text, fontSize: 15, fontWeight: '800' },
+  qPillText: { color: C.text, fontSize: 15, fontWeight: '700' },
   seasonBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 },
-  seasonTitle: { color: C.text, fontSize: 19, fontWeight: '800' },
+  seasonTitle: { color: C.text, fontSize: 19, fontWeight: '700' },
   seasonCount: { color: C.textDim, fontSize: 14, fontWeight: '600' },
   sheetBack: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 32 },
   sheet: { maxHeight: '70%', borderRadius: 18, backgroundColor: C.surface, overflow: 'hidden' },
@@ -305,13 +305,13 @@ const styles = StyleSheet.create({
   qRow: { flexDirection: 'row', padding: 3, borderRadius: 12, backgroundColor: C.surfaceHigh },
   q: { flex: 1, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   qOn: { backgroundColor: '#fff' },
-  qText: { color: C.text, fontSize: 13, fontWeight: '800' },
+  qText: { color: C.text, fontSize: 13, fontWeight: '700' },
   ep: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 4, borderRadius: R.md },
   epNext: { backgroundColor: C.surface },
   thumb: { width: 132, aspectRatio: 16 / 9, borderRadius: 12, overflow: 'hidden', backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   playDot: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.95)', alignItems: 'center', justifyContent: 'center' },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: 'rgba(255,255,255,0.25)' },
   barFill: { height: 3, backgroundColor: C.accent },
-  epTitle: { color: C.text, fontSize: 15, fontWeight: '800', lineHeight: 19 },
+  epTitle: { color: C.text, fontSize: 15, fontWeight: '700', lineHeight: 19 },
   epMeta: { color: C.textDim, fontSize: 13 },
 });

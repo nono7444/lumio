@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  countText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  countText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   playBadge: {
     position: 'absolute',
     left: 10,

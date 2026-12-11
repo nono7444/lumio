@@ -135,10 +135,10 @@ export default function EbookScreen() {
 
 const styles = StyleSheet.create({
   shadow: { shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 10, borderRadius: 10 },
-  title: { color: C.text, fontSize: 24, fontWeight: '800', textAlign: 'center', marginTop: 10 },
+  title: { color: C.text, fontSize: 24, fontWeight: '700', textAlign: 'center', marginTop: 10 },
   author: { color: C.text, fontSize: 16, fontWeight: '600', opacity: 0.85, textAlign: 'center' },
   s: { color: C.textDim, fontSize: 13, textAlign: 'center' },
-  h: { color: C.text, fontSize: 18, fontWeight: '800', paddingHorizontal: 20, marginBottom: 6 },
+  h: { color: C.text, fontSize: 18, fontWeight: '700', paddingHorizontal: 20, marginBottom: 6 },
   chapter: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 12 },
   num: { color: C.textFaint, width: 26, fontVariant: ['tabular-nums'], fontWeight: '700' },
   chapterName: { color: C.text, fontSize: 15, flex: 1 },

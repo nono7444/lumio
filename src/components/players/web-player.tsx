@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, backgroundColor: 'rgba(0,0,0,0.45)' },
   btn: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
-  title: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  title: { color: '#fff', fontSize: 16, fontWeight: '700' },
   sub: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
   stats: { position: 'absolute', top: 76, left: 16, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 10, padding: 10, gap: 2 },
   statsText: { color: '#fff', fontSize: 12, fontFamily: 'monospace' },

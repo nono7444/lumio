@@ -236,6 +236,6 @@ const styles = StyleSheet.create({
   send: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   error: { color: C.danger, fontSize: 12, textAlign: 'center', paddingHorizontal: 16 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 28 },
-  emptyTitle: { color: C.text, fontSize: 20, fontWeight: '800' },
+  emptyTitle: { color: C.text, fontSize: 20, fontWeight: '700' },
   emptyText: { color: C.textDim, fontSize: 14, textAlign: 'center', lineHeight: 20 },
 });

@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   sheet: { maxHeight: '88%', backgroundColor: C.surface, borderTopLeftRadius: R.lg, borderTopRightRadius: R.lg, padding: 18, gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: C.text, fontSize: 18, fontWeight: '800' },
+  title: { color: C.text, fontSize: 18, fontWeight: '700' },
   label: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', marginTop: 4 },
   dim: { color: C.textDim, fontSize: 13 },
   faint: { color: C.textFaint, fontSize: 11 },

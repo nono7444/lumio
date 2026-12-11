@@ -263,7 +263,7 @@ const st = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: { backgroundColor: C.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 18, gap: 12, maxHeight: '85%' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: C.text, fontSize: 22, fontWeight: '800' },
+  title: { color: C.text, fontSize: 22, fontWeight: '700' },
   sub: { color: C.textDim, fontSize: 14, lineHeight: 20 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.surfaceHigh },
   chipOn: { backgroundColor: C.accent },
@@ -275,5 +275,5 @@ const st = StyleSheet.create({
   rowTxt: { color: C.text, fontSize: 15, fontWeight: '600', flex: 1 },
   pillTxt: { color: C.text, fontSize: 15, fontWeight: '600' },
   go: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 999, backgroundColor: C.accent },
-  goTxt: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  goTxt: { color: '#fff', fontWeight: '700', fontSize: 16 },
 });

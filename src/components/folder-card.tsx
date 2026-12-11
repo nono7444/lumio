@@ -110,7 +110,7 @@ export function FolderCard({ kind, onMoved, title, flat }: { kind: 'audio' | 'bo
 
 const styles = StyleSheet.create({
   card: { marginHorizontal: 16, marginBottom: 14, padding: 16, borderRadius: 18, backgroundColor: C.surface, gap: 12 },
-  h: { color: C.text, fontSize: 16, fontWeight: '800' },
+  h: { color: C.text, fontSize: 16, fontWeight: '700' },
   s: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: C.success },

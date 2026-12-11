@@ -174,15 +174,15 @@ export function AutoProposalsScreen() {
 }
 
 const styles = StyleSheet.create({
-  h2: { color: C.text, fontSize: 18, fontWeight: '800', marginTop: 4 },
+  h2: { color: C.text, fontSize: 18, fontWeight: '700', marginTop: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.surface, borderRadius: R.md, padding: 10 },
   poster: { width: 56, height: 84, borderRadius: 8, overflow: 'hidden', backgroundColor: C.bg },
   title: { color: C.text, fontSize: 16, fontWeight: '700', flexShrink: 1 },
   sub: { color: C.textDim, fontSize: 13 },
   open: { color: C.textFaint, fontSize: 12 },
   newPill: { backgroundColor: C.accent, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
-  newTxt: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  newTxt: { color: '#fff', fontSize: 11, fontWeight: '700' },
   dismiss: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', gap: 8, paddingVertical: 40 },
-  emptyTitle: { color: C.text, fontSize: 18, fontWeight: '800' },
+  emptyTitle: { color: C.text, fontSize: 18, fontWeight: '700' },
 });

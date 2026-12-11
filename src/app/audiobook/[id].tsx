@@ -142,10 +142,10 @@ export default function AudiobookScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: { color: C.text, fontSize: 24, fontWeight: '800', textAlign: 'center', marginTop: 10 },
+  title: { color: C.text, fontSize: 24, fontWeight: '700', textAlign: 'center', marginTop: 10 },
   author: { color: C.text, fontSize: 16, fontWeight: '600', opacity: 0.85 },
   s: { color: C.textDim, fontSize: 13 },
-  h: { color: C.text, fontSize: 18, fontWeight: '800', paddingHorizontal: 20, marginBottom: 6 },
+  h: { color: C.text, fontSize: 18, fontWeight: '700', paddingHorizontal: 20, marginBottom: 6 },
   chapter: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 12 },
   num: { color: C.textFaint, width: 26, fontVariant: ['tabular-nums'], fontWeight: '700' },
   chapterName: { color: C.text, fontSize: 15 },

@@ -55,5 +55,5 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
   },
-  text: { color: '#000', fontSize: 15, fontWeight: '800' },
+  text: { color: '#000', fontSize: 15, fontWeight: '700' },
 });

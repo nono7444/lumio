@@ -68,7 +68,7 @@ export function TvInfoBlock({ info, top }: { info: TvFocusInfo | null; top: numb
 const styles = StyleSheet.create({
   info: { position: 'absolute', left: 48, gap: 10 },
   logo: { width: 280, height: 110 },
-  title: { color: C.text, fontSize: 38, fontWeight: '900', letterSpacing: -0.8 },
+  title: { color: C.text, fontSize: 38, fontWeight: '700', letterSpacing: -0.8 },
   meta: { color: 'rgba(255,255,255,0.82)', fontSize: 15, fontWeight: '700' },
   overview: { color: 'rgba(255,255,255,0.72)', fontSize: 15, lineHeight: 22 },
 });
@@ -114,7 +114,7 @@ export function TvHomeHeader({ initial, height }: { initial: TvFocusInfo | null;
 
 const headerStyles = StyleSheet.create({
   wrap: { justifyContent: 'flex-end', paddingLeft: 48, paddingBottom: 14, backgroundColor: C.bg },
-  title: { color: C.text, fontSize: 34, fontWeight: '900', letterSpacing: -0.6 },
+  title: { color: C.text, fontSize: 34, fontWeight: '700', letterSpacing: -0.6 },
   meta: { color: 'rgba(255,255,255,0.75)', fontSize: 15, fontWeight: '700' },
   overview: { color: 'rgba(255,255,255,0.62)', fontSize: 15, lineHeight: 22 },
 });

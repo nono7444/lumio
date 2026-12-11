@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  title: { color: C.text, fontSize: 16, fontWeight: "800" },
+  title: { color: C.text, fontSize: 16, fontWeight: "700" },
   dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   box: {
     backgroundColor: C.surfaceHigh,

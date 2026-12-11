@@ -301,7 +301,7 @@ export function JfEpisodes({ seriesId }: { seriesId: string }) {
 }
 
 const styles = StyleSheet.create({
-  section: { color: C.text, fontSize: 18, fontWeight: '800', marginBottom: 10 },
+  section: { color: C.text, fontSize: 18, fontWeight: '700', marginBottom: 10 },
   renumber: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: -6, marginBottom: 12, paddingVertical: 4 },
   renumberText: { color: C.textDim, fontSize: 13, fontWeight: '600' },
   episode: { flexDirection: 'row', gap: 12 },

@@ -187,5 +187,5 @@ const styles = StyleSheet.create({
   itemOn: { backgroundColor: 'rgba(255,69,58,0.12)' },
   poster: { width: 34, height: 51, borderRadius: 6, backgroundColor: C.surfaceHigh },
   title: { color: C.text, fontSize: 14, fontWeight: '700' },
-  size: { color: C.text, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  size: { color: C.text, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

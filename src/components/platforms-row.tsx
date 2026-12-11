@@ -20,7 +20,7 @@ export function PlatformIcon({ p, size = 44 }: { p: Pick<Platform, 'name' | 'ico
       {p.icon ? (
         <Image source={p.icon} style={{ width: size, height: size }} contentFit="cover" cachePolicy="memory-disk" />
       ) : (
-        <Text style={{ color: '#fff', fontWeight: '900', fontSize: size * 0.34 }} numberOfLines={1}>
+        <Text style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.34 }} numberOfLines={1}>
           {p.name.replace(/[^A-Za-z0-9+]/g, '').slice(0, 3)}
         </Text>
       )}
@@ -95,7 +95,7 @@ const pf = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.18)',
   },
-  name: { color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: -0.2, flexShrink: 1 },
+  name: { color: '#fff', fontSize: 14, fontWeight: '700', letterSpacing: -0.2, flexShrink: 1 },
 });
 
 const styles = StyleSheet.create({

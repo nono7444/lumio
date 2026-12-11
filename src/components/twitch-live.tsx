@@ -125,11 +125,11 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16 },
   thumb: { borderRadius: 10, overflow: 'hidden', backgroundColor: C.surface },
   live: { position: 'absolute', left: 6, top: 6, backgroundColor: '#e91916', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  liveText: { color: '#fff', fontWeight: '800', fontSize: 10, letterSpacing: 0.5 },
+  liveText: { color: '#fff', fontWeight: '700', fontSize: 10, letterSpacing: 0.5 },
   viewers: { position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.7)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   viewersText: { color: '#fff', fontWeight: '700', fontSize: 11 },
   avatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.surface },
   box: { width: 84, height: 112, borderRadius: 8, overflow: 'hidden', backgroundColor: C.surface, borderWidth: 2, borderColor: 'transparent' },
-  t: { color: C.text, fontSize: 13, fontWeight: '800' },
+  t: { color: C.text, fontSize: 13, fontWeight: '700' },
   s: { color: C.textDim, fontSize: 12, lineHeight: 16 },
 });

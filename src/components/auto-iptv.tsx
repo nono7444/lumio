@@ -318,7 +318,7 @@ function MemberCard({ member, open, onToggle, onChanged }: { member: Member; ope
 }
 
 const styles = StyleSheet.create({
-  h2: { color: C.text, fontSize: 18, fontWeight: '800', marginTop: 4 },
+  h2: { color: C.text, fontSize: 18, fontWeight: '700', marginTop: 4 },
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { color: C.text, fontSize: 16, fontWeight: '700' },
@@ -327,5 +327,5 @@ const styles = StyleSheet.create({
   label: { color: C.text, fontSize: 14, fontWeight: '700' },
   input: { backgroundColor: C.surfaceHigh, color: C.text, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
-  avatarTxt: { color: C.text, fontSize: 17, fontWeight: '800' },
+  avatarTxt: { color: C.text, fontSize: 17, fontWeight: '700' },
 });

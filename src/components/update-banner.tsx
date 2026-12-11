@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
   },
   icon: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
-  title: { color: C.text, fontSize: 15, fontWeight: '800' },
+  title: { color: C.text, fontSize: 15, fontWeight: '700' },
   text: { color: C.textDim, fontSize: 12, lineHeight: 16, marginTop: 1 },
   close: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
 });

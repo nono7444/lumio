@@ -180,7 +180,7 @@ export function RequestSection({
         return (
           <View key={r.id} style={styles.req}>
             <Text style={styles.text}>
-              <Text style={{ color: st.color, fontWeight: '800' }}>{st.label}</Text> · demandé par {mine ? 'toi' : r.requestedBy.name}{' '}
+              <Text style={{ color: st.color, fontWeight: '700' }}>{st.label}</Text> · demandé par {mine ? 'toi' : r.requestedBy.name}{' '}
               {timeAgo(r.createdAt)}
               {r.seasons?.length ? ` · saison${r.seasons.length > 1 ? 's' : ''} ${r.seasons.join(', ')}` : ''}
             </Text>
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
   progress: { height: 50, borderRadius: R.md, backgroundColor: C.surfaceHigh, overflow: 'hidden', justifyContent: 'center' },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, opacity: 0.85 },
   progressContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  progressText: { color: '#fff', fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  progressText: { color: '#fff', fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
   status: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
     borderRadius: R.md,
     paddingVertical: 10,
   },
-  statusText: { fontSize: 15, fontWeight: '800' },
+  statusText: { fontSize: 15, fontWeight: '700' },
   req: { backgroundColor: C.surface, borderRadius: R.md, padding: 12, gap: 10 },
   text: { color: C.textDim, fontSize: 13, lineHeight: 19 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.surface, borderRadius: R.md, padding: 14 },

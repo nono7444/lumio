@@ -277,7 +277,7 @@ export default function Ideas() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
-  title: { color: C.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  title: { color: C.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
   close: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 10 },
@@ -292,9 +292,9 @@ const styles = StyleSheet.create({
     borderColor: C.border,
     alignSelf: 'flex-start',
   },
-  voteText: { color: C.textDim, fontSize: 13, fontWeight: '800' },
+  voteText: { color: C.textDim, fontSize: 13, fontWeight: '700' },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
-  badgeText: { fontSize: 11, fontWeight: '800' },
+  badgeText: { fontSize: 11, fontWeight: '700' },
   ideaTitle: { color: C.text, fontSize: 16, fontWeight: '700' },
   details: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   meta: { color: C.textFaint, fontSize: 12, marginTop: 2 },

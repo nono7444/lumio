@@ -228,10 +228,10 @@ export default function ProfileEdit() {
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cancel: { color: C.textDim, fontSize: 15, fontWeight: '600', width: 60 },
-  h1: { color: C.text, fontSize: 17, fontWeight: '800' },
+  h1: { color: C.text, fontSize: 17, fontWeight: '700' },
   big: { width: 120, height: 120, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
-  name: { color: C.text, fontSize: 24, fontWeight: '800', textAlign: 'center', minWidth: 200, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.border },
-  label: { color: C.textDim, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 10 },
+  name: { color: C.text, fontSize: 24, fontWeight: '700', textAlign: 'center', minWidth: 200, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.border },
+  label: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 10 },
   help: { color: C.textDim, fontSize: 12, lineHeight: 17, marginTop: 6 },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   emojiBtn: { width: 46, height: 46, borderRadius: 14, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },

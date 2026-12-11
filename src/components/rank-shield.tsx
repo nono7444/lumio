@@ -155,8 +155,8 @@ export function RankPill({ nonce = 0 }: { nonce?: number }) {
 
 const pill = StyleSheet.create({
   profile: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
-  user: { color: C.text, fontSize: 26, fontWeight: '900', letterSpacing: -0.6, flexShrink: 1 },
+  user: { color: C.text, fontSize: 26, fontWeight: '700', letterSpacing: -0.6, flexShrink: 1 },
   // la pastille du rang garde sa taille, c'est le nom qui rétrécit
   wrap: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 999, paddingLeft: 6, paddingRight: 11, paddingVertical: 4 },
-  name: { color: C.text, fontSize: 13, fontWeight: '800' },
+  name: { color: C.text, fontSize: 13, fontWeight: '700' },
 });

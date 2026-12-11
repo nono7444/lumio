@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
   bar: { flex: 1, borderRadius: 3 },
   gauges: { flexDirection: 'row', gap: 10 },
   gauge: { flex: 1, gap: 4 },
-  big: { fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  big: { fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
   unit: { fontSize: 13, fontWeight: '600', color: C.textDim },
   track: { height: 5, borderRadius: 3, backgroundColor: '#2C2C30', overflow: 'hidden' },
   fill: { height: 5, borderRadius: 3 },

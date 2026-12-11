@@ -487,7 +487,7 @@ function Thumb({ uri, icon, color }: { uri: string | null; icon: keyof typeof Io
 const styles = StyleSheet.create({
   thumb: { width: 34, height: 50, borderRadius: 5, backgroundColor: C.surfaceHigh },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 6 },
-  title: { flex: 1, color: C.text, fontSize: 24, fontWeight: '800' },
+  title: { flex: 1, color: C.text, fontSize: 24, fontWeight: '700' },
   round: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   crumb: { color: C.textDim, fontSize: 12, paddingHorizontal: 16, paddingBottom: 6 },
   error: { color: C.danger, padding: 16 },

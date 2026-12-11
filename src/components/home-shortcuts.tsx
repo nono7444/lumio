@@ -103,8 +103,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#000',
   },
-  countText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  countText: { color: '#fff', fontSize: 10, fontWeight: '700' },
   cal: { width: 22, height: 22, borderRadius: 5, backgroundColor: '#fff', overflow: 'hidden', alignItems: 'center' },
-  calMonth: { width: '100%', textAlign: 'center', backgroundColor: '#FF453A', color: '#fff', fontSize: 6, fontWeight: '900', lineHeight: 8 },
-  calDay: { color: '#000', fontSize: 12, fontWeight: '800', lineHeight: 14 },
+  calMonth: { width: '100%', textAlign: 'center', backgroundColor: '#FF453A', color: '#fff', fontSize: 6, fontWeight: '700', lineHeight: 8 },
+  calDay: { color: '#000', fontSize: 12, fontWeight: '700', lineHeight: 14 },
 });

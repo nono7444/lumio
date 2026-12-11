@@ -216,7 +216,7 @@ export function SeasonRequests({
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 },
-  title: { color: C.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
+  title: { color: C.text, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
   dim: { color: C.textDim, fontSize: 13 },
   card: { backgroundColor: C.surface, borderRadius: R.lg, paddingHorizontal: 14 },
   row: {
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
     borderBottomColor: C.border,
   },
   name: { color: C.text, fontSize: 15, fontWeight: '700' },
-  status: { fontSize: 12, fontWeight: '800', marginTop: 2 },
+  status: { fontSize: 12, fontWeight: '700', marginTop: 2 },
   bar: { height: 4, borderRadius: 2, backgroundColor: C.surfaceHigh, overflow: 'hidden', marginTop: 4, maxWidth: 160 },
   fill: { height: 4, borderRadius: 2 },
   fix: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,159,10,0.12)', borderRadius: R.md, padding: 12, marginBottom: 10 },

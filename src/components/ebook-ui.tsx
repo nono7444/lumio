@@ -25,7 +25,7 @@ export function BookCover({ book, width, radius = 8 }: { book: Ebook; width: num
       <View style={[StyleSheet.absoluteFill, { padding: width * 0.1, justifyContent: 'space-between' }]}>
         <Ionicons name={ICON[book.format] ?? 'book'} size={width * 0.16} color="rgba(255,255,255,0.5)" />
         <View>
-          <Text numberOfLines={4} style={{ color: '#fff', fontWeight: '800', fontSize: Math.max(11, width * 0.11) }}>
+          <Text numberOfLines={4} style={{ color: '#fff', fontWeight: '700', fontSize: Math.max(11, width * 0.11) }}>
             {book.title}
           </Text>
           {book.author ? (

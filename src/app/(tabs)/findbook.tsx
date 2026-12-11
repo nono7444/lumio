@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
   sources: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, marginVertical: 6 },
   src: { fontSize: 12 },
   card: { margin: 16, marginBottom: 6, padding: 14, borderRadius: 16, backgroundColor: C.surface, gap: 10 },
-  cardTitle: { color: C.text, fontWeight: '800', fontSize: 16 },
+  cardTitle: { color: C.text, fontWeight: '700', fontSize: 16 },
   job: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   result: {
     flexDirection: 'row',

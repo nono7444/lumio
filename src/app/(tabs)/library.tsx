@@ -322,7 +322,7 @@ export default function Library() {
 const styles = StyleSheet.create({
   sheetBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   sheet: { maxHeight: '80%', backgroundColor: C.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 34 },
-  sheetTitle: { color: C.text, fontSize: 18, fontWeight: '800', marginBottom: 12 },
+  sheetTitle: { color: C.text, fontSize: 18, fontWeight: '700', marginBottom: 12 },
   choice: { height: 150, borderRadius: R.md, overflow: 'hidden', borderWidth: 3, borderColor: 'transparent', backgroundColor: C.surfaceHigh },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 16, maxWidth: 1132, alignSelf: 'center', width: '100%' },
   card: {
@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  name: { color: '#fff', fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
+  name: { color: '#fff', fontSize: 22, fontWeight: '700', letterSpacing: -0.4 },
   count: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600', marginTop: 1 },
   headerBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
 });

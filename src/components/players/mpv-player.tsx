@@ -590,7 +590,7 @@ export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onRe
 
 const styles = StyleSheet.create({
   hud: { position: 'absolute', top: '42%', width: 120, paddingVertical: 12, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', gap: 4 },
-  hudText: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  hudText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   stats: {
     position: 'absolute',
     zIndex: 20,
@@ -634,7 +634,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 560,
   },
-  sheetTitle: { color: C.text, fontSize: 17, fontWeight: '800', marginBottom: 4 },
+  sheetTitle: { color: C.text, fontSize: 17, fontWeight: '700', marginBottom: 4 },
   sheetEmpty: { color: C.textDim, fontSize: 13 },
   trackRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
   trackText: { color: C.text, fontSize: 14, flex: 1 },

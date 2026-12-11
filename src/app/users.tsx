@@ -288,7 +288,7 @@ export default function Users() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
-  title: { color: C.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  title: { color: C.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
   close: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   section: { color: C.text, fontSize: 18, fontWeight: '700' },
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 8 },
@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
   dim: { color: C.textDim, fontSize: 12, lineHeight: 17 },
   userHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#3D6BFF', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  avatarText: { color: '#fff', fontWeight: '700', fontSize: 16 },
   quota: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   qLabel: { color: C.text, fontSize: 14, fontWeight: '600', width: 64 },
   qText: { color: C.textDim, fontSize: 13 },

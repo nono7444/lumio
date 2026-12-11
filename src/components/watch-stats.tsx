@@ -181,7 +181,7 @@ export function WatchStats() {
 
 const styles = StyleSheet.create({
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 12 },
-  title: { color: C.text, fontSize: 17, fontWeight: '800' },
+  title: { color: C.text, fontSize: 17, fontWeight: '700' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   name: { color: C.text, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   dim: { color: C.textDim, fontSize: 12 },

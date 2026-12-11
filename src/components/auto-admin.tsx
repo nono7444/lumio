@@ -574,7 +574,7 @@ function BoostCard({ b }: { b: AutoBoost; reload?: () => void }) {
     <View style={styles.ratioCard}>
       <View style={styles.rowBetween}>
         <Text style={styles.ratioLabel}>Booster de seed</Text>
-        <Text style={[styles.small, { color: b.enabled ? C.success : C.textDim, fontWeight: '800' }]}>{b.enabled ? 'Automatique' : 'À la main'}</Text>
+        <Text style={[styles.small, { color: b.enabled ? C.success : C.textDim, fontWeight: '700' }]}>{b.enabled ? 'Automatique' : 'À la main'}</Text>
       </View>
       <Text style={styles.small}>
         {b.enabled
@@ -681,7 +681,7 @@ function AddTorrentCard() {
               {c.title}
             </Text>
             <Text style={styles.small}>
-              <Text style={{ color: c.free ? C.success : C.warning, fontWeight: '800' }}>{c.free ? 'Freeleech' : 'Compté'}</Text> · {gb(c.size)} · {c.leechers ?? '?'} téléchargent · {c.seeders ?? '?'} partagent
+              <Text style={{ color: c.free ? C.success : C.warning, fontWeight: '700' }}>{c.free ? 'Freeleech' : 'Compté'}</Text> · {gb(c.size)} · {c.leechers ?? '?'} téléchargent · {c.seeders ?? '?'} partagent
             </Text>
           </View>
           <Pressable onPress={() => take(c)} hitSlop={8} style={[styles.pill, { paddingVertical: 8 }]}>
@@ -778,7 +778,7 @@ function SeedingList() {
                 {x.lumio ?? x.name}
               </Text>
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Text style={{ color: ratioColor(x.ratio), fontWeight: '800', fontSize: 15 }}>ratio {fmtRatio(x.ratio)}</Text>
+                <Text style={{ color: ratioColor(x.ratio), fontWeight: '700', fontSize: 15 }}>ratio {fmtRatio(x.ratio)}</Text>
                 <Text style={[styles.small, { color: o.color, fontWeight: '700' }]}>{o.label}</Text>
                 {paused ? <Text style={[styles.small, { color: C.warning, fontWeight: '700' }]}>en pause</Text> : null}
               </View>
@@ -849,7 +849,7 @@ function SeedCandidatesCard() {
               {c.title}
             </Text>
             <Text style={styles.small}>
-              <Text style={{ color: c.free ? C.success : C.warning, fontWeight: '800' }}>{c.free ? 'Freeleech' : 'Compté'}</Text> · {gb(c.size)} · {c.leechers ?? '?'} téléchargent · {c.seeders ?? '?'} partagent
+              <Text style={{ color: c.free ? C.success : C.warning, fontWeight: '700' }}>{c.free ? 'Freeleech' : 'Compté'}</Text> · {gb(c.size)} · {c.leechers ?? '?'} téléchargent · {c.seeders ?? '?'} partagent
             </Text>
             <Text style={[styles.small, { color: c.gain > 0 ? C.success : C.textDim }]}>
               {c.gain > 0 ? `gain estimé +${gb(c.gain)}` : c.free ? `envoi estimé ${gb(c.expected)}` : `perte possible ${gb(-c.gain)}`}
@@ -894,8 +894,8 @@ function SeedAutoCards() {
       {d.guard.sites.map((x) => (
         <View key={x.id} style={[styles.ratioCard, { alignItems: 'center', gap: 4 }]}>
           <Text style={styles.ratioLabel}>Ratio {x.name}</Text>
-          <Text style={{ color: ratioColor(x.ratio), fontSize: 44, fontWeight: '900' }}>{fmtRatio(x.ratio)}</Text>
-          <Text style={[styles.small, { color: x.freeleech ? C.success : x.low ? C.warning : C.success, fontWeight: '800' }]}>
+          <Text style={{ color: ratioColor(x.ratio), fontSize: 44, fontWeight: '700' }}>{fmtRatio(x.ratio)}</Text>
+          <Text style={[styles.small, { color: x.freeleech ? C.success : x.low ? C.warning : C.success, fontWeight: '700' }]}>
             {x.freeleech ? 'Freeleech en cours' : x.low ? `Sous ${fmtRatio(d.guard.ratio)} : cache d’abord` : 'Torrent direct'}
             {x.real ? '' : ' · estimé'}
           </Text>
@@ -928,7 +928,7 @@ function SeedAutoCards() {
                 <Text style={[styles.title, { flex: 1 }]} numberOfLines={1}>
                   {r.title}
                 </Text>
-                <Text style={[styles.small, { color: r.via === 'torrent' ? (r.free ? C.success : C.accent) : C.success, fontWeight: '800' }]}>{r.via === 'torrent' && r.free ? 'Freeleech' : VIA_LABEL[r.via]}</Text>
+                <Text style={[styles.small, { color: r.via === 'torrent' ? (r.free ? C.success : C.accent) : C.success, fontWeight: '700' }]}>{r.via === 'torrent' && r.free ? 'Freeleech' : VIA_LABEL[r.via]}</Text>
               </View>
               <Text style={styles.small}>
                 {fmtWhen(r.at)} · {gb(r.size)}
@@ -1039,7 +1039,7 @@ function RatioSite({ x, reload }: { x: AutoRatioSite; reload: () => void }) {
         <View style={{ gap: 5 }}>
           <View style={styles.rowBetween}>
             <Text style={styles.small}>Téléchargé aujourd’hui</Text>
-            <Text style={[styles.small, { color: quotaColor, fontWeight: '800' }]}>
+            <Text style={[styles.small, { color: quotaColor, fontWeight: '700' }]}>
               {gb(x.today) === '—' ? '0 Go' : gb(x.today)} / {gb(x.cap)}
             </Text>
           </View>
@@ -1060,7 +1060,7 @@ function RatioSite({ x, reload }: { x: AutoRatioSite; reload: () => void }) {
         ) : (
           x.hr.map((h) => (
             <Text key={h.title} style={styles.small} numberOfLines={1}>
-              <Text style={{ color: C.warning, fontWeight: '800' }}>encore {h.hoursLeft} h</Text> · {h.title} · ratio {fmtRatio(h.ratio)}
+              <Text style={{ color: C.warning, fontWeight: '700' }}>encore {h.hoursLeft} h</Text> · {h.title} · ratio {fmtRatio(h.ratio)}
             </Text>
           ))
         )}
@@ -2338,12 +2338,12 @@ function ClientForm({ kind, st, save }: { kind: 'rdt' | 'qbit'; st: AutoState; s
 }
 
 const styles = StyleSheet.create({
-  sectionLabel: { color: C.textDim, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  sectionLabel: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   simpleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
   tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 4 },
   qbStats: { flexDirection: 'row', gap: 8 },
   qbStat: { flex: 1, padding: 12, borderRadius: 16, backgroundColor: C.surface, gap: 2 },
-  qbStatVal: { color: C.text, fontSize: 15, fontWeight: '800' },
+  qbStatVal: { color: C.text, fontSize: 15, fontWeight: '700' },
   sheetBack: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: C.surface, padding: 18, paddingBottom: 34, borderTopLeftRadius: 24, borderTopRightRadius: 24, gap: 10 },
   seg: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 6, padding: 3, borderRadius: 14, backgroundColor: C.surface },
@@ -2351,50 +2351,50 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: '#fff' },
   segTxt: { color: C.textDim, fontSize: 11, fontWeight: '700' },
   segBadge: { position: 'absolute', top: 2, right: 6, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
-  segBadgeTxt: { color: '#000', fontSize: 10, fontWeight: '900' },
+  segBadgeTxt: { color: '#000', fontSize: 10, fontWeight: '700' },
   ahead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 4 },
-  aheadTitle: { color: C.text, fontSize: 34, fontWeight: '900', letterSpacing: -0.8 },
+  aheadTitle: { color: C.text, fontSize: 34, fontWeight: '700', letterSpacing: -0.8 },
   aheadSub: { color: C.textDim, fontSize: 14, fontWeight: '600', flexShrink: 1 },
   aheadDot: { width: 9, height: 9, borderRadius: 5 },
   gear: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   bigCard: { backgroundColor: C.surface, borderRadius: 22, padding: 16, gap: 8 },
-  bigCardTitle: { color: C.text, fontSize: 17, fontWeight: '800' },
-  bigNum: { fontSize: 28, fontWeight: '900' },
+  bigCardTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
+  bigNum: { fontSize: 28, fontWeight: '700' },
   watchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   foldHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, marginTop: 4 },
-  foldTitle: { color: C.text, fontSize: 17, fontWeight: '800' },
+  foldTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
   foldCount: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surfaceHigh },
-  foldCountTxt: { color: C.text, fontSize: 12, fontWeight: '900' },
+  foldCountTxt: { color: C.text, fontSize: 12, fontWeight: '700' },
   list: { borderRadius: 20, backgroundColor: C.surface, overflow: 'hidden' },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
   itemSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border },
   epGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   epChip: { minWidth: 46, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: C.border, alignItems: 'center' },
-  epChipTxt: { color: C.text, fontSize: 13, fontWeight: '800' },
+  epChipTxt: { color: C.text, fontSize: 13, fontWeight: '700' },
   ratioCard: { borderRadius: 20, backgroundColor: C.surface, padding: 16, gap: 10 },
   svcStep: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 14, backgroundColor: C.surfaceHigh, borderWidth: 1.5, borderColor: 'transparent' },
   tile: { flex: 1, backgroundColor: C.surface, borderRadius: 18, padding: 12, gap: 3 },
-  tileNum: { fontSize: 22, fontWeight: '900', letterSpacing: -0.4 },
+  tileNum: { fontSize: 22, fontWeight: '700', letterSpacing: -0.4 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, height: 46, borderRadius: 14, backgroundColor: C.surfaceHigh },
   searchInput: { flex: 1, color: C.text, fontSize: 16 },
   svcBar: { height: 8, borderRadius: 4, backgroundColor: C.surfaceHigh, overflow: 'hidden' },
   ratioRow: { flexDirection: 'row', gap: 10 },
   ratioLabel: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  ratioBig: { fontSize: 20, fontWeight: '900', letterSpacing: -0.4 },
-  ratioHuge: { fontSize: 34, fontWeight: '900', letterSpacing: -1 },
+  ratioBig: { fontSize: 20, fontWeight: '700', letterSpacing: -0.4 },
+  ratioHuge: { fontSize: 34, fontWeight: '700', letterSpacing: -1 },
   ratioAlert: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, borderRadius: 10, backgroundColor: 'rgba(255,159,10,0.12)' },
   stateLine: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: C.surface },
   stateDot: { width: 8, height: 8, borderRadius: 4 },
   missPoster: { width: 38, height: 56, borderRadius: 7 },
   missSeason: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 14, backgroundColor: C.surfaceHigh },
   itemIcon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  groupHead: { color: C.textDim, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 6 },
+  groupHead: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 6 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 22, borderWidth: 1.5, backgroundColor: C.surface },
-  bannerTitle: { color: C.text, fontSize: 16, fontWeight: '800' },
+  bannerTitle: { color: C.text, fontSize: 16, fontWeight: '700' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  h1: { color: C.text, fontSize: 22, fontWeight: '800', flex: 1 },
-  h2: { color: C.text, fontSize: 17, fontWeight: '800', marginTop: 6 },
+  h1: { color: C.text, fontSize: 22, fontWeight: '700', flex: 1 },
+  h2: { color: C.text, fontSize: 17, fontWeight: '700', marginTop: 6 },
   help: { color: C.textDim, fontSize: 13, lineHeight: 19 },
   dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   label: { color: C.textDim, fontSize: 13, fontWeight: '600', marginBottom: 8 },
@@ -2410,12 +2410,12 @@ const styles = StyleSheet.create({
   log: { color: C.textDim, fontSize: 12, lineHeight: 18 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
-  statusTxt: { fontSize: 11, fontWeight: '800' },
+  statusTxt: { fontSize: 11, fontWeight: '700' },
   small: { color: C.textDim, fontSize: 12, lineHeight: 17 },
   mono: { color: C.textDim, fontSize: 11, lineHeight: 16, fontFamily: 'Menlo' },
   siteBox: { padding: 12, borderRadius: 16, backgroundColor: C.surface, gap: 4 },
   rel: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: 'transparent' },
-  tag: { color: C.text, fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
+  tag: { color: C.text, fontSize: 10, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
   kv: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   kvK: { color: C.textDim, fontSize: 13 },
   kvV: { color: C.text, fontSize: 13, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
@@ -2637,7 +2637,7 @@ export function AutoDisksScreen() {
               <Pressable key={d.name} onPress={() => router.push({ pathname: '/files', params: { root: d.name } })} style={({ pressed }) => [{ gap: 5 }, pressed && { opacity: 0.75 }]}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.title}>{d.name}</Text>
-                  <Text style={[styles.small, { color, fontWeight: '800' }]}>{fmtDisk(d.free)} libres</Text>
+                  <Text style={[styles.small, { color, fontWeight: '700' }]}>{fmtDisk(d.free)} libres</Text>
                 </View>
                 <View style={styles.svcBar}>
                   <View style={{ width: `${pct}%`, height: 8, backgroundColor: color }} />
@@ -2830,7 +2830,7 @@ export function AutoSeedScreen() {
                     </Text>
                   </View>
                   <Text style={styles.small}>
-                    <Text style={{ color: C.warning, fontWeight: '800' }}>Partage seul</Text>
+                    <Text style={{ color: C.warning, fontWeight: '700' }}>Partage seul</Text>
                     {b.free ? ' · freeleech' : ''} ·{' '}
                     {b.state !== 'downloading'
                       ? `↑ ${gb(b.uploaded)} envoyés`

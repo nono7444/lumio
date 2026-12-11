@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
     padding: 18,
     gap: 8,
   },
-  title: { color: C.text, fontSize: 20, fontWeight: '800' },
+  title: { color: C.text, fontSize: 20, fontWeight: '700' },
   hint: { color: C.textDim, fontSize: 12, lineHeight: 17, marginBottom: 6 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.surfaceHigh, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
   rowOn: { backgroundColor: C.text },

@@ -276,7 +276,7 @@ function Activity() {
       ) : (
         <View style={{ alignItems: 'center', gap: 14, padding: 32, marginTop: 40 }}>
           <Ionicons name={settings.chatUrl ? 'cloud-offline-outline' : 'server-outline'} size={44} color={C.textFaint} />
-          <Text style={{ color: C.text, fontSize: 18, fontWeight: '800', textAlign: 'center' }}>
+          <Text style={{ color: C.text, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>
             {settings.chatUrl ? 'Serveur Lumio injoignable' : 'Serveur Lumio non configuré'}
           </Text>
           <Text style={{ color: C.textDim, fontSize: 14, lineHeight: 20, textAlign: 'center' }}>

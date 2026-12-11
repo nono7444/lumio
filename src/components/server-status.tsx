@@ -173,7 +173,7 @@ export function ServerStatusSection() {
 const styles = StyleSheet.create({
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 16, gap: 14, marginBottom: 22 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { color: C.text, fontSize: 17, fontWeight: '800', flex: 1 },
+  title: { color: C.text, fontSize: 17, fontWeight: '700', flex: 1 },
   refresh: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 10, height: 10, borderRadius: 5 },
   dotSm: { width: 6, height: 6, borderRadius: 3 },

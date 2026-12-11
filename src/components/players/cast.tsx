@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
   btn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   root: { ...StyleSheet.absoluteFill, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 28, gap: 8 },
   label: { color: C.textDim, fontSize: 14, marginTop: 10 },
-  device: { color: C.text, fontSize: 24, fontWeight: '800' },
+  device: { color: C.text, fontSize: 24, fontWeight: '700' },
   title: { color: C.text, fontSize: 16, fontWeight: '600', textAlign: 'center', marginTop: 4 },
   dim: { color: C.textDim, fontSize: 14, textAlign: 'center', lineHeight: 20 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 28, marginVertical: 22 },

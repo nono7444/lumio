@@ -154,7 +154,7 @@ function Result({ r, sent, onGet }: { r: EbookResult; sent: boolean; onGet: () =
 const styles = StyleSheet.create({
   status: { flexDirection: 'row', gap: 12, padding: 14, borderRadius: 16, backgroundColor: C.surface, alignItems: 'center' },
   bar: { height: 5, borderRadius: 3, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)' },
-  h: { color: C.text, fontSize: 18, fontWeight: '800', marginTop: 8 },
+  h: { color: C.text, fontSize: 18, fontWeight: '700', marginTop: 8 },
   t: { color: C.text, fontWeight: '700', fontSize: 14 },
   s: { color: C.textDim, fontSize: 12, lineHeight: 17 },
   result: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },

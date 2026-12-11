@@ -190,11 +190,11 @@ const styles = StyleSheet.create({
   t: { color: C.text, fontWeight: '600', fontSize: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, gap: 14 },
   tome: { position: 'absolute', left: 6, top: 6, minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center' },
-  tomeText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  tomeText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   missing: { overflow: 'hidden', borderRadius: 8, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.border, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', gap: 10 },
   kindChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: C.surface },
   missBar: { position: 'absolute', left: 8, right: 8, bottom: 8, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.2)' },
   missTag: { marginHorizontal: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.danger },
-  missTagText: { color: '#fff', fontWeight: '800', fontSize: 10, letterSpacing: 0.5, textAlign: 'center' },
+  missTagText: { color: '#fff', fontWeight: '700', fontSize: 10, letterSpacing: 0.5, textAlign: 'center' },
   done: { position: 'absolute', right: 6, top: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: C.success, alignItems: 'center', justifyContent: 'center' },
 });

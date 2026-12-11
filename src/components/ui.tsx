@@ -10,6 +10,7 @@ import { setTvFocus } from '@/lib/tv-focus';
 import { FocusPressable as Pressable } from '@/components/tv';
 
 import { C, POSTER_H, POSTER_W, R } from '@/constants/theme';
+import { SECONDARY, T } from '@/constants/type';
 import type { PosterIds } from '@/lib/better-posters';
 import { useFamilyRatingBadge } from '@/lib/ratings';
 import { useSwarm } from '@/lib/swarm';
@@ -520,7 +521,7 @@ export function ListItem({
 }
 
 const styles = StyleSheet.create({
-  listTitle: { color: C.textDim, fontSize: 13, fontWeight: '700', marginLeft: 16 },
+  listTitle: { color: SECONDARY, ...T.sectionCaps, marginLeft: 16 },
   listFooter: { color: C.textFaint, fontSize: 12, lineHeight: 17, marginHorizontal: 16 },
   listCard: { backgroundColor: C.surface, borderRadius: R.md, overflow: 'hidden' },
   listSep: { height: StyleSheet.hairlineWidth, backgroundColor: C.border, marginLeft: 56 },
@@ -530,9 +531,9 @@ const styles = StyleSheet.create({
   listValue: { color: C.textDim, fontSize: 15, maxWidth: '45%' },
   swarm: { position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.7)' },
   swarmDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4ADE80' },
-  swarmText: { fontSize: 10, fontWeight: '800' },
+  swarmText: { fontSize: 10, fontWeight: '700' },
   subSection: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
-  subTitle: { color: C.textDim, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 10 },
+  subTitle: { color: SECONDARY, ...T.sectionCaps, fontSize: 12, marginBottom: 10 },
   starsWrap: { position: 'absolute', left: 6, top: 6, alignItems: 'flex-start' },
   stars: {
     flexDirection: 'row',
@@ -543,7 +544,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  starsText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  starsText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
   poster: {
     borderRadius: 10,
@@ -560,8 +561,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  posterTitle: { color: C.text, fontSize: 14, fontWeight: '500', marginTop: 8 },
-  posterSub: { color: C.textDim, fontSize: 12, marginTop: 3, letterSpacing: 0.3 },
+  posterTitle: { color: C.text, ...T.posterTitle, marginTop: 8 },
+  posterSub: { color: SECONDARY, ...T.caption, marginTop: 2 },
   badge: {
     position: 'absolute',
     top: 7,
@@ -576,7 +577,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.9)',
   },
   rowHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, marginBottom: 12 },
-  rowTitle: { color: C.text, fontSize: 19, fontWeight: '700', letterSpacing: -0.2 },
+  rowTitle: { color: C.text, ...T.title2 },
   rowMore: {
     width: 30,
     height: 30,
@@ -597,7 +598,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   segOn: { borderColor: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(255,255,255,0.06)' },
-  segText: { color: C.textDim, fontSize: 13, fontWeight: '600' },
+  segText: { color: C.textDim, fontSize: 14, fontWeight: '500', letterSpacing: -0.15 },
   rowSub: { color: C.textDim, fontSize: 12, marginTop: 2 },
   chip: {
     flexDirection: 'row',
@@ -610,7 +611,7 @@ const styles = StyleSheet.create({
     backgroundColor: C.glass,
   },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  chipText: { fontSize: 12, fontWeight: '700', color: C.text },
+  chipText: { fontSize: 12, fontWeight: '600', color: C.text },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -620,7 +621,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     backgroundColor: C.glass,
   },
-  pillText: { color: C.text, fontSize: 12, fontWeight: '700' },
+  pillText: { color: C.text, fontSize: 12, fontWeight: '600' },
   button: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -631,7 +632,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     minHeight: 50,
   },
-  buttonText: { fontSize: 16, fontWeight: '700' },
+  buttonText: { ...T.headline },
   buttonSmall: { minHeight: 40, paddingVertical: 9, paddingHorizontal: 14, gap: 6, borderRadius: 12 },
   buttonTextSmall: { fontSize: 14 },
   label: { color: C.textDim, fontSize: 13, fontWeight: '600', marginBottom: 7 },
@@ -649,18 +650,15 @@ const styles = StyleSheet.create({
   sectionHeadClosed: { backgroundColor: C.surface, borderRadius: R.lg, paddingHorizontal: 16, paddingVertical: 14 },
   sectionToggle: { width: 30, height: 30, borderRadius: 15, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   sectionTitle: {
-    color: C.textDim,
-    fontSize: 13,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
+    color: SECONDARY,
+    ...T.sectionCaps,
     marginBottom: 10,
     marginLeft: 4,
   },
   screenTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
-  screenTitleText: { color: C.text, fontSize: 32, fontWeight: '800', letterSpacing: -0.8 },
+  screenTitleText: { color: C.text, ...T.largeTitle },
   setup: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12, backgroundColor: C.bg },
   setupIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  setupTitle: { color: C.text, fontSize: 22, fontWeight: '800' },
+  setupTitle: { color: C.text, ...T.title3 },
   setupText: { color: C.textDim, fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 8 },
 });

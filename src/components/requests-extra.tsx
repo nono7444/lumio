@@ -179,14 +179,14 @@ export function ArrWantedBlock() {
 const styles = StyleSheet.create({
   block: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, marginHorizontal: 16, marginBottom: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { color: C.text, fontSize: 16, fontWeight: '800', flex: 1 },
+  title: { color: C.text, fontSize: 16, fontWeight: '700', flex: 1 },
   count: { color: C.textDim, fontSize: 13, fontWeight: '600' },
   toggle: { width: 30, height: 30, borderRadius: 15, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   poster: { width: 40, height: 60, borderRadius: 6, overflow: 'hidden', backgroundColor: C.surfaceHigh },
   name: { color: C.text, fontSize: 14, fontWeight: '700' },
   dim: { color: C.textDim, fontSize: 12 },
-  state: { fontSize: 12, fontWeight: '800' },
+  state: { fontSize: 12, fontWeight: '700' },
   track: { height: 5, borderRadius: 3, backgroundColor: C.surfaceHigh, overflow: 'hidden' },
   fill: { height: 5, borderRadius: 3 },
 });

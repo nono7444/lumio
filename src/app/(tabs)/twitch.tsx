@@ -505,7 +505,7 @@ export default function TwitchScreen() {
           <Text style={styles.sheetTitle}>Qualité de lecture</Text>
           {QUALITY_PREFS.map((x) => (
             <Pressable key={x.id} onPress={() => (tap(), chooseQuality(x.id), setQSheet(false))} style={styles.opt}>
-              <Text style={[styles.optText, quality === x.id && { fontWeight: '800' }]}>{x.name}</Text>
+              <Text style={[styles.optText, quality === x.id && { fontWeight: '700' }]}>{x.name}</Text>
               {quality === x.id ? <Ionicons name="checkmark" size={20} color={TWITCH} /> : null}
             </Pressable>
           ))}
@@ -583,13 +583,13 @@ function Thumb({ v, w, busy, saved, job }: { v: TwitchVod; w: number; busy: bool
 }
 
 const styles = StyleSheet.create({
-  h: { color: C.text, fontSize: 19, fontWeight: '800', paddingHorizontal: 16, marginBottom: 10 },
+  h: { color: C.text, fontSize: 19, fontWeight: '700', paddingHorizontal: 16, marginBottom: 10 },
   t: { color: C.text, fontSize: 15, fontWeight: '700' },
   s: { color: C.textDim, fontSize: 13 },
   small: { color: C.text, fontSize: 12, fontWeight: '600' },
   avatar: { width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   avatarImg: { width: 58, height: 58, borderRadius: 29 },
-  liveDot: { position: 'absolute', bottom: -6, backgroundColor: '#E91916', color: '#fff', fontSize: 9, fontWeight: '900', paddingHorizontal: 5, borderRadius: 4, overflow: 'hidden' },
+  liveDot: { position: 'absolute', bottom: -6, backgroundColor: '#E91916', color: '#fff', fontSize: 9, fontWeight: '700', paddingHorizontal: 5, borderRadius: 4, overflow: 'hidden' },
   chName: { color: C.textDim, fontSize: 12, fontWeight: '600' },
   addBox: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginBottom: 14, paddingHorizontal: 12, height: 44, borderRadius: 12, backgroundColor: C.surfaceHigh },
   addInput: { flex: 1, color: C.text, fontSize: 15 },
@@ -600,18 +600,18 @@ const styles = StyleSheet.create({
   job: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginBottom: 10, padding: 12, borderRadius: 12, backgroundColor: C.surface },
   jobBar: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
   dl: { position: 'absolute', right: 8, top: 8, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, height: 22, borderRadius: 11, backgroundColor: TWITCH },
-  dlText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  dlText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: { backgroundColor: C.surfaceHigh, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 18, paddingBottom: 34, paddingHorizontal: 18 },
-  sheetTitle: { color: C.text, fontSize: 17, fontWeight: '800', marginBottom: 10 },
-  sheetSub: { color: C.textDim, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
+  sheetTitle: { color: C.text, fontSize: 17, fontWeight: '700', marginBottom: 10 },
+  sheetSub: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
   opt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   optText: { color: C.text, fontSize: 16 },
   account: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginBottom: 14, padding: 12, borderRadius: 12, backgroundColor: C.surface },
-  link: { color: C.text, fontSize: 13, fontWeight: '800' },
+  link: { color: C.text, fontSize: 13, fontWeight: '700' },
   live: { marginHorizontal: 16, marginBottom: 16, padding: 14, borderRadius: 14, backgroundColor: 'rgba(145,70,255,0.18)', borderWidth: StyleSheet.hairlineWidth, borderColor: TWITCH, gap: 6 },
   liveBadge: { alignSelf: 'flex-start', backgroundColor: '#E91916', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 5 },
-  liveBadgeText: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  liveBadgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   len: { position: 'absolute', right: 8, bottom: 8, backgroundColor: 'rgba(0,0,0,0.75)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 },
   lenText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   seen: { position: 'absolute', left: 8, top: 8, width: 20, height: 20, borderRadius: 10, backgroundColor: C.success, alignItems: 'center', justifyContent: 'center' },

@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
   progressBox: { backgroundColor: C.surface, borderRadius: 14, padding: 14, gap: 8 },
   progressHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   progressTitle: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
-  progressPct: { color: C.accent, fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  progressPct: { color: C.accent, fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
   track: { height: 8, borderRadius: 4, backgroundColor: C.surfaceHigh, overflow: 'hidden' },
   diagName: { color: C.text, fontSize: 14, flex: 1 },
   diagVal: { color: C.textDim, fontSize: 13, fontVariant: ['tabular-nums'] },

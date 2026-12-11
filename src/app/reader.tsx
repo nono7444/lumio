@@ -297,7 +297,7 @@ function EpubReader({ book, prefs, change, startChapter }: { book: Ebook; prefs:
       <Sheet visible={sheet === 'toc'} onClose={() => setSheet(null)} title="Chapitres">
         {toc?.map((c, i) => (
           <Pressable key={i} onPress={() => (tap(), setSheet(null), go(i))} style={styles.opt}>
-            <Text numberOfLines={2} style={[styles.optText, i === chapter && { fontWeight: '800' }]}>
+            <Text numberOfLines={2} style={[styles.optText, i === chapter && { fontWeight: '700' }]}>
               {c}
             </Text>
             {i === chapter ? <Ionicons name="bookmark" size={18} color={C.text} /> : null}
@@ -453,7 +453,7 @@ function PdfReader({ book }: { book: Ebook }) {
         <Text style={{ color: C.text, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{book.title}</Text>
         <Text style={{ color: C.textDim, textAlign: 'center' }}>Ce livre est un PDF : il s'ouvre dans le lecteur PDF du téléphone.</Text>
         <Pressable onPress={() => uri && Linking.openURL(uri)} style={styles.bigBtn}>
-          <Text style={{ color: '#000', fontWeight: '800' }}>Ouvrir le PDF</Text>
+          <Text style={{ color: '#000', fontWeight: '700' }}>Ouvrir le PDF</Text>
         </Pressable>
         <Pressable onPress={() => router.back()}>
           <Text style={{ color: C.textDim }}>Fermer</Text>
@@ -488,7 +488,7 @@ const styles = StyleSheet.create({
   navBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 6 },
   navText: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
   sheet: { backgroundColor: C.surfaceHigh, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 18, paddingBottom: 34, paddingHorizontal: 18 },
-  sheetTitle: { color: C.text, fontSize: 17, fontWeight: '800', marginBottom: 12 },
+  sheetTitle: { color: C.text, fontSize: 17, fontWeight: '700', marginBottom: 12 },
   opt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border, gap: 10 },
   optText: { color: C.text, fontSize: 15, flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },

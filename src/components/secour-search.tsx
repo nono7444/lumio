@@ -100,10 +100,10 @@ export function SecourSearch() {
 
 const styles = StyleSheet.create({
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 10, marginHorizontal: 12, marginTop: 10 },
-  title: { flex: 1, color: C.text, fontSize: 16, fontWeight: '800' },
+  title: { flex: 1, color: C.text, fontSize: 16, fontWeight: '700' },
   dim: { color: C.textDim, fontSize: 12, lineHeight: 17 },
   ls: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#30D158', alignItems: 'center', justifyContent: 'center' },
-  lsText: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  lsText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   round: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.surfaceHigh, borderRadius: R.md, paddingHorizontal: 12, paddingVertical: 9 },
   input: { flex: 1, color: C.text, fontSize: 14, padding: 0 },

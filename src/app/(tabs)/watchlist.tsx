@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
   poster: { borderRadius: 14, overflow: 'hidden', backgroundColor: C.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)' },
   noPoster: { alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.6)' },
-  badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  badgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
   empty: { color: C.textDim, fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 16 },
   hint: { color: C.textFaint, fontSize: 12, textAlign: 'center', marginTop: 18 },
 });

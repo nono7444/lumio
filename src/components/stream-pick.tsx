@@ -319,7 +319,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.18)",
   },
-  btnText: { color: C.text, fontSize: 16, fontWeight: "800" },
+  btnText: { color: C.text, fontSize: 16, fontWeight: "700" },
   dot: { width: 8, height: 8, borderRadius: 4, marginLeft: 2 },
   back: {
     flex: 1,
@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     gap: 16,
   },
-  title: { color: C.text, fontSize: 18, fontWeight: "800" },
+  title: { color: C.text, fontSize: 18, fontWeight: "700" },
   head: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 32 },
   label: { color: C.textDim, fontSize: 13, fontWeight: "700" },
   wait: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 },
@@ -349,10 +349,10 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: "rgba(255,255,255,0.07)",
   },
-  res: { color: C.text, fontSize: 18, fontWeight: "900", width: 62 },
+  res: { color: C.text, fontSize: 18, fontWeight: "700", width: 62 },
   lang: { color: C.text, fontSize: 16, fontWeight: "700" },
   fmt: { color: C.textDim, fontSize: 12, fontWeight: "600" },
-  via: { color: C.text, fontSize: 14, fontWeight: "800" },
+  via: { color: C.text, fontSize: 14, fontWeight: "700" },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -374,6 +374,6 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.18)",
   },
   qMain: { backgroundColor: "#fff", borderColor: "#fff" },
-  qText: { color: C.text, fontSize: 18, fontWeight: "900" },
+  qText: { color: C.text, fontSize: 18, fontWeight: "700" },
   qSub: { color: C.textDim, fontSize: 12, fontWeight: "600", marginTop: 2 },
 });

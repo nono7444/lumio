@@ -120,6 +120,6 @@ const styles = StyleSheet.create({
   poster: { width: 70, height: 105, borderRadius: 8, overflow: 'hidden', backgroundColor: C.surfaceHigh },
   title: { color: C.text, fontSize: 15, fontWeight: '700' },
   badge: { borderWidth: 1, borderColor: C.textFaint, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  badgeTxt: { color: C.textDim, fontSize: 11, fontWeight: '800' },
+  badgeTxt: { color: C.textDim, fontSize: 11, fontWeight: '700' },
   desc: { color: C.textDim, fontSize: 12, lineHeight: 17 },
 });

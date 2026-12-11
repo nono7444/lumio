@@ -58,7 +58,7 @@ export function NowPlayingEntry() {
 const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.surface, borderRadius: R.lg, padding: 14, marginBottom: 22 },
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  title: { color: C.text, fontSize: 16, fontWeight: '800' },
+  title: { color: C.text, fontSize: 16, fontWeight: '700' },
   dim: { color: C.textDim, fontSize: 13, marginTop: 1 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.success },
 });

@@ -140,7 +140,7 @@ function Me({
 function Stat({ n, label }: { n: number; label: string }) {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
-      <Text style={{ color: C.text, fontSize: 22, fontWeight: '800' }}>{n}</Text>
+      <Text style={{ color: C.text, fontSize: 22, fontWeight: '700' }}>{n}</Text>
       <Text style={styles.s}>{label}</Text>
     </View>
   );
@@ -149,9 +149,9 @@ function Stat({ n, label }: { n: number; label: string }) {
 const styles = StyleSheet.create({
   card: { marginHorizontal: 16, marginBottom: 14, padding: 16, borderRadius: 18, backgroundColor: C.surface, gap: 12 },
   avatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: C.text, fontSize: 22, fontWeight: '800' },
-  name: { color: C.text, fontSize: 19, fontWeight: '800' },
-  h: { color: C.text, fontSize: 16, fontWeight: '800' },
+  avatarText: { color: C.text, fontSize: 22, fontWeight: '700' },
+  name: { color: C.text, fontSize: 19, fontWeight: '700' },
+  h: { color: C.text, fontSize: 16, fontWeight: '700' },
   s: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   disk: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: C.surfaceHigh },
   stats: { flexDirection: 'row', paddingTop: 6 },

@@ -55,7 +55,7 @@ export default function ConnectTvScreen() {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: C.bg, alignItems: 'stretch', justifyContent: 'center', padding: 28, gap: 14 },
-  title: { color: C.text, fontSize: 26, fontWeight: '800', textAlign: 'center' },
+  title: { color: C.text, fontSize: 26, fontWeight: '700', textAlign: 'center' },
   dim: { color: C.textDim, fontSize: 15, lineHeight: 21, textAlign: 'center' },
-  code: { color: C.text, fontSize: 40, fontWeight: '900', letterSpacing: 6, textAlign: 'center', marginVertical: 10 },
+  code: { color: C.text, fontSize: 40, fontWeight: '700', letterSpacing: 6, textAlign: 'center', marginVertical: 10 },
 });

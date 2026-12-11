@@ -608,7 +608,7 @@ const styles = StyleSheet.create({
   },
   catName: { color: C.text, fontSize: 14, flex: 1 },
   account: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: R.md, backgroundColor: C.surface },
-  accountName: { color: C.text, fontSize: 18, fontWeight: "800" },
+  accountName: { color: C.text, fontSize: 18, fontWeight: "700" },
   groupTitle: { color: C.textDim, fontSize: 13, fontWeight: "700", marginLeft: 16, marginBottom: 2 },
   order: { justifyContent: "center", gap: 6 },
   avatar: {
@@ -619,5 +619,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: { color: "#000", fontSize: 18, fontWeight: "800" },
+  avatarText: { color: "#000", fontSize: 18, fontWeight: "700" },
 });

@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   serverChange: { color: C.accent, fontSize: 13, fontWeight: '700' },
   brandWrap: { alignItems: 'center', marginBottom: 36 },
   mark: { width: 64, height: 64, borderRadius: 18, backgroundColor: C.text, alignItems: 'center', justifyContent: 'center', paddingLeft: 4 },
-  brand: { color: C.text, fontSize: 36, fontWeight: '900', letterSpacing: -1, marginTop: 14 },
+  brand: { color: C.text, fontSize: 36, fontWeight: '700', letterSpacing: -1, marginTop: 14 },
   tagline: { color: C.textDim, fontSize: 15, marginTop: 6 },
   label: { color: C.textDim, fontSize: 13, fontWeight: '600', marginBottom: 7, marginTop: 14 },
   inputRow: {

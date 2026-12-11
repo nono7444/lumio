@@ -201,7 +201,7 @@ export default function Watch() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 },
-  title: { color: C.text, fontSize: 26, fontWeight: '800', textAlign: 'center', letterSpacing: -0.5, marginBottom: 8 },
+  title: { color: C.text, fontSize: 26, fontWeight: '700', textAlign: 'center', letterSpacing: -0.5, marginBottom: 8 },
   msg: { color: C.textDim, fontSize: 14, textAlign: 'center', lineHeight: 20 },
   close: {
     position: 'absolute',

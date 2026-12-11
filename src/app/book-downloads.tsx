@@ -138,7 +138,7 @@ function JobCard({ j, onCancel }: { j: EbookJob; onCancel: () => void }) {
 const styles = StyleSheet.create({
   card: { padding: 14, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, gap: 10 },
   bar: { height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.12)' },
-  h: { color: C.text, fontSize: 18, fontWeight: '800' },
+  h: { color: C.text, fontSize: 18, fontWeight: '700' },
   t: { color: C.text, fontWeight: '700', fontSize: 14 },
   s: { color: C.textDim, fontSize: 12, lineHeight: 17 },
   x: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },

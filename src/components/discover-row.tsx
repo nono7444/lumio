@@ -63,9 +63,9 @@ export function DiscoverRow({ kind, title, admin }: { kind: DiscoverKind; title:
 }
 
 const styles = StyleSheet.create({
-  h: { color: C.text, fontSize: 20, fontWeight: '800', paddingHorizontal: 16, marginBottom: 10 },
+  h: { color: C.text, fontSize: 20, fontWeight: '700', paddingHorizontal: 16, marginBottom: 10 },
   t: { color: C.text, fontSize: 13, fontWeight: '700' },
   s: { color: C.textDim, fontSize: 12 },
   rank: { position: 'absolute', left: 6, top: 6, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' },
-  rankText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  rankText: { color: '#fff', fontWeight: '700', fontSize: 12 },
 });

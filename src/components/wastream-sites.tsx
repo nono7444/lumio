@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   name: { color: C.text, fontSize: 15, fontWeight: '700' },
   sub: { color: C.textDim, fontSize: 12 },
   pill: { minWidth: 52, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
-  pillText: { color: '#fff', fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
+  pillText: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
   round: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
   help: { color: C.textDim, fontSize: 13 },
   err: { color: C.textDim, fontSize: 13 },

@@ -548,7 +548,7 @@ function FieldRow({ f, draft, onChange, onReset }: { f: SecourField; draft: stri
 const styles = StyleSheet.create({
   center: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 32 },
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 10 },
-  cardTitle: { color: C.text, fontSize: 17, fontWeight: '800' },
+  cardTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
   label: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
   dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   faint: { color: C.textFaint, fontSize: 11, lineHeight: 15 },

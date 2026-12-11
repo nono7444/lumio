@@ -61,6 +61,6 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   name: { flex: 1, color: C.text, fontSize: 15, fontWeight: '700' },
   pill: { minWidth: 52, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
-  pillText: { color: '#fff', fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
+  pillText: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
   err: { color: C.textDim, fontSize: 13 },
 });

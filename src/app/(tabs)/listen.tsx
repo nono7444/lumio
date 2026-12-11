@@ -190,7 +190,7 @@ function Empty({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: str
 }
 
 const styles = StyleSheet.create({
-  h: { color: C.text, fontSize: 20, fontWeight: '800', paddingHorizontal: 16, marginBottom: 10 },
+  h: { color: C.text, fontSize: 20, fontWeight: '700', paddingHorizontal: 16, marginBottom: 10 },
   t: { color: C.text, fontWeight: '700', fontSize: 13 },
   s: { color: C.textDim, fontSize: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16 },

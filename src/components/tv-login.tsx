@@ -97,10 +97,10 @@ export function TvLogin({ onPassword }: { onPassword: (jellyfinUrl: string) => v
 
 const styles = StyleSheet.create({
   box: { width: '100%', maxWidth: 620, alignSelf: 'center', gap: 16, alignItems: 'stretch' },
-  title: { color: C.text, fontSize: 28, fontWeight: '800', textAlign: 'center' },
+  title: { color: C.text, fontSize: 28, fontWeight: '700', textAlign: 'center' },
   dim: { color: C.textDim, fontSize: 16, textAlign: 'center', lineHeight: 22 },
   error: { color: C.danger, fontSize: 15, textAlign: 'center' },
   input: { color: C.text, backgroundColor: C.surfaceHigh, borderRadius: R.md, paddingHorizontal: 16, paddingVertical: 14, fontSize: 18 },
   codeBox: { alignSelf: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 22, paddingHorizontal: 44, paddingVertical: 18, minWidth: 320, alignItems: 'center' },
-  code: { color: '#fff', fontSize: 64, fontWeight: '900', letterSpacing: 6 },
+  code: { color: '#fff', fontSize: 64, fontWeight: '700', letterSpacing: 6 },
 });

@@ -481,9 +481,9 @@ const styles = StyleSheet.create({
   title: {
     color: C.text,
     fontSize: 34,
-    fontWeight: "900",
+    fontWeight: "700",
     textAlign: "center",
-    letterSpacing: -0.8,
+    letterSpacing: -0.6,
   },
   genres: {
     color: C.text,
@@ -542,9 +542,9 @@ const styles = StyleSheet.create({
   },
   brand: {
     color: C.text,
-    fontSize: 26,
-    fontWeight: "900",
-    letterSpacing: -0.6,
+    fontSize: 28,
+    fontWeight: "700",
+    letterSpacing: -0.5,
     flexShrink: 1,
     marginRight: 10,
   },

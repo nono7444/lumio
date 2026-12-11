@@ -292,12 +292,12 @@ export default function Downloads() {
 }
 
 const styles = StyleSheet.create({
-  bigPct: { fontSize: 30, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  bigPct: { fontSize: 30, fontWeight: '700', fontVariant: ['tabular-nums'] },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
-  title: { flex: 1, color: C.text, fontSize: 26, fontWeight: '800' },
+  title: { flex: 1, color: C.text, fontSize: 26, fontWeight: '700' },
   round: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 10 },
-  cardTitle: { color: C.text, fontSize: 17, fontWeight: '800' },
+  cardTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
   label: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', marginTop: 4 },
   dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   faint: { color: C.textFaint, fontSize: 11 },

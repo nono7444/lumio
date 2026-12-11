@@ -211,7 +211,7 @@ function Tool({ icon, text, onPress, on }: { icon: keyof typeof Ionicons.glyphMa
 function Opt({ text, on, onPress, danger }: { text: string; on?: boolean; onPress: () => void; danger?: boolean }) {
   return (
     <Pressable onPress={() => (tap(), onPress())} style={styles.opt}>
-      <Text numberOfLines={2} style={[styles.optText, danger && { color: C.danger }, on && { fontWeight: '800' }]}>
+      <Text numberOfLines={2} style={[styles.optText, danger && { color: C.danger }, on && { fontWeight: '700' }]}>
         {text}
       </Text>
       {on ? <Ionicons name="checkmark" size={20} color={C.text} /> : null}
@@ -223,7 +223,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, gap: 12 },
   topText: { flex: 1, textAlign: 'center', color: C.textDim, fontWeight: '600', fontSize: 13, textTransform: 'uppercase', letterSpacing: 1 },
   shadow: { shadowColor: '#000', shadowOpacity: 0.6, shadowRadius: 30, shadowOffset: { width: 0, height: 16 }, elevation: 16, borderRadius: 16 },
-  title: { color: C.text, fontSize: 22, fontWeight: '800' },
+  title: { color: C.text, fontSize: 22, fontWeight: '700' },
   sub: { color: C.textDim, fontSize: 15 },
   track: { height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: C.text },
@@ -232,13 +232,13 @@ const styles = StyleSheet.create({
   time: { color: C.textDim, fontSize: 12, fontVariant: ['tabular-nums'] },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, paddingHorizontal: 4 },
   play: { width: 78, height: 78, borderRadius: 39, backgroundColor: C.text, alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', color: C.text, fontSize: 10, fontWeight: '800', top: '38%' },
+  badge: { position: 'absolute', color: C.text, fontSize: 10, fontWeight: '700', top: '38%' },
   bottom: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 26, marginBottom: 12 },
   tool: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.12)' },
   toolText: { color: C.text, fontWeight: '600', fontSize: 13, fontVariant: ['tabular-nums'] },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: { backgroundColor: C.surfaceHigh, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 18, paddingBottom: 34, paddingHorizontal: 18 },
-  sheetTitle: { color: C.text, fontSize: 17, fontWeight: '800', marginBottom: 8 },
+  sheetTitle: { color: C.text, fontSize: 17, fontWeight: '700', marginBottom: 8 },
   opt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border, gap: 10 },
   optText: { color: C.text, fontSize: 16, flex: 1 },
 });

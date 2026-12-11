@@ -679,14 +679,14 @@ const styles = StyleSheet.create({
   kicker: {
     color: C.accent,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.6,
   },
   title: {
     color: C.text,
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "700",
     letterSpacing: -0.2,
     marginTop: 1,
   },
@@ -707,7 +707,7 @@ const styles = StyleSheet.create({
   label: {
     color: C.textDim,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.6,
     marginBottom: 8,
@@ -727,7 +727,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.14)",
   },
   seasonOn: { backgroundColor: C.accent, borderColor: C.accent },
-  seasonTxt: { color: C.text, fontSize: 13, fontWeight: "800" },
+  seasonTxt: { color: C.text, fontSize: 13, fontWeight: "700" },
   seasonSub: { color: C.textDim, fontSize: 11, fontWeight: "600" },
   chip: {
     flexDirection: "row",
@@ -776,5 +776,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  sendTxt: { color: "#fff", fontSize: 15, fontWeight: "800" },
+  sendTxt: { color: "#fff", fontSize: 15, fontWeight: "700" },
 });

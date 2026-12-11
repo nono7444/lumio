@@ -630,7 +630,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  screenTitle: { color: C.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.8 },
+  screenTitle: { color: C.text, fontSize: 30, fontWeight: '700', letterSpacing: -0.8 },
   dim: { color: C.textDim, fontSize: 13 },
   searchBar: {
     flexDirection: 'row',
@@ -646,11 +646,11 @@ const styles = StyleSheet.create({
   sort: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.surfaceHigh },
   sortText: { color: C.textDim, fontSize: 13, fontWeight: '700' },
   heroContent: { position: 'absolute', left: 20, right: 20, bottom: 12, alignItems: 'center', gap: 10 },
-  title: { color: C.text, fontSize: 34, fontWeight: '900', textAlign: 'center', letterSpacing: -0.8 },
+  title: { color: C.text, fontSize: 34, fontWeight: '700', textAlign: 'center', letterSpacing: -0.8 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
   genres: { color: C.text, fontSize: 13, fontWeight: '600', opacity: 0.85 },
   overview: { color: C.text, fontSize: 15, lineHeight: 23, opacity: 0.88 },
-  sectionTitle: { color: C.text, fontSize: 20, fontWeight: '800', marginBottom: 12, letterSpacing: -0.3 },
+  sectionTitle: { color: C.text, fontSize: 20, fontWeight: '700', marginBottom: 12, letterSpacing: -0.3 },
   episode: { flexDirection: 'row', gap: 12 },
   epThumb: { width: 140, height: 79, borderRadius: R.sm, overflow: 'hidden', backgroundColor: C.surfaceHigh },
   epPlay: {

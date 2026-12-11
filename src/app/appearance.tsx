@@ -110,14 +110,14 @@ function Preview({ look }: { look: Look }) {
       <View style={{ position: 'absolute', top: 70, left: 12, right: 12, flexDirection: 'row', gap: 8 }}>
         <View style={[styles.pvBtn, { backgroundColor: '#fff', borderRadius: 12 * r }]}>
           <Ionicons name="play" size={12} color="#000" />
-          <Text style={{ color: '#000', fontWeight: '800', fontSize: 12 }}>Lire</Text>
+          <Text style={{ color: '#000', fontWeight: '700', fontSize: 12 }}>Lire</Text>
         </View>
         <View style={[styles.pvBtn, { backgroundColor: p.glass, borderRadius: 12 * r }]}>
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>Infos</Text>
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Infos</Text>
         </View>
       </View>
       <View style={{ padding: 12, gap: 8, marginTop: look.reflection ? -Math.round(70 * (look.reflectionLength / 100)) + 8 : 0 }}>
-        <Text style={{ color: p.text, fontWeight: '800', fontSize: 15 }}>Derniers ajouts</Text>
+        <Text style={{ color: p.text, fontWeight: '700', fontSize: 15 }}>Derniers ajouts</Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {[0, 1, 2, 3].map((i) => (
             <View key={i} style={{ width: poster, height: poster * 1.5, borderRadius: 8 * r, backgroundColor: hsl((look.accentHue + i * 50) % 360, 35, 28) }} />
@@ -248,9 +248,9 @@ export default function AppearanceScreen() {
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 10 },
   round: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  headTitle: { flex: 1, color: C.text, fontSize: 22, fontWeight: '800' },
+  headTitle: { flex: 1, color: C.text, fontSize: 22, fontWeight: '700' },
   saveBtn: { backgroundColor: '#fff', paddingHorizontal: 16, height: 36, borderRadius: 18, justifyContent: 'center' },
-  saveTxt: { color: '#000', fontWeight: '800' },
+  saveTxt: { color: '#000', fontWeight: '700' },
   preview: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.15)' },
   pvBtn: { flex: 1, height: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   pvTabs: { flexDirection: 'row', justifyContent: 'space-around', padding: 6, marginTop: 6 },
@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
   presetDot: { width: 14, height: 14, borderRadius: 7 },
   presetTxt: { color: '#fff', fontWeight: '700' },
   card: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 18, padding: 16, gap: 14 },
-  cardTitle: { color: C.text, fontSize: 17, fontWeight: '800' },
+  cardTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
   sLabel: { color: C.text, fontSize: 15, fontWeight: '600' },
   sValue: { color: C.textDim, fontSize: 14, fontVariant: ['tabular-nums'] },
   sHit: { height: 30, justifyContent: 'center' },

@@ -127,7 +127,7 @@ export function AutoAdminOnly() {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top + 40, paddingHorizontal: 24, gap: 16 }}>
-      <Text style={{ color: C.text, fontSize: 26, fontWeight: '900' }}>Réservé à l’admin</Text>
+      <Text style={{ color: C.text, fontSize: 26, fontWeight: '700' }}>Réservé à l’admin</Text>
       <Text style={styles.help}>Lumio Auto sert à gérer le serveur. Connecte-toi avec le compte Jellyfin administrateur, ou utilise l’appli Lumio.</Text>
       <Button
         title="Changer de compte"

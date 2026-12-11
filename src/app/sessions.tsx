@@ -219,21 +219,21 @@ export default function Sessions() {
 }
 
 const styles = StyleSheet.create({
-  statsTitle: { color: C.text, fontSize: 22, fontWeight: '800', marginTop: 18, marginBottom: 4 },
+  statsTitle: { color: C.text, fontSize: 22, fontWeight: '700', marginTop: 18, marginBottom: 4 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
-  h1: { color: C.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  h1: { color: C.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
   close: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
-  section: { color: C.text, fontSize: 17, fontWeight: '800' },
+  section: { color: C.text, fontSize: 17, fontWeight: '700' },
   card: { flexDirection: 'row', gap: 12, backgroundColor: C.surface, borderRadius: R.lg, padding: 12 },
   poster: { width: 84, height: 126, borderRadius: 8, backgroundColor: C.surfaceHigh },
   userRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   avatar: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#3D6BFF', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#fff', fontWeight: '800', fontSize: 12 },
-  user: { color: C.text, fontSize: 14, fontWeight: '800', flex: 1 },
-  title: { color: C.text, fontSize: 16, fontWeight: '800' },
+  avatarText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  user: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
+  title: { color: C.text, fontSize: 16, fontWeight: '700' },
   dim: { color: C.textDim, fontSize: 12, lineHeight: 16 },
   bar: { height: 4, borderRadius: 2, backgroundColor: C.surfaceHigh, overflow: 'hidden', marginTop: 4 },
   barFill: { height: 4 },
   badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
-  badgeText: { fontSize: 11, fontWeight: '800' },
+  badgeText: { fontSize: 11, fontWeight: '700' },
 });

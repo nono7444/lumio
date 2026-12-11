@@ -136,9 +136,9 @@ const styles = StyleSheet.create({
   poster: { borderRadius: R.md, overflow: 'hidden', backgroundColor: C.surfaceHigh },
   name: { color: C.text, fontSize: 13, fontWeight: '700', marginTop: 6 },
   dim: { color: C.textDim, fontSize: 12 },
-  bigTitle: { color: '#fff', fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
+  bigTitle: { color: '#fff', fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
   overview: { color: C.textDim, fontSize: 14, lineHeight: 20, paddingHorizontal: 16, marginBottom: 16 },
   back: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   count: { position: 'absolute', top: 6, right: 6, backgroundColor: 'rgba(0,0,0,0.75)', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
-  countText: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  countText: { color: '#fff', fontSize: 12, fontWeight: '700' },
 });

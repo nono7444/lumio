@@ -57,7 +57,7 @@ export function usePrompt() {
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   box: { width: '100%', maxWidth: 420, backgroundColor: C.surface, borderRadius: R.lg, padding: 18, gap: 12 },
-  title: { color: C.text, fontSize: 18, fontWeight: '800' },
+  title: { color: C.text, fontSize: 18, fontWeight: '700' },
   dim: { color: C.textDim, fontSize: 13 },
   input: { color: C.text, backgroundColor: C.surfaceHigh, borderRadius: R.md, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15 },
 });

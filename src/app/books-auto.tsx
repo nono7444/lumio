@@ -110,7 +110,7 @@ export default function BooksAutoScreen() {
 
 const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1.5, backgroundColor: C.surface },
-  h: { color: C.text, fontSize: 20, fontWeight: '800', marginTop: 10 },
+  h: { color: C.text, fontSize: 20, fontWeight: '700', marginTop: 10 },
   t: { color: C.text, fontSize: 15, fontWeight: '700' },
   s: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   row: { gap: 2, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },

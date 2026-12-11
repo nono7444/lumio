@@ -397,7 +397,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  countText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  countText: { color: '#fff', fontSize: 9, fontWeight: '700' },
   avatar: {
     width: 23,
     height: 23,
@@ -408,5 +408,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  avatarText: { color: '#fff', fontSize: 11, fontWeight: '700' },
 });

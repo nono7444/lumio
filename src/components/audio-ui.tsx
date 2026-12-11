@@ -77,7 +77,7 @@ export function Cover({ book, size, radius = 10 }: { book: AudioBook; size: numb
       ) : (
         <View style={[StyleSheet.absoluteFill, { padding: size * 0.1, justifyContent: 'flex-end' }]}>
           <Ionicons name="headset" size={size * 0.22} color="rgba(255,255,255,0.55)" style={{ position: 'absolute', top: size * 0.1, left: size * 0.1 }} />
-          <Text numberOfLines={3} style={{ color: '#fff', fontWeight: '800', fontSize: Math.max(11, size * 0.11) }}>
+          <Text numberOfLines={3} style={{ color: '#fff', fontWeight: '700', fontSize: Math.max(11, size * 0.11) }}>
             {book.title}
           </Text>
           {book.author ? (

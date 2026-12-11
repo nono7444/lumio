@@ -363,10 +363,10 @@ export default function Secour() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
-  title: { color: C.text, fontSize: 26, fontWeight: '800' },
+  title: { color: C.text, fontSize: 26, fontWeight: '700' },
   round: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 10 },
-  cardTitle: { color: C.text, fontSize: 17, fontWeight: '800' },
+  cardTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
   label: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
   dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   faint: { color: C.textFaint, fontSize: 11 },
@@ -377,6 +377,6 @@ const styles = StyleSheet.create({
   link: { backgroundColor: C.surface, borderRadius: R.md, padding: 12, gap: 6 },
   linkName: { color: C.textDim, fontSize: 12 },
   badge: { backgroundColor: C.accentSoft, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
-  badgeText: { color: C.text, fontSize: 12, fontWeight: '800' },
+  badgeText: { color: C.text, fontSize: 12, fontWeight: '700' },
   size: { color: C.text, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });
