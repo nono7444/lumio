@@ -415,6 +415,8 @@ function PlayerInner({ p }: { p: Params }) {
   // Intro Lumio (comme sur Lumio TV) avant un film ou un épisode — pas pour l'IPTV, Twitch, les bandes-annonces
   // ni l'épisode suivant enchaîné tout seul. La vidéo se charge derrière en pause et démarre à la fin.
   const [intro, setIntro] = useState(!iptv && !p.twitch && !p.audio && !Number(p.autoCount));
+  // L'intro reste affichée pendant son fondu, après que le film est reparti (intro = false)
+  const [showIntro, setShowIntro] = useState(intro);
   // Voile de chargement (fond flouté) qui s'efface en fondu quand la vidéo démarre
   const [shown, setShown] = useState(false);
   const veil = useRef(new Animated.Value(1)).current;
@@ -748,7 +750,7 @@ function PlayerInner({ p }: { p: Params }) {
         </Animated.View>
       ) : null}
 
-      {intro && !error && !casting ? <PlayerIntro onDone={() => setIntro(false)} /> : null}
+      {showIntro && !error && !casting ? <PlayerIntro onReveal={() => setIntro(false)} onDone={() => setShowIntro(false)} /> : null}
 
       {error && (
         <View style={[styles.center, { backgroundColor: 'rgba(0,0,0,0.9)', padding: 28 }]}>

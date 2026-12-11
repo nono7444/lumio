@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Intro avant les films : le film démarre dessous à la fin et l'intro s'y fond en douceur, au lieu de couper au noir.
 - Typographie façon Apple TV : police SF Pro d'Apple (Roboto sur Android) avec les tailles et graisses de l'app TV d'Apple — titres de rangée en semi-gras 20, titres sous les affiches plus fins, infos secondaires en gris Apple, grands titres en gras serré, plus de textes en extra-gras.
 ## 1.0.278 — 11 décembre 2026
 
