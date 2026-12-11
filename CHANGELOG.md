@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.220.0 : une BD en RAR (.cbr) s'ouvre tout de suite dans la liseuse — le serveur en fait une copie CBZ à la volée, sans attendre le rangement.
 - Serveur 3.219.0 : les BD en .cbr (RAR5, archives « solides ») sont converties en .cbz avec unrar, puis bsdtar en secours — elles s'ouvrent dans Livres.
 - Serveur 3.218.0 : Matchs — « beIN Sports 4 à 10 » est relié à « beIN Sports MAX 4 à 10 » de l'IPTV (le match Nantes – Annecy sur beIN Sports 7 trouve sa chaîne).
 - Serveur 3.217.0 : programme TV (guide xmltvfr.fr, images, « ce soir ») aussi pour les abonnements IPTV perso, dans la Live TV et l'onglet Programme.

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.219.0';
+const VERSION = '3.220.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5321,6 +5321,52 @@ async function packCbz(srcDir, out) {
   await run('bsdtar', ['--format', 'zip', '--options', 'zip:compression=store', '-cf', `${out}.tmp`, '-C', srcDir, ...names], { timeout: 30 * 60_000 });
   await fs.promises.rename(`${out}.tmp`, out);
 }
+// ——— BD en RAR lue tout de suite : copie CBZ dans le dossier de données (le rangement convertira l'original ensuite) ———
+const CBZ_CACHE = path.join(DATA_DIR, 'cbz-cache');
+const cbzBusy = new Map();
+async function readableZip(file) {
+  try {
+    await zipEntries(file);
+    return file;
+  } catch {}
+  const st = await fs.promises.stat(file);
+  const out = path.join(CBZ_CACHE, `${crypto.createHash('sha1').update(file).digest('hex').slice(0, 20)}.cbz`);
+  const have = await fs.promises.stat(out).catch(() => null);
+  if (have && have.mtimeMs >= st.mtimeMs) return out;
+  if (!cbzBusy.has(out))
+    cbzBusy.set(
+      out,
+      (async () => {
+        await fs.promises.mkdir(CBZ_CACHE, { recursive: true });
+        // Vieilles copies : on garde les 30 plus récentes (≈ quelques Go au plus)
+        const old = (await fs.promises.readdir(CBZ_CACHE).catch(() => [])).filter((n) => n.endsWith('.cbz'));
+        if (old.length > 30) {
+          const withT = await Promise.all(old.map(async (n) => [n, (await fs.promises.stat(path.join(CBZ_CACHE, n)).catch(() => ({ mtimeMs: 0 }))).mtimeMs]));
+          for (const [n] of withT.sort((a, b) => a[1] - b[1]).slice(0, old.length - 30)) await fs.promises.unlink(path.join(CBZ_CACHE, n)).catch(() => {});
+        }
+        const tmp = `${out}.dir`;
+        await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
+        await fs.promises.mkdir(tmp, { recursive: true });
+        try {
+          try {
+            await run('unrar', ['x', '-o+', '-y', '-p-', file, `${tmp}${path.sep}`], { timeout: 10 * 60_000 });
+          } catch {
+            await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
+            await fs.promises.mkdir(tmp, { recursive: true });
+            await run('bsdtar', ['-xf', file, '-C', tmp], { timeout: 10 * 60_000 });
+          }
+          await packCbz(tmp, out);
+          console.log(`Livres : ${path.basename(file)} ouvert depuis une copie CBZ`);
+        } catch (e) {
+          throw new Error(`Archive illisible : ni ZIP ni RAR lisible (protégée par mot de passe ou abîmée ?)`);
+        } finally {
+          await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
+        }
+      })().finally(() => cbzBusy.delete(out))
+    );
+  await cbzBusy.get(out);
+  return out;
+}
 async function bookTidy(force) {
   if (bookTidyRunning || (!force && Date.now() - bookTidyAt < 2 * 60e3)) return;
   const d = booksDir();
@@ -5952,7 +5998,9 @@ async function bookFileRoutes(req, res, p, q) {
       return true;
     }
     if (what === 'pages' || what.startsWith('page/')) {
-      const pages = (await zipEntries(file)).filter((e) => isImage(e.name)).sort((a, b) => natural(a.name, b.name));
+      // BD en RAR (.cbr pas encore convertie, ou RAR déguisé en .cbz) : convertie à la volée dans un cache
+      const zf = await readableZip(file);
+      const pages = (await zipEntries(zf)).filter((e) => isImage(e.name)).sort((a, b) => natural(a.name, b.name));
       if (!pages.length) throw new Error('Aucune planche lisible (seuls les CBZ s’ouvrent ici)');
       if (what === 'pages') {
         send(res, 200, { title: bookTitle(path.basename(file)), pages: pages.length });
@@ -5960,7 +6008,7 @@ async function bookFileRoutes(req, res, p, q) {
       }
       const e = pages[Number(what.slice(5))];
       if (!e) throw new Error('Page absente');
-      const buf = await zipRead(file, e);
+      const buf = await zipRead(zf, e);
       res.writeHead(200, { 'Content-Type': imgType(e.name), 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=86400' });
       res.end(buf);
       return true;
