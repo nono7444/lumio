@@ -15,6 +15,8 @@ import { C, TAB_SPACE } from '@/constants/theme';
 import { useSettings } from '@/lib/settings';
 import { FolderCard } from '@/components/folder-card';
 import { TwitchLiveTab } from '@/components/twitch-live';
+import { AmbientBackdrop } from '@/components/shelf-hero';
+import { TW_BG, TW_FALLBACK } from '@/components/twitch-ui';
 import { lumioPlayBase } from '@/lib/chat';
 import { folderApi } from '@/lib/ebooks';
 import { fmtDay, fmtLen, loadTwitch, twitchApi, useTwitch, type TwitchChannel, type TwitchJob, type TwitchLive, type TwitchQuality, type TwitchSaved, type TwitchVod } from '@/lib/twitch';
@@ -244,7 +246,8 @@ export default function TwitchScreen() {
 
   if (!settings.jellyfin?.isAdmin) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: TW_BG }} edges={['top']}>
+      <AmbientBackdrop uri={ch?.vods[0]?.thumb ?? null} fallback={TW_FALLBACK} />
         <UniverseSwitch style={{ marginLeft: 16, marginTop: 8 }} />
         <Text style={[styles.s, { padding: 24 }]}>Réservé à l'administrateur.</Text>
       </SafeAreaView>
@@ -252,7 +255,8 @@ export default function TwitchScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: TW_BG }} edges={['top']}>
+      <AmbientBackdrop uri={ch?.vods[0]?.thumb ?? null} fallback={TW_FALLBACK} />
       <ScrollView contentContainerStyle={{ paddingBottom: TAB_SPACE }} refreshControl={<RefreshControl refreshing={loading && !!data} onRefresh={reload} tintColor={C.text} />}>
         <UniverseSwitch style={{ marginLeft: 16, marginTop: 8 }} />
         <ScreenTitle title="Rediffusions" />

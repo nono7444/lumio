@@ -23,7 +23,7 @@ export function CategoryChips({ games, value, onChange }: { games: TwitchGame[] 
 
 const s = StyleSheet.create({
   row: { paddingHorizontal: 16, gap: 10, paddingVertical: 16 },
-  chip: { height: 46, paddingHorizontal: 20, borderRadius: 23, backgroundColor: '#1F1F23', justifyContent: 'center' },
+  chip: { height: 46, paddingHorizontal: 20, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.12)', justifyContent: 'center' },
   on: { backgroundColor: '#fff' },
   text: { color: '#fff', fontSize: 17, fontWeight: '700' },
 });

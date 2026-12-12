@@ -10,8 +10,11 @@ import { SECONDARY } from '@/constants/type';
 import { fmtDay, type TwitchGame, type TwitchLive, type TwitchVod } from '@/lib/twitch';
 import { fmtClock, fmtViewers, TWITCH, TWITCH_SOFT } from '@/lib/twitch-play';
 
-export const TW_BG = '#0E0E10';
-export const TW_SURFACE = '#1F1F23';
+export const TW_BG = '#15111F';
+/** Surfaces en verre clair : elles laissent passer le fond violet */
+export const TW_SURFACE = 'rgba(255,255,255,0.09)';
+/** Fond des écrans Twitch : le live le plus regardé, très flouté, sur un dégradé violet nuit (plus de noir uni). */
+export const TW_FALLBACK: [string, string] = ['#3B1F6E', '#12162A'];
 
 /** Onglets texte soulignés (« Suivis · Live », « Catégories · Chaînes live »). */
 export function TwTabs<T extends string>({ tabs, value, onChange, accent = false, right }: { tabs: { id: T; label: string }[]; value: T; onChange: (t: T) => void; accent?: boolean; right?: React.ReactNode }) {

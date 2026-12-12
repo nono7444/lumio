@@ -6,7 +6,8 @@ import { ActivityIndicator, RefreshControl, ScrollView, Text, useWindowDimension
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CategoryChips } from '@/components/twitch-chips';
-import { Empty, LiveCard, LiveRow, TW_BG, TwTabs, twStyles, VodRow } from '@/components/twitch-ui';
+import { Empty, LiveCard, LiveRow, TW_BG, TW_FALLBACK, TwTabs, twStyles, VodRow } from '@/components/twitch-ui';
+import { AmbientBackdrop } from '@/components/shelf-hero';
 import { tap } from '@/components/ui';
 import { UniverseSwitch } from '@/components/universe-switch';
 import { TAB_SPACE } from '@/constants/theme';
@@ -73,6 +74,7 @@ export default function TwitchHome() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: TW_BG }} edges={['top']}>
+      <AmbientBackdrop uri={onAir[0]?.thumb ?? (lives && lives[0]?.thumb) ?? null} fallback={TW_FALLBACK} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: TAB_SPACE }}
         refreshControl={<RefreshControl refreshing={loading && !!data} onRefresh={reload} tintColor="#fff" />}>

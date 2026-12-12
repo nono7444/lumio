@@ -7,7 +7,8 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, useWindowDi
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FocusPressable as Pressable } from '@/components/tv';
-import { CategoryTile, Empty, LiveRow, TW_BG, TW_SURFACE, TwTabs } from '@/components/twitch-ui';
+import { CategoryTile, Empty, LiveRow, TW_BG, TW_FALLBACK, TW_SURFACE, TwTabs } from '@/components/twitch-ui';
+import { AmbientBackdrop } from '@/components/shelf-hero';
 import { tap } from '@/components/ui';
 import { TAB_SPACE } from '@/constants/theme';
 import { SECONDARY } from '@/constants/type';
@@ -86,6 +87,7 @@ export default function TwitchBrowse() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: TW_BG }} edges={['top']}>
+      <AmbientBackdrop uri={games?.[0]?.box ?? null} fallback={TW_FALLBACK} />
       <View style={s.searchRow}>
         <Ionicons name="search" size={26} color="#fff" />
         <TextInput
