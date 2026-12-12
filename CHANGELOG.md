@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.281 — 12 décembre 2026
+
 - Intro avant un film : la fin se fond beaucoup plus doucement dans le film (fondu de près de 2 s dès que le logo s'éteint).
 - Fiche d'un film ou d'une série : le bouton « … » ouvre directement les actions (favori, vu / pas vu ; pour l'admin : voir dans le disque, corriger les infos, supprimer) au lieu d'une deuxième fiche identique.
 - Réglages : une seule page qui centralise tout (état du serveur, qui regarde, ratio, place libre, puis Demandes, Propositions, Téléchargements, Seed, IPTV, Disques, Serveur) ; plus de barre d'onglets, chaque outil a un bouton « Réglages » pour revenir.
@@ -20,6 +22,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 - Serveur 3.218.0 : Matchs — « beIN Sports 4 à 10 » est relié à « beIN Sports MAX 4 à 10 » de l'IPTV (le match Nantes – Annecy sur beIN Sports 7 trouve sa chaîne).
 - Serveur 3.217.0 : programme TV (guide xmltvfr.fr, images, « ce soir ») aussi pour les abonnements IPTV perso, dans la Live TV et l'onglet Programme.
 - Serveur 3.216.0 : les abonnements IPTV perso (Xtream) sont triés comme la Live TV du serveur — séparateurs « ##### » et chaînes étrangères cachés, noms épurés (« TF1 · FHD »), catégories Généralistes / Sport / Cinéma…, ordre de la télécommande, logos nets ; liste gardée 30 min par le serveur (le fournisseur ne bloque plus).
+
 ## 1.0.280 — 11 décembre 2026
 
 - Livres et Livres audio : nouveau design inspiré des meilleurs lecteurs iOS — grande carte « À reprendre » sur fond flouté de la couverture avec bouton Reprendre, progression posée sur les couvertures, un seul bouton de tri ; le fond de page prend la couleur du livre en cours (couverture floutée) au lieu du noir.
