@@ -47,8 +47,6 @@ type Params = {
   hls?: string;
   /** Rediffusion Twitch : son id et sa durée (position gardée sur le serveur Lumio) */
   twitch?: string;
-  /** D'où vient le flux (service, site source, hébergeur, nom de la release) : affiché dans les infos du lecteur */
-  origin?: string;
   twitchLen?: string;
   // Contexte d'une série en streaming (pour l'épisode suivant)
   tmdbId?: string;
@@ -76,15 +74,6 @@ const STILL_WATCHING_SEC = 60;
 const NEXT_DELAY = 8;
 
 type Source = { uri: string; headers?: Record<string, string>; isHls: boolean };
-
-/** Nom du site d'une adresse (« lumio.wawanono.lol »), sans identifiants ni chemin */
-function hostOf(u: string): string {
-  try {
-    return new URL(u).hostname.replace(/^www\./, '');
-  } catch {
-    return '';
-  }
-}
 
 /** Ouvre un lien direct dans un lecteur externe. */
 function openExternal(app: 'vlc' | 'infuse', uri: string) {
@@ -148,15 +137,6 @@ function StreamResolve({ raw, onReady, fresh }: { raw: Params; onReady: (p: Para
           hls: w.hls ? '1' : undefined,
           title: isMovie ? (raw.title ?? '') : `${raw.series ?? raw.title} · S${season}E${episode}`,
           subtitle: [from, w.quality, w.language].filter(Boolean).join(' · ') || 'Streaming',
-          origin: [
-            `Streaming ${w.service === 'torbox' ? 'TorBox' : w.service === 'alldebrid' ? 'AllDebrid' : w.service === 'loostream' ? 'LooStream' : w.service}`,
-            w.source ? `site : ${w.source}` : null,
-            w.hoster ? `hébergeur : ${w.hoster}` : null,
-            w.name ? `fichier : ${w.name}` : null,
-            w.sizeBytes ? `${(w.sizeBytes / 1e9).toFixed(1).replace('.', ',')} Go` : null,
-          ]
-            .filter(Boolean)
-            .join(' · '),
           start: String(w.position ?? 0),
           stream: '1',
           ...(isMovie ? {} : { series: raw.series ?? raw.title, season: String(season), episode: String(episode) }),
@@ -664,20 +644,7 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
           },
         }
       : undefined;
-  // D'où vient le flux : streaming (service, site, hébergeur, fichier), ton serveur, IPTV, Twitch, ou le site du lien
-  const originInfo = (() => {
-    if (p.kind === 'jellyfin') return `Origine : ton serveur Jellyfin${settings.jellyfin?.url ? ` (${hostOf(settings.jellyfin.url)})` : ''}`;
-    if (p.origin) return `Origine : ${p.origin}`;
-    const u = p.uri ?? '';
-    const host = hostOf(u);
-    if (p.twitch || /twitch|ttvnw|jtvnw/i.test(u)) return `Origine : Twitch${p.subtitle ? ` · ${p.subtitle}` : ''}`;
-    if (/\/api\/iptv\/(r|v|p)\//.test(u)) return `Origine : IPTV · relais de ton serveur Lumio (${host})`;
-    if (/\/api\/(stream|watch|files|downloads|book|audio)/.test(u)) return `Origine : ton serveur Lumio (${host})`;
-    if (/\.m3u8|\/live\/|\.ts(\?|$)/i.test(u)) return `Origine : IPTV · ${host}`;
-    return host ? `Origine : ${host}${p.subtitle ? ` · ${p.subtitle}` : ''}` : null;
-  })();
   const statsInfo = [
-    ...(originInfo ? [originInfo] : []),
     p.kind === 'jellyfin'
       ? `Méthode : ${METHOD[target.current?.playMethod ?? ''] ?? '…'}`
       : `Source : lien direct${sourceCount > 1 ? ` (${altIdx + 1}/${sourceCount})` : ''}`,

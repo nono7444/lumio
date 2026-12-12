@@ -9,7 +9,6 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 - Streaming : si le lien ne se lit pas (expiré, hébergeur en panne), le lecteur en redemande tout seul un neuf au serveur au lieu d'afficher « Lecture impossible » (serveur 3.225.0).
 ## 1.0.282 — 12 décembre 2026
 
-- Lecteur : les infos (bouton statistiques) disent d'où vient le flux — streaming TorBox / AllDebrid / LooStream avec le site, l'hébergeur et le fichier, ton serveur Jellyfin, IPTV, Twitch, ou le site du lien.
 
 ## 1.0.281 — 12 décembre 2026
 
