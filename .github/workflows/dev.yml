@@ -1,0 +1,124 @@
+name: Build Lumio Dev (iPhone, mode développeur)
+
+# « Lumio Dev » : Lumio en mode développement (expo-dev-client), à côté de Lumio (identifiant lol.wawanono.lumio.dev).
+# Elle charge le code depuis le Mac (« npx expo start ») : une modification enregistrée apparaît sur l'iPhone en 1-2 s,
+# sans nouvelle build. À refaire seulement si on ajoute un module natif. Publiée en pré-version (jamais « latest »).
+# Lancée à chaque push sur la branche dev, ou à la main depuis l'onglet Actions.
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  group: dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+
+  ios-dev:
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Le module « mode développeur » n'est ajouté qu'ici : les builds normales de Lumio n'en ont pas
+      - name: Ajoute expo-dev-client
+        run: npx expo install expo-dev-client
+      - name: Lumio Dev (identifiant, nom, groupe d'appli et version à part)
+        run: |
+          node -e "
+            const fs=require('fs');const f='app.json';const a=require('./'+f);const e=a.expo;
+            e.name='Lumio Dev';
+            e.scheme='lumiodev';
+            e.version='1.2.${{ github.run_number }}';
+            e.ios.bundleIdentifier='lol.wawanono.lumio.dev';
+            e.ios.buildNumber='${{ github.run_number }}';
+            e.ios.entitlements['com.apple.security.application-groups']=['group.lol.wawanono.lumio.dev'];
+            e.plugins=[...(e.plugins||[]),'expo-dev-client'];
+            fs.writeFileSync(f,JSON.stringify(a,null,2));"
+          sed -i '' 's/group\.lol\.wawanono\.lumio"/group.lol.wawanono.lumio.dev"/' targets/widget/Widget.swift
+          sed -i '' "s/'group\.lol\.wawanono\.lumio'/'group.lol.wawanono.lumio.dev'/" src/lib/widget.ts
+          sed -i '' "s/'lol\.wawanono\.lumio\.backup'/'lol.wawanono.lumio.dev.backup'/" src/lib/backup.ts
+          grep -n '"name"\|bundleIdentifier\|"version"\|group\.' app.json
+      - name: Génère le projet iOS
+        run: npx expo prebuild --platform ios --no-install --clean
+      - name: Installe les pods
+        working-directory: ios
+        run: pod install
+      - name: Compile l'app (non signée)
+        run: |
+          WS=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WS" .xcworkspace)
+          echo "Projet : $WS · schéma : $SCHEME"
+          xcodebuild \
+            -workspace "$WS" \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > xcodebuild.log 2>&1 || {
+              grep -E "error:|\*\* BUILD FAILED" xcodebuild.log | sort -u | head -30 | while IFS= read -r l; do echo "::error::$l"; done
+              tail -n 80 xcodebuild.log
+              exit 1
+            }
+          tail -n 20 xcodebuild.log
+          APP=$(ls -d build/Build/Products/Debug-iphoneos/*.app | head -1)
+          test -f "$APP/Info.plist"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+      - name: Emballe l'IPA Lumio Dev
+        run: |
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry lumio-dev-unsigned.ipa Payload
+          size=$(stat -f %z lumio-dev-unsigned.ipa)
+          echo "IPA Lumio Dev : $size octets"
+          if [ "$size" -lt 5000000 ]; then echo "::error::IPA anormalement petite ($size octets)"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumio-dev-ios
+          path: lumio-dev-unsigned.ipa
+
+  release-dev:
+    needs: ios-dev
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lumio-dev-ios
+      - name: Texte de la pré-version
+        run: |
+          {
+            echo "## Lumio Dev 1.2.${{ github.run_number }} (mode développeur)"
+            echo
+            echo "Appli à part (« Lumio Dev », identifiant lol.wawanono.lumio.dev) : elle s'installe à côté de Lumio sans la remplacer."
+            echo "Sur le Mac (même Wi-Fi que l'iPhone) : dans le dossier lumio, « npx expo start », puis ouvre Lumio Dev et choisis le Mac dans la liste."
+            echo "Chaque fichier enregistré apparaît sur l'iPhone en 1 à 2 s."
+          } > body.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-${{ github.run_number }}
+          name: Lumio Dev 1.2.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          body_path: body.md
+          files: lumio-dev-unsigned.ipa
