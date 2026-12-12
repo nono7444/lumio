@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.225.0';
+const VERSION = '3.226.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -4233,7 +4233,19 @@ async function watchNowRun(user, b) {
     watchCache.delete(ck);
     console.log(`Streaming : lien illisible signalé (${type} ${tmdbId}${type === 'tv' ? ` S${season}E${episode}` : ''}), recherche d'un nouveau`);
   }
-  const cachedOut = watchCache.get(ck);
+  let cachedOut = watchCache.get(ck);
+  // Lien gardé : vérifié avant d'être redonné (expiré, hébergeur en panne → on en cherche un neuf) —
+  // vaut pour toutes les applis (téléphone, Lumio TV) sans qu'elles aient à le signaler
+  if (cachedOut && Date.now() - cachedOut.at < 3 * 60 * 60e3 && /^https?:\/\//.test(cachedOut.out.url) && !cachedOut.out.url.includes('/watch/s/') && !cachedOut.out.hls) {
+    const alive = await fetch(cachedOut.out.url, { headers: { Range: 'bytes=0-0', 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000), redirect: 'follow' })
+      .then((r) => (r.body?.cancel?.().catch(() => {}), r.status < 400))
+      .catch(() => false);
+    if (!alive) {
+      watchCache.delete(ck);
+      cachedOut = null;
+      console.log(`Streaming : lien gardé mort (${type} ${tmdbId}${type === 'tv' ? ` S${season}E${episode}` : ''}), recherche d'un nouveau`);
+    }
+  }
   // Même épisode déjà trouvé (préparé à l'ouverture de la fiche, autre appareil, autre membre) : même lien pendant 3 h
   if (cachedOut && Date.now() - cachedOut.at < 3 * 60 * 60e3) return { ...cachedOut.out, ...(await watchResume(user, type, tmdbId, season, episode)), download: await dlOf(true) };
   const tried = [];
