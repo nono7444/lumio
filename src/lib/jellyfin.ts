@@ -309,6 +309,8 @@ export type JfSession = {
   };
 };
 
+export type JfActivity = { Id: number; Name: string; Type: string; ItemId?: string; Date: string; UserId?: string; ShortOverview?: string };
+
 export const jf = {
   /** Lumio TV : valide le code affiché sur la TV (Jellyfin Quick Connect) avec le compte de ce téléphone. */
   authorizeTv: (s: Settings, code: string) =>
@@ -316,6 +318,9 @@ export const jf = {
 
   /** Admin : sessions actives du serveur (qui regarde quoi). */
   sessions: (s: Settings) => api(s).get<JfSession[]>('/Sessions?ActiveWithinSeconds=900'),
+  /** Historique de visionnage (journal d'activité Jellyfin, admin) : lectures démarrées, tous les comptes */
+  history: (s: Settings, limit = 150) =>
+    api(s).get<{ Items: JfActivity[] }>(`/System/ActivityLog/Entries?startIndex=0&limit=${limit}&hasUserId=true`),
 
   /** Oublie l'index des titres (après un téléchargement terminé, pour voir le nouveau film). */
   invalidateIndex: () => {

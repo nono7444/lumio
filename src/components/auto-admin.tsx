@@ -17,12 +17,12 @@ import { useSettings } from '@/lib/settings';
 import { IS_AUTO } from '@/lib/variant';
 import { UniverseSwitch } from '@/components/universe-switch';
 import { PendingCard } from '@/components/server-requests';
-import { RequestStatus, requestsApi, type Req } from '@/lib/requests';
+import { RequestStatus, requestsApi, usePendingRequests, type Req } from '@/lib/requests';
 import { ServerActionsSection } from '@/components/server-actions';
 import { StorageSection } from '@/components/storage-section';
 import { UptimeSection } from '@/components/uptime';
 import { serverCall } from '@/lib/chat';
-import { jf, jfPoster, type JfItem, type JfSession } from '@/lib/jellyfin';
+import { jf, jfImage, jfPoster, type JfActivity, type JfItem, type JfSession } from '@/lib/jellyfin';
 import { filesApi, type Disk } from '@/lib/files';
 import { SessionsBody } from '@/app/sessions';
 import { useFocusEffect } from 'expo-router';
@@ -2338,6 +2338,20 @@ function ClientForm({ kind, st, save }: { kind: 'rdt' | 'qbit'; st: AutoState; s
 }
 
 const styles = StyleSheet.create({
+  backPill: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingLeft: 8, paddingRight: 14, height: 36, borderRadius: 18, backgroundColor: C.surface, marginBottom: 2 },
+  backPillText: { color: C.text, fontSize: 16, fontWeight: '600' },
+  hubCard: { backgroundColor: C.surface, borderRadius: 16, padding: 16, gap: 12 },
+  hubCardTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
+  hubLink: { color: C.textDim, fontSize: 14, fontWeight: '600' },
+  hubPoster: { width: 36, height: 54, borderRadius: 6, backgroundColor: C.surfaceHigh },
+  hubStat: { flex: 1, backgroundColor: C.surface, borderRadius: 16, padding: 16, gap: 4 },
+  hubStatValue: { fontSize: 28, fontWeight: '700' },
+  hubList: { backgroundColor: C.surface, borderRadius: 16, paddingLeft: 14 },
+  hubRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingRight: 14, minHeight: 56 },
+  hubRowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.1)' },
+  hubIcon: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  hubBadge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: C.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  hubBadgeText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   sectionLabel: { color: C.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   simpleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
   tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 4 },
@@ -2431,27 +2445,36 @@ const styles = StyleSheet.create({
 const fmtSpeed2 = (b: number) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} Mo/s` : `${Math.round(b / 1e3)} ko/s`).replace('.', ',');
 
 /** Grand titre + une phrase d'état + la roue des réglages. */
-export function AutoHeader({ title, sub, color }: { title: string; sub?: string | null; color?: string }) {
+export function AutoHeader({ title, sub, color, hub = false }: { title: string; sub?: string | null; color?: string; hub?: boolean }) {
   return (
     <>
-    {/* Univers Lumio Auto dans Lumio : le sélecteur pour revenir aux films, livres… */}
-    {IS_AUTO ? null : <UniverseSwitch style={{ marginBottom: 2 }} />}
-    <View style={styles.ahead}>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text style={styles.aheadTitle}>{title}</Text>
-        {sub ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-            {color ? <View style={[styles.aheadDot, { backgroundColor: color }]} /> : null}
-            <Text style={styles.aheadSub} numberOfLines={2}>
-              {sub}
-            </Text>
-          </View>
+      {/* Lumio : la page Réglages a le sélecteur d'univers ; ses sous-écrans, un retour vers elle (plus de barre d'onglets) */}
+      {IS_AUTO ? null : hub ? (
+        <UniverseSwitch style={{ marginBottom: 2 }} />
+      ) : (
+        <Pressable onPress={() => router.navigate('/perf' as never)} hitSlop={10} style={styles.backPill} accessibilityLabel="Retour aux Réglages">
+          <Ionicons name="chevron-back" size={18} color={C.text} />
+          <Text style={styles.backPillText}>Réglages</Text>
+        </Pressable>
+      )}
+      <View style={styles.ahead}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={styles.aheadTitle}>{title}</Text>
+          {sub ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              {color ? <View style={[styles.aheadDot, { backgroundColor: color }]} /> : null}
+              <Text style={styles.aheadSub} numberOfLines={2}>
+                {sub}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {IS_AUTO || hub ? (
+          <Pressable onPress={() => router.navigate('/settings')} hitSlop={10} style={styles.gear} accessibilityLabel="Profil et réglages de l'appli">
+            <Ionicons name="person-circle-outline" size={22} color={C.text} />
+          </Pressable>
         ) : null}
       </View>
-      <Pressable onPress={() => router.navigate(IS_AUTO ? '/settings' : ('/server' as never))} hitSlop={10} style={styles.gear} accessibilityLabel="Réglages">
-        <Ionicons name="settings-outline" size={20} color={C.text} />
-      </Pressable>
-    </View>
     </>
   );
 }
@@ -2474,13 +2497,17 @@ function PerfTile({ icon, value, label, color, to }: { icon: keyof typeof Ionico
 }
 
 /** Onglet « Performance » : vue d'ensemble (lectures, service en route, place) puis la machine et les services. */
+/** Réglages (Lumio, admin) : une seule page qui centralise tout — état du serveur, qui regarde, chiffres clés,
+ *  puis un accès direct à chaque outil. Plus de barre d'onglets : chaque outil a un retour vers cette page. */
 export function AutoPerfScreen() {
   const { settings } = useSettings();
   const insets = useSafeAreaInsets();
+  const pending = usePendingRequests();
   const [services, setServices] = useState<{ name: string; ok: boolean }[] | null>(null);
   const [watching, setWatching] = useState<JfSession[]>([]);
   const [disks, setDisks] = useState<Disk[] | null>(null);
   const [ratio, setRatio] = useState<AutoRatio | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
   const load = useCallback(() => {
     serverCall<{ services: { name: string; ok: boolean }[] }>(settings, '/api/uptime')
       .then((r) => setServices(r.services))
@@ -2490,6 +2517,9 @@ export function AutoPerfScreen() {
       .catch(() => {});
     filesApi.disks(settings).then(setDisks).catch(() => {});
     autoApi.ratio(settings).then(setRatio).catch(() => {});
+    serverCall<{ version?: string }>(settings, '/health')
+      .then((r) => setVersion(r.version ?? null))
+      .catch(() => setVersion(null));
   }, [settings]);
   useFocusEffect(
     useCallback(() => {
@@ -2501,40 +2531,101 @@ export function AutoPerfScreen() {
   const bad = services?.filter((x) => !x.ok) ?? [];
   const free = disks ? disks.reduce((n, d) => n + (d.free || 0), 0) : null;
   const tight = disks?.some((d) => d.free != null && d.free < 30e9);
-  // Ratio du premier site (vrai ratio du profil si le serveur le lit, sinon l'estimation)
   const site = ratio?.sites?.[0];
   const rv = site ? (site.estimate?.ratio ?? site.lumio.ratio) : null;
-  const svc = rv == null ? { v: '—', l: site ? `Ratio ${site.name}` : 'Ratio', c: C.textDim } : { v: fmtRatio(rv), l: `Ratio ${site!.name}`, c: rv < 1 ? C.danger : rv < 1.1 ? C.warning : C.success };
-  const names = [...new Set(watching.map((w) => w.UserName).filter(Boolean))];
-  const boost = ratio?.boost;
+  const ratioColor = rv == null ? C.textDim : rv < 1 ? C.danger : rv < 1.1 ? C.warning : C.success;
+  const go = (to: string) => router.navigate(to as never);
   return (
-    <SectionCollapse.Provider value={COLLAPSE}>
-      <ScrollView
-        style={{ flex: 1, backgroundColor: C.bg }}
-        contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: TAB_SPACE + 20, gap: 14 }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.text} />}>
-        <AutoHeader
-          title="Performance"
-          sub={!services ? 'Connexion au serveur…' : bad.length ? `${bad.map((x) => x.name).join(', ')} hors ligne` : 'Tout fonctionne'}
-          color={!services ? C.textFaint : bad.length ? C.danger : C.success}
-        />
-        <View style={styles.ratioRow}>
-          <PerfTile icon="play-circle" value={String(watching.length)} label={watching.length ? names.join(', ') : 'Personne ne regarde'} color={watching.length ? C.success : C.textDim} to="/playing" />
-          <PerfTile icon="swap-vertical" value={svc.v} label={svc.l} color={svc.c} to={IS_AUTO ? "/auto" : "/seed"} />
-          <PerfTile icon="server" value={fmtDisk(free)} label={tight ? 'Un disque est presque plein' : 'libres sur les disques'} color={tight ? C.warning : C.text} to="/disks" />
+    <ScrollView
+      style={{ flex: 1, backgroundColor: C.bg }}
+      contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: insets.bottom + 40, gap: 16 }}
+      refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.text} />}>
+      <AutoHeader
+        hub
+        title="Réglages"
+        sub={!services ? 'Connexion au serveur…' : bad.length ? `${bad.map((x) => x.name).join(', ')} hors ligne` : `Tout fonctionne${version ? ` · serveur ${version}` : ''}`}
+        color={!services ? C.textFaint : bad.length ? C.danger : C.success}
+      />
+
+      {/* En ce moment : qui regarde quoi (affiche + compte), sinon une ligne discrète */}
+      <Pressable onPress={() => go('/playing')} style={styles.hubCard} accessibilityLabel="Lecture et historique">
+        <View style={styles.rowBetween}>
+          <Text style={styles.hubCardTitle}>{watching.length ? `${watching.length} en lecture` : 'Personne ne regarde'}</Text>
+          <Text style={styles.hubLink}>Historique ›</Text>
         </View>
-        {boost?.enabled ? (
-          <Pressable onPress={() => router.navigate((IS_AUTO ? '/auto' : '/seed') as never)} style={styles.stateLine}>
-            <Ionicons name="rocket" size={14} color={C.success} />
-            <Text style={[styles.small, { flex: 1 }]} numberOfLines={1}>
-              Booster de seed : {boost.torrents.length} torrent{boost.torrents.length > 1 ? 's' : ''} · {gb(boost.used)} / {boost.gb} Go
-            </Text>
-            <Ionicons name="chevron-forward" size={14} color={C.textFaint} />
-          </Pressable>
-        ) : null}
-        <UptimeSection />
-      </ScrollView>
-    </SectionCollapse.Provider>
+        {watching.slice(0, 3).map((w) => (
+          <View key={w.Id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Image source={jfImage(settings, w.NowPlayingItem?.SeriesId || w.NowPlayingItem?.Id, 'Primary', { maxHeight: 120 })} style={styles.hubPoster} contentFit="cover" />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.title} numberOfLines={1}>
+                {w.NowPlayingItem?.SeriesName || w.NowPlayingItem?.Name}
+              </Text>
+              <Text style={styles.small} numberOfLines={1}>
+                {[w.UserName, w.NowPlayingItem?.SeriesName ? w.NowPlayingItem?.Name : null, w.DeviceName].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+          </View>
+        ))}
+      </Pressable>
+
+      {/* Chiffres clés */}
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <Pressable onPress={() => go('/seed')} style={styles.hubStat} accessibilityLabel="Seed et ratio">
+          <Text style={[styles.hubStatValue, { color: ratioColor }]}>{rv == null ? '—' : fmtRatio(rv)}</Text>
+          <Text style={styles.small}>{site ? `Ratio ${site.name}` : 'Ratio'}</Text>
+        </Pressable>
+        <Pressable onPress={() => go('/disks')} style={styles.hubStat} accessibilityLabel="Disques">
+          <Text style={[styles.hubStatValue, { color: tight ? C.warning : C.text }]}>{fmtDisk(free)}</Text>
+          <Text style={styles.small}>{tight ? 'Un disque est presque plein' : 'libres sur les disques'}</Text>
+        </Pressable>
+      </View>
+
+      {/* Tous les outils, sur cette page */}
+      <View style={styles.hubList}>
+        <HubRow icon="file-tray-full" color="#FF9F0A" title="Demandes" sub="Films et séries demandés par la famille" badge={pending} onPress={() => go('/demandes')} />
+        <HubRow icon="sparkles" color="#BF5AF2" title="Propositions" sub="Suggestions à ajouter" onPress={() => go('/proposals')} />
+        <HubRow icon="magnet" color="#0A84FF" title="Téléchargements" sub="qBittorrent : en cours, en pause, terminés" onPress={() => go('/qbit')} />
+        <HubRow icon="arrow-up-circle" color="#30D158" title="Seed" sub={ratio?.boost?.enabled ? `Booster actif · ${ratio.boost.torrents.length} torrent(s)` : 'Ratio, partage, booster'} onPress={() => go('/seed')} />
+        <HubRow icon="tv" color="#64D2FF" title="IPTV" sub="Abonnements des membres, chaînes" onPress={() => go('/iptv-admin')} />
+        <HubRow icon="server" color="#FFD60A" title="Disques et fichiers" sub="Place, fichiers, chercher un titre" onPress={() => go('/disks')} />
+        <HubRow icon="power" color="#FF453A" title="Serveur" sub="Mettre à jour, redémarrer, clés" onPress={() => go('/server')} last />
+      </View>
+
+      {bad.length ? (
+        <View style={[styles.hubCard, { gap: 8 }]}>
+          <Text style={styles.hubCardTitle}>Services hors ligne</Text>
+          {bad.map((x) => (
+            <View key={x.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={[styles.aheadDot, { backgroundColor: C.danger }]} />
+              <Text style={styles.title}>{x.name}</Text>
+            </View>
+          ))}
+          <Text style={styles.small}>Serveur → Redémarrer pour relancer un service.</Text>
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+function HubRow({ icon, color, title, sub, badge, onPress, last }: { icon: keyof typeof Ionicons.glyphMap; color: string; title: string; sub: string; badge?: number; onPress: () => void; last?: boolean }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.hubRow, !last && styles.hubRowLine, pressed && { opacity: 0.7 }]} accessibilityLabel={title}>
+      <View style={[styles.hubIcon, { backgroundColor: color }]}>
+        <Ionicons name={icon} size={17} color="#fff" />
+      </View>
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.small} numberOfLines={1}>
+          {sub}
+        </Text>
+      </View>
+      {badge ? (
+        <View style={styles.hubBadge}>
+          <Text style={styles.hubBadgeText}>{badge}</Text>
+        </View>
+      ) : null}
+      <Ionicons name="chevron-forward" size={16} color={C.textFaint} />
+    </Pressable>
   );
 }
 
@@ -2786,14 +2877,89 @@ function BookTrackersCard() {
   );
 }
 
-/** Onglet « Lecture » : qui regarde quoi (affiche, avancement, compte, appareil, lecture directe ou conversion) et les statistiques. */
+/** Lecture : qui regarde quoi en ce moment, puis l'historique de ce que chacun a regardé (journal Jellyfin). */
 export function AutoPlayingScreen() {
   const insets = useSafeAreaInsets();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: TAB_SPACE + 20, gap: 12 }}>
-      <AutoHeader title="Lecture" sub="Mis à jour toutes les 5 secondes" />
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: insets.bottom + 40, gap: 12 }}>
+      <AutoHeader title="Lecture" sub="En direct, puis l'historique de chacun" />
       <SessionsBody />
+      <WatchHistory />
     </ScrollView>
+  );
+}
+
+/** Historique : dernières lectures de tous les comptes, une ligne par titre (affiche, compte, quand), filtrable par compte. */
+function WatchHistory() {
+  const { settings } = useSettings();
+  const [items, setItems] = useState<JfActivity[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [who, setWho] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      jf.history(settings)
+        .then((r) => {
+          // Lectures démarrées ; un même titre relancé par le même compte dans les 6 h = une seule ligne
+          const seen = new Map<string, number>();
+          const list = (r.Items ?? []).filter((e) => {
+            if (!/Playback$/.test(e.Type) || !e.ItemId) return false;
+            const k = `${e.UserId}|${e.ItemId}`;
+            const t = Date.parse(e.Date);
+            const prev = seen.get(k);
+            if (prev != null && prev - t < 6 * 3600e3) return false;
+            seen.set(k, t);
+            return true;
+          });
+          setItems(list);
+          setErr(null);
+        })
+        .catch((e) => (setErr(e instanceof Error ? e.message : String(e)), setItems([])));
+    }, [settings])
+  );
+  // « Norman est en train de lire Inception sur iPhone » → compte = premier mot, titre entre les verbes et « sur »
+  const parse = (e: JfActivity) => {
+    const m = e.Name.match(/^(.+?) (?:est en train de lire|a commencé à lire|is playing|has started playing|a lu|lit) (.+?)(?: sur (.+))?$/i) || e.Name.match(/^(.+?) .*?(?:lire|playing) (.+?)(?: (?:sur|on) (.+))?$/i);
+    return { user: m?.[1] ?? '', title: m?.[2] ?? e.Name, device: m?.[3] ?? '' };
+  };
+  const users = [...new Set((items ?? []).map((e) => parse(e).user).filter(Boolean))];
+  const list = (items ?? []).filter((e) => !who || parse(e).user === who).slice(0, 60);
+  const when = (iso: string) => {
+    const d = new Date(iso);
+    const days = Math.floor((Date.now() - d.getTime()) / 86400e3);
+    const h = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return days < 1 && new Date().getDate() === d.getDate() ? `aujourd'hui ${h}` : days < 2 ? `hier ${h}` : `${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} ${h}`;
+  };
+  return (
+    <View style={[styles.hubCard, { marginTop: 8 }]}>
+      <Text style={styles.hubCardTitle}>Historique</Text>
+      {users.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <SegChip label="Tous" on={!who} onPress={() => setWho(null)} />
+          {users.map((u) => (
+            <SegChip key={u} label={u} on={who === u} onPress={() => setWho(who === u ? null : u)} />
+          ))}
+        </ScrollView>
+      ) : null}
+      {items === null ? <ActivityIndicator color={C.text} /> : null}
+      {err ? <Text style={styles.small}>Historique indisponible : {err}</Text> : null}
+      {items && !list.length && !err ? <Text style={styles.small}>Rien de regardé récemment.</Text> : null}
+      {list.map((e) => {
+        const p = parse(e);
+        return (
+          <Pressable key={e.Id} onPress={() => e.ItemId && router.push({ pathname: '/jellyfin/[id]', params: { id: e.ItemId } })} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12 }, pressed && { opacity: 0.7 }]}>
+            <Image source={jfImage(settings, e.ItemId, 'Primary', { maxHeight: 120 })} style={styles.hubPoster} contentFit="cover" />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.title} numberOfLines={1}>
+                {p.title}
+              </Text>
+              <Text style={styles.small} numberOfLines={1}>
+                {[p.user, when(e.Date), p.device].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 

@@ -228,6 +228,8 @@ function PhoneTabBar({ state, descriptors, navigation }: TabBarProps) {
     }
   };
 
+  // Réglages (admin) : tout est sur une seule page, chaque outil a son retour — pas de barre d'onglets
+  if (universe === 'auto' && !IS_AUTO) return null;
 
   return (
     <View ref={wrapRef} pointerEvents="box-none" style={Platform.isTV ? styles.wrapTv : [styles.wrap, { bottom: Math.max(insets.bottom - 6, 10) }]}>

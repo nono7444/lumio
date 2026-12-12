@@ -9,6 +9,8 @@ export type AudioBook = {
   title: string;
   author: string | null;
   narrator: string | null;
+  /** Collection (« Le Seigneur des Anneaux », tome 2), donnée par le serveur */
+  series?: { name: string; index: number } | null;
   size: number;
   added: string;
   cover: string | null;

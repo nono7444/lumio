@@ -62,6 +62,22 @@ function Listen() {
     if (sort === 'author') return by((b) => `${b.author ?? '~'} ${b.title}`);
     return [...l].sort((x, y) => y.added.localeCompare(x.added));
   }, [books, filter, q, sort]);
+  // Collections : les tomes d'une même série (2 ou plus) réunis en une seule tuile, à la place du plus récent
+  const items = useMemo(() => {
+    const count = new Map<string, AudioBook[]>();
+    for (const b of shown) if (b.series) count.set(b.series.name, [...(count.get(b.series.name) ?? []), b]);
+    const done = new Set<string>();
+    const out: ({ k: 'b'; b: AudioBook } | { k: 's'; name: string; books: AudioBook[] })[] = [];
+    for (const b of shown) {
+      const grp = b.series ? count.get(b.series.name) : null;
+      if (grp && grp.length >= 2) {
+        if (done.has(b.series!.name)) continue;
+        done.add(b.series!.name);
+        out.push({ k: 's', name: b.series!.name, books: [...grp].sort((x, y) => (x.series!.index ?? 0) - (y.series!.index ?? 0)) });
+      } else out.push({ k: 'b', b });
+    }
+    return out;
+  }, [shown]);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#14141a' }} edges={['top']}>
@@ -158,7 +174,38 @@ function Listen() {
               <SortButton value={sort} onChange={setSort} />
             </View>
             <View style={[styles.grid, { columnGap: 14, rowGap: 20 }]}>
-              {shown.map((b) => {
+              {items.map((it) => {
+                if (it.k === 's') {
+                  const fin = it.books.filter((b) => b.progress?.done).length;
+                  const cw = size - 8;
+                  return (
+                    <Pressable
+                      key={`s-${it.name}`}
+                      onPress={() => (tap(), router.push({ pathname: '/audio-collection', params: { name: it.name } }))}
+                      style={{ width: size, gap: 5 }}
+                      accessibilityLabel={`Collection ${it.name}, ${it.books.length} livres`}>
+                      <View style={{ width: size, height: cw + 8 }}>
+                        <View style={[styles.stack, { left: 8, top: 0, width: cw, height: cw }]} />
+                        <View style={[styles.stack, { left: 4, top: 4, width: cw, height: cw, opacity: 0.8 }]} />
+                        <View style={{ position: 'absolute', left: 0, top: 8 }}>
+                          <Cover book={it.books[0]} size={cw} />
+                        </View>
+                        <View style={styles.count}>
+                          <Ionicons name="albums" size={11} color="#000" />
+                          <Text style={styles.countText}>{it.books.length}</Text>
+                        </View>
+                      </View>
+                      <Text numberOfLines={2} style={styles.t}>
+                        {it.name}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.s}>
+                        {fin ? `${fin}/${it.books.length} écoutés` : `${it.books.length} livres`}
+                        {it.books[0].author ? ` · ${it.books[0].author}` : ''}
+                      </Text>
+                    </Pressable>
+                  );
+                }
+                const b = it.b;
                 const pr = bookProgress(b);
                 return (
                   <Pressable
@@ -206,6 +253,9 @@ const styles = StyleSheet.create({
   t: { ...T.posterTitle, color: C.text },
   s: { ...T.caption, color: SECONDARY },
   toolRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 16, marginBottom: 14 },
+  stack: { position: 'absolute', borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.18)' },
+  count: { position: 'absolute', right: 14, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#fff', paddingHorizontal: 8, height: 22, borderRadius: 11 },
+  countText: { color: '#000', fontSize: 12, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16 },
   playOver: {
     position: 'absolute',

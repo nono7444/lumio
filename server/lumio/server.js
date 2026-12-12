@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.222.0';
+const VERSION = '3.224.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5173,8 +5173,11 @@ function bookTitle(name) {
   const tm = base.match(/\b(?:t(?:ome)?|vol(?:ume)?)\s*-?\s*(\d{1,4})\b/i);
   let t = base
     .replace(/\[[^\]]*\]/g, '')
-    .replace(/\b(FRENCH|FR|VF|MULTi|CBZ|CBR|EPUB|PDF|Digital|NoTag)\b.*$/i, '')
+    // Auteur, uploader, année, intervalle de tomes entre parenthèses : « (Akutami) », « (Arakawa) (Cyberbad+) », « (2020) »
+    .replace(/\s*\([^)]*\)/g, ' ')
+    .replace(/\b(FRENCH|FR|VF|MULTi|CBZ|CBR|EPUB|PDF|Digital|NoTag|Scan)\b.*$/i, '')
     .replace(/\s{2,}/g, ' ')
+    .replace(/[\s,:-]+$/, '')
     .trim();
   if (tm) {
     // L'année de l'édition n'est pas le numéro du tome
@@ -5224,7 +5227,7 @@ function bookId(file) {
 /** Titre et auteur : ceux de l'EPUB, sinon « Auteur - Titre » du nom de fichier. */
 async function bookInfo(file, name, st) {
   const id = bookId(file);
-  const sig = `${st.size}-${Math.round(st.mtimeMs)}-v4`; // v4 : « V001 » compris comme tome 1
+  const sig = `${st.size}-${Math.round(st.mtimeMs)}-v5`; // v5 : sans l'auteur / l'uploader entre parenthèses
   const c = booksState.meta[id];
   if (c && c.sig === sig) return c;
   let title = bookTitle(name);
@@ -5241,7 +5244,9 @@ async function bookInfo(file, name, st) {
   }
   const out = { sig, title, author };
   // Titre changé (ex. le numéro du tome enfin reconnu) : la couverture est recherchée de nouveau
-  if (c && c.title !== title) {
+  // (seulement si le titre a vraiment changé : retirer « (Akutami) » ne relance pas la recherche)
+  const bare = (x) => String(x || '').replace(/\s*\([^)]*\)/g, ' ').replace(/\s+/g, ' ').replace(/[\s,:-]+$/, '').trim();
+  if (c && bare(c.title) !== bare(title)) {
     for (const ext of ['img', 'none']) fs.promises.rm(path.join(BOOK_COVERS_DIR, `${id}.v3.${ext}`), { force: true }).catch(() => {});
   }
   booksState.meta[id] = out;
@@ -5320,6 +5325,64 @@ async function packCbz(srcDir, out) {
   if (!names.length) throw new Error('aucune image');
   await run('bsdtar', ['--format', 'zip', '--options', 'zip:compression=store', '-cf', `${out}.tmp`, '-C', srcDir, ...names], { timeout: 30 * 60_000 });
   await fs.promises.rename(`${out}.tmp`, out);
+}
+// ——— PDF scanné → CBZ ———
+// Un PDF de BD scannée contient une image JPEG par page : on les reprend telles quelles (aucune perte, rapide, sans outil).
+// Sinon (pages dessinées autrement), pdftoppm s'il est installé. Un PDF de texte (roman) n'est pas touché.
+async function pdfToCbz(file) {
+  const out = file.replace(/\.pdf$/i, '.cbz');
+  if (fs.existsSync(out)) return false;
+  const tmp = `${file}.lumio-pages`;
+  await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
+  await fs.promises.mkdir(tmp, { recursive: true });
+  try {
+    const buf = await fs.promises.readFile(file);
+    const pages = (buf.toString('latin1').match(/\/Type\s*\/Page(?![a-z])/g) || []).length;
+    let n = 0;
+    let pos = 0;
+    while ((pos = buf.indexOf('/DCTDecode', pos)) !== -1) {
+      const objStart = buf.lastIndexOf(' obj', pos);
+      const dict = buf.slice(Math.max(0, objStart), Math.min(buf.length, pos + 300)).toString('latin1');
+      pos += 10;
+      if (!/\/Subtype\s*\/Image/.test(dict)) continue;
+      const w = Number((dict.match(/\/Width\s+(\d+)/) || [])[1] || 0);
+      if (w && w < 300) continue; // vignettes, masques
+      let st = buf.indexOf('stream', pos);
+      if (st < 0) break;
+      st += 6;
+      if (buf[st] === 0x0d) st++;
+      if (buf[st] === 0x0a) st++;
+      let end = buf.indexOf('endstream', st);
+      if (end < 0) break;
+      while (end > st && (buf[end - 1] === 0x0a || buf[end - 1] === 0x0d)) end--;
+      if (buf[st] !== 0xff || buf[st + 1] !== 0xd8) continue;
+      n++;
+      await fs.promises.writeFile(path.join(tmp, `${String(n).padStart(4, '0')}.jpg`), buf.subarray(st, end));
+      pos = end;
+    }
+    // Une image par page (à 10 % près) : c'est un scan
+    let ok = n >= 5 && (!pages || (n >= pages * 0.9 && n <= pages * 1.3));
+    if (!ok) {
+      await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
+      await fs.promises.mkdir(tmp, { recursive: true });
+      // Pas des JPEG par page : pdftoppm (poppler) s'il est là ; seulement pour un PDF surtout fait d'images
+      const textual = /\/Font\b/.test(buf.subarray(0, Math.min(buf.length, 4e6)).toString('latin1')) && n < 5;
+      if (textual) return false;
+      try {
+        await run('pdftoppm', ['-jpeg', '-jpegopt', 'quality=88', '-r', '120', file, path.join(tmp, 'p')], { timeout: 30 * 60_000 });
+        ok = (await fs.promises.readdir(tmp)).some((x) => /\.jpg$/i.test(x));
+      } catch {
+        return false;
+      }
+    }
+    if (!ok) return false;
+    await packCbz(tmp, out);
+    // Le PDF laisse la place au CBZ (sinon le tome apparaît deux fois)
+    await fs.promises.unlink(file).catch(() => {});
+    return true;
+  } finally {
+    await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
+  }
 }
 // ——— BD en RAR lue tout de suite : copie CBZ dans le dossier de données (le rangement convertira l'original ensuite) ———
 const CBZ_CACHE = path.join(DATA_DIR, 'cbz-cache');
@@ -5457,6 +5520,17 @@ async function bookTidy(force) {
         console.log(`Livres : ${path.basename(f)} pas converti (${e.message})`);
       } finally {
         await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+    // 2 bis. PDF de BD / mangas scannés → .cbz (une image par page) : lus comme les autres BD, page par page
+    for (const f of await walkFiles(full)) {
+      if (!/\.pdf$/i.test(f) || bookTidyFailed.has(f)) continue;
+      try {
+        if (await pdfToCbz(f)) console.log(`Livres : ${path.basename(f)} converti en CBZ`);
+        else bookTidyFailed.add(f); // PDF de texte (roman…) : il reste en PDF
+      } catch (e) {
+        bookTidyFailed.add(f);
+        console.log(`Livres : ${path.basename(f)} pas converti (${e.message})`);
       }
     }
     // 3. Dossier de pages (au moins 8 images, aucun autre livre dedans) → un .cbz du même nom
@@ -6914,6 +6988,59 @@ async function audioEnrich(books, dir) {
 
 let audioLibCache = null;
 /** Livres audio du dossier (relu au plus toutes les 30 s). */
+// ——— Vrais titres et collections des livres audio ———
+// « LE_SEIGNEUR_DES_ANNEAUX_2 » → « Les Deux Tours » dans la collection « Le Seigneur des Anneaux » (tome 2) ;
+// « Le_Retour_du_Roi » → « Le Retour du Roi » (tome 3 de la même collection) ; « JOHN_RONALD_REUEL_TOLKIEN » → « John Ronald Reuel Tolkien ».
+const AUDIO_SMALL = new Set(['de', 'des', 'du', 'la', 'le', 'les', 'et', 'à', 'au', 'aux', 'en', 'un', 'une', 'sur', 'par', 'pour', 'dans', 'of', 'the', 'and', 'a']);
+function audioPretty(v) {
+  let t = String(v || '')
+    .replace(/_+/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\((?![^)]*\btome\b)[^)]*\)/gi, ' ') // uploader, année, format entre parenthèses
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.,:-]+|[\s.,:-]+$/g, '')
+    .trim();
+  // Tout en majuscules → casse normale (petits mots en minuscules, sauf le premier)
+  if (t && t === t.toUpperCase() && /\p{Lu}{3}/u.test(t)) {
+    t = t
+      .toLowerCase()
+      .split(' ')
+      .map((w, i) => (!/[aeiouyàâéèêëîïôûù]/.test(w) && w.length <= 4 && /^\p{L}+$/u.test(w) ? w.toUpperCase() : i > 0 && AUDIO_SMALL.has(w) ? w : w.replace(/^(\p{L})/u, (c) => c.toUpperCase()).replace(/^([ldj]')(\p{L})/iu, (m, a, c) => a + c.toUpperCase())))
+      .join(' ');
+  }
+  // « J R R Tolkien », « J_R_R_Tolkien » → « J.R.R. Tolkien »
+  t = t.replace(/\b([A-Z])\s+(?=[A-Z]\b)/g, '$1.').replace(/\b([A-Z])\s+(?=[A-Z][a-zà-ÿ])/g, '$1. ').replace(/\b([A-Z])\.([A-Z])\.([A-Z]) /g, '$1.$2.$3. ');
+  return t;
+}
+// Grandes séries connues : le tome se reconnaît à son titre seul (« Le Retour du Roi » sans le nom de la série)
+const AUDIO_SAGAS = [
+  { name: 'Le Seigneur des Anneaux', re: /seigneur des anneaux|lord of the rings/i, vols: ['La Fraternité de l\'Anneau', 'Les Deux Tours', 'Le Retour du Roi'], match: [/fraternit[ée] de l.?anneau|communaut[ée] de l.?anneau|fellowship/i, /deux tours|two towers/i, /retour du roi|return of the king/i] },
+  { name: 'Harry Potter', re: /harry potter/i, vols: ['à l\'école des sorciers', 'et la Chambre des secrets', 'et le Prisonnier d\'Azkaban', 'et la Coupe de feu', 'et l\'Ordre du phénix', 'et le Prince de sang-mêlé', 'et les Reliques de la Mort'], match: [/[ée]cole des sorciers|philosopher/i, /chambre des secrets|chamber of secrets/i, /prisonnier d.?azkaban|prisoner of azkaban/i, /coupe de feu|goblet of fire/i, /ordre du ph[ée]nix|order of the phoenix/i, /prince de sang|half.blood/i, /reliques de la mort|deathly hallows/i] },
+  { name: 'Hunger Games', re: /hunger games/i, vols: ['Hunger Games', 'L\'Embrasement', 'La Révolte'], match: [/^hunger games$/i, /embrasement|catching fire/i, /r[ée]volte|mockingjay/i] },
+];
+/** Collection d'un livre audio : { name, index } ; le titre devient celui du tome quand il est connu. */
+function audioSeriesOf(b) {
+  const title = b.title || '';
+  for (const g of AUDIO_SAGAS) {
+    const i = g.match.findIndex((re) => re.test(title));
+    if (i >= 0) return { name: g.name, index: i + 1, title: g.vols[i] === g.name ? title : g.vols[i] };
+    if (g.re.test(title)) {
+      const n = Number((title.match(/(?:\b(?:t(?:ome)?|vol(?:ume)?|livre)\s*|\s)(\d{1,2})\b/i) || [])[1] || 0);
+      if (n >= 1 && n <= g.vols.length) return { name: g.name, index: n, title: g.vols[n - 1] };
+    }
+  }
+  // « Nom 2 », « Nom T02 », « Nom - Tome 3 », « Nom, livre 1 » : collection générique
+  const m = title.match(/^(.+?)[\s,:-]+(?:t(?:ome)?\.?|vol(?:ume)?\.?|livre|partie|#)?\s*(\d{1,3})(?:\s*[-:–]\s*(.+))?$/i);
+  if (m && m[1].trim().length >= 3 && !/^(19|20)\d{2}$/.test(m[2])) return { name: m[1].trim(), index: Number(m[2]), title: m[3] ? m[3].trim() : title };
+  // Dossier parent commun (« Tolkien - Le Seigneur des Anneaux - La trilogie / 03 Le Retour du Roi »)
+  const parts = String(b.path || '').split('/').filter(Boolean);
+  if (parts.length >= 2) {
+    const parent = audioPretty(audioClean(parts[parts.length - 2]));
+    const num = parts[parts.length - 1].match(/^(?:t(?:ome)?\s*)?(\d{1,3})\b/i);
+    if (num && parent.length >= 3) return { name: parent.split(/\s+-\s+/).find((x) => x.length > 3 && !/trilogie|int[ée]grale|saga/i.test(x)) || parent, index: Number(num[1]), title };
+  }
+  return null;
+}
 async function audioLibrary(force = false) {
   if (!force && audioLibCache && Date.now() - audioLibCache.at < 30e3) return audioLibCache;
   const dir = audioDir();
@@ -6990,6 +7117,16 @@ async function audioLibrary(force = false) {
     if (m.author) b.author = m.author;
     if (m.narrator && !b.narrator) b.narrator = m.narrator;
   }
+  // Vrais noms (sans « _ », sans majuscules partout, sans uploader) et collections
+  for (const b of books) {
+    b.title = audioPretty(b.title) || b.title;
+    if (b.author) b.author = audioPretty(b.author) || b.author;
+    const ser = audioSeriesOf(b);
+    if (ser) {
+      b.series = { name: ser.name, index: ser.index };
+      b.title = ser.title || b.title;
+    }
+  }
   books.sort((a, b) => b.added.localeCompare(a.added));
   audioLibCache = { at: Date.now(), dir, books };
   audioEnrich(books.map((b) => ({ ...b })), dir).catch(() => {});
@@ -7011,6 +7148,7 @@ async function audioView(b, user, dir) {
     title: b.title,
     author: b.author,
     narrator: b.narrator,
+    series: b.series || null,
     size: b.size,
     added: b.added,
     cover,

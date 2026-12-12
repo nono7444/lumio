@@ -32,6 +32,7 @@ import { C, R, TAB_SPACE } from "@/constants/theme";
 import { AppVersionSection } from "@/components/app-version";
 import { ConnectTvButton } from "@/components/connect-tv";
 import { useAppUpdate } from "@/lib/app-update";
+import { useUniverse } from "@/lib/universe";
 import { ChatSection, ThemeSection } from "@/components/extra-sections";
 import {
   ServerStatusSection,
@@ -260,6 +261,7 @@ function SettingsScreen() {
           gap: 16,
         }}
       >
+        <BackToSettings />
         <View style={{ marginHorizontal: -16 }}>
           <ScreenTitle title="Profil" />
         </View>
@@ -336,6 +338,7 @@ function SettingsScreen() {
           }}
           keyboardShouldPersistTaps="handled"
         >
+          <BackToSettings />
           <View style={{ marginHorizontal: -16, marginBottom: -12 }}>
             <ScreenTitle title="Profil" />
           </View>
@@ -621,3 +624,20 @@ const styles = StyleSheet.create({
   },
   avatarText: { color: "#000", fontSize: 18, fontWeight: "700" },
 });
+
+/** Réglages (univers sans barre d'onglets) : retour vers la page Réglages */
+function BackToSettings() {
+  const universe = useUniverse();
+  if (universe !== "auto") return null;
+  return (
+    <Pressable
+      onPress={() => router.navigate("/perf" as never)}
+      hitSlop={10}
+      accessibilityLabel="Retour aux Réglages"
+      style={{ flexDirection: "row", alignItems: "center", gap: 2, alignSelf: "flex-start", paddingLeft: 8, paddingRight: 14, height: 36, borderRadius: 18, backgroundColor: C.surface, marginTop: 8 }}
+    >
+      <Ionicons name="chevron-back" size={18} color={C.text} />
+      <Text style={{ color: C.text, fontSize: 16, fontWeight: "600" }}>Réglages</Text>
+    </Pressable>
+  );
+}

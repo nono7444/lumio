@@ -6,6 +6,10 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Réglages : une seule page qui centralise tout (état du serveur, qui regarde, ratio, place libre, puis Demandes, Propositions, Téléchargements, Seed, IPTV, Disques, Serveur) ; plus de barre d'onglets, chaque outil a un bouton « Réglages » pour revenir.
+- Lecture : historique de ce que chaque compte a regardé (filtrable par personne).
+- Livres : titres sans l'auteur ni l'uploader entre parenthèses (« Jujutsu Kaisen T00 ») ; serveur 3.224.0 : les PDF de BD scannées sont convertis en CBZ.
+- Livres audio : collections (« Le Seigneur des Anneaux » réunit ses 3 tomes, dans l'ordre) et vrais titres (« Les Deux Tours » au lieu de « LE_SEIGNEUR_DES_ANNEAUX_2 »).
 - Serveur 3.222.0 : Twitch — rediffusions réservées aux abonnés lues avec ton compte abonné (identifiant d'appareil envoyé à Twitch comme un navigateur) ; si Twitch refuse, le message dit pourquoi (connexion expirée ou pas abonné).
 - Serveur 3.221.0 : Twitch — sur les chaînes où tu es abonné (ou avec Turbo), le live passe par ton compte : plus de pubs et pleine qualité, au lieu du relais anonyme.
 - Twitch revient dans le menu des univers, juste au-dessus de Réglages, avec un design façon appli Twitch : Accueil (Suivis : « Live maintenant ! » et « Regarder la suite » ; Live : grandes cartes par catégorie), Parcourir (recherche avec historique, Catégories en jaquettes, Chaînes live), Rediffs ; fond violet nuit qui prend la couleur du live le plus regardé.
