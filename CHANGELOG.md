@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Livres et Livres audio : la bibliothèque est gardée sur le téléphone — l'onglet s'affiche tout de suite avec la dernière liste connue, puis se met à jour en arrière-plan, sans écran de chargement.
 ## 1.0.283 — 12 décembre 2026
 
 - Serveur 3.226.0 : un lien de streaming gardé en mémoire est vérifié avant d'être redonné ; s'il est mort, le serveur en cherche un neuf (téléphone et Lumio TV).

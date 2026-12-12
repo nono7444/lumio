@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 // Livres numériques (appli Lumio Livres) : bibliothèque, position de lecture, recherche et téléchargement
 // par le serveur Lumio (/api/books/…). Les fichiers s'ouvrent par des liens signés (/api/books/f/<jeton>/…).
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
@@ -127,15 +128,27 @@ const emit = () => subs.forEach((f) => f());
 let snap: { lib: EbookLibrary | null; libErr: string | null; loading: boolean } = { lib, libErr, loading };
 const getSnap = () => (snap.lib === lib && snap.libErr === libErr && snap.loading === loading ? snap : (snap = { lib, libErr, loading }));
 
+// Bibliothèque gardée aussi sur le téléphone : à l'ouverture de l'appli, l'onglet Livres s'affiche tout de suite
+// avec la dernière liste connue, puis se met à jour en arrière-plan (pas d'écran de chargement à chaque fois)
+const LIB_KEY = (s: Settings) => `lumio:livres:${s.chatUrl ?? ''}`;
 export async function loadEbooks(s: Settings) {
   if (loading) return;
   loading = true;
+  if (!lib) {
+    const saved = await AsyncStorage.getItem(LIB_KEY(s)).catch(() => null);
+    if (saved && !lib) {
+      try {
+        lib = JSON.parse(saved);
+      } catch {}
+    }
+  }
   emit();
   try {
     const l = await ebookApi.library(s);
     // Les livres audio ont leur appli (Lumio Audio)
     lib = { ...l, books: l.books.filter((b) => b.format !== 'audio') };
     libErr = null;
+    AsyncStorage.setItem(LIB_KEY(s), JSON.stringify(lib)).catch(() => {});
   } catch (e) {
     libErr = e instanceof Error ? e.message : String(e);
   } finally {

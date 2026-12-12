@@ -1,4 +1,5 @@
 // Lumio Audio : briques d'interface partagées (couverture, bibliothèque en mémoire, mini-lecteur).
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -18,13 +19,24 @@ let libErr: string | null = null;
 let loading = false;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
+// Bibliothèque audio gardée sur le téléphone : affichée tout de suite à l'ouverture, mise à jour en arrière-plan
+const LIB_KEY = (s: Settings) => `lumio:livres-audio:${s.chatUrl ?? ''}`;
 export async function loadLibrary(s: Settings, refresh = false) {
   if (loading) return;
   loading = true;
+  if (!lib) {
+    const saved = await AsyncStorage.getItem(LIB_KEY(s)).catch(() => null);
+    if (saved && !lib) {
+      try {
+        lib = JSON.parse(saved);
+      } catch {}
+    }
+  }
   emit();
   try {
     lib = await audioApi.library(s, refresh);
     libErr = null;
+    AsyncStorage.setItem(LIB_KEY(s), JSON.stringify(lib)).catch(() => {});
   } catch (e) {
     libErr = e instanceof Error ? e.message : String(e);
   } finally {

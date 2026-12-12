@@ -104,7 +104,7 @@ function Shelf() {
       <AmbientBackdrop uri={going[0] ? fileUrl(settings, going[0], 'cover') : null} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: TAB_SPACE }}
-        refreshControl={<RefreshControl refreshing={loading && !!lib} onRefresh={reload} tintColor={C.text} />}>
+        refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={C.text} />}>
         <UniverseSwitch style={{ marginLeft: 16, marginTop: 8 }} />
         <ScreenTitle
           title="Livres"
