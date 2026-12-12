@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.222.0 : Twitch — rediffusions réservées aux abonnés lues avec ton compte abonné (identifiant d'appareil envoyé à Twitch comme un navigateur) ; si Twitch refuse, le message dit pourquoi (connexion expirée ou pas abonné).
 - Serveur 3.221.0 : Twitch — sur les chaînes où tu es abonné (ou avec Turbo), le live passe par ton compte : plus de pubs et pleine qualité, au lieu du relais anonyme.
 - Twitch revient dans le menu des univers, juste au-dessus de Réglages, avec un design façon appli Twitch : Accueil (Suivis : « Live maintenant ! » et « Regarder la suite » ; Live : grandes cartes par catégorie), Parcourir (recherche avec historique, Catégories en jaquettes, Chaînes live), Rediffs.
 - Serveur 3.220.0 : une BD en RAR (.cbr) s'ouvre tout de suite dans la liseuse — le serveur en fait une copie CBZ à la volée, sans attendre le rangement.

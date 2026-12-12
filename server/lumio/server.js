@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.221.0';
+const VERSION = '3.222.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7288,10 +7288,19 @@ const twitchSave = () => {
 // Compte Twitch de l'admin (jeton de connexion du site, gardé seulement sur le serveur) : donne accès aux
 // rediffusions réservées aux abonnés des chaînes auxquelles CE compte est abonné.
 const twitchAuthHeader = (token) => (token ? { Authorization: `OAuth ${token}` } : {});
+// Identifiant d'appareil stable (comme un navigateur) : sans lui, Twitch ignore parfois le compte connecté
+// dans les jetons de lecture (rediffusions d'abonné refusées alors que le compte est abonné)
+const twitchDeviceId = () => {
+  if (!twitchState.deviceId) {
+    twitchState.deviceId = crypto.randomBytes(16).toString('hex');
+    twitchSave();
+  }
+  return twitchState.deviceId;
+};
 async function twitchGql(query, token = twitchState.auth?.token) {
   const r = await fetch('https://gql.twitch.tv/gql', {
     method: 'POST',
-    headers: { 'Client-ID': TWITCH_GQL_ID, 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0', ...twitchAuthHeader(token) },
+    headers: { 'Client-ID': TWITCH_GQL_ID, 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'X-Device-Id': twitchDeviceId(), ...twitchAuthHeader(token) },
     body: JSON.stringify({ query }),
     signal: AbortSignal.timeout(15000),
   });
@@ -7348,7 +7357,18 @@ async function twitchVodUrl(id) {
   if (!t?.value) throw new HttpError(404, 'Rediffusion introuvable');
   const u = `https://usher.ttvnw.net/vod/${encodeURIComponent(id)}.m3u8?${new URLSearchParams({ sig: t.signature, token: t.value, allow_source: 'true', allow_audio_only: 'true', player: 'twitchweb', playlist_include_framerate: 'true', p: String(Math.floor(Math.random() * 1e6)) })}`;
   const r = await fetch(u, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
-  if (r.status === 403) throw new HttpError(403, twitchState.auth?.token ? 'Rediffusion réservée aux abonnés : ton compte Twitch n’est pas abonné à cette chaîne (ou la connexion a expiré)' : 'Rediffusion réservée aux abonnés : connecte ton compte Twitch abonné dans l’univers Twitch');
+  if (r.status === 403) {
+    // Ce que Twitch a mis dans le jeton : compte reconnu ou non, raison du refus (rien de secret)
+    let info = {};
+    try {
+      info = JSON.parse(t.value);
+    } catch {}
+    const reason = info.authorization?.reason || '';
+    console.log(`Twitch : rediffusion ${id} refusée — compte ${info.user_id ? 'reconnu' : 'NON reconnu'}${reason ? `, raison : ${reason}` : ''}`);
+    if (!twitchState.auth?.token) throw new HttpError(403, 'Rediffusion réservée aux abonnés : connecte ton compte Twitch dans Twitch → Rediffs (icône compte).');
+    if (!info.user_id) throw new HttpError(403, 'Twitch ne reconnaît plus ton compte (connexion expirée) : reconnecte-le dans Twitch → Rediffs (icône compte).');
+    throw new HttpError(403, `Rediffusion réservée aux abonnés : Twitch dit que ton compte (${twitchState.auth.login}) n’est pas abonné à cette chaîne.${reason ? ` (${reason})` : ''}`);
+  }
   if (!r.ok) throw new HttpError(502, `Twitch refuse la lecture (${r.status})`);
   return u;
 }
