@@ -103,11 +103,19 @@ function openExternal(app: 'vlc' | 'infuse', uri: string) {
 export default function Player() {
   const raw = useLocalSearchParams<Params>();
   const [resolved, setResolved] = useState<Params | null>(raw.kind === 'stream' ? null : raw);
-  if (!resolved) return <StreamResolve raw={raw} onReady={setResolved} />;
-  return <PlayerInner key={resolved.uri ?? resolved.itemId} p={resolved} />;
+  // Streaming illisible (lien expiré ou mort) : on redemande une fois un lien neuf au serveur, sans afficher l'erreur
+  const [fresh, setFresh] = useState(false);
+  if (!resolved) return <StreamResolve key={fresh ? 'fresh' : 'first'} raw={raw} fresh={fresh} onReady={setResolved} />;
+  return (
+    <PlayerInner
+      key={resolved.uri ?? resolved.itemId}
+      p={resolved}
+      onStreamFail={raw.kind === 'stream' && !fresh ? () => (setFresh(true), setResolved(null)) : undefined}
+    />
+  );
 }
 
-function StreamResolve({ raw, onReady }: { raw: Params; onReady: (p: Params) => void }) {
+function StreamResolve({ raw, onReady, fresh }: { raw: Params; onReady: (p: Params) => void; fresh?: boolean }) {
   const { settings } = useSettings();
   const insets = useSafeAreaInsets();
   const level = useRef(Number(raw.veil) || 0);
@@ -128,7 +136,7 @@ function StreamResolve({ raw, onReady }: { raw: Params; onReady: (p: Params) => 
         })
         .catch(() => {});
     watchNowApi
-      .start(settings, isMovie ? { type: 'movie', tmdbId, title: raw.title, streamOnly: true, quality: raw.quality ? Number(raw.quality) : undefined } : { type: 'tv', tmdbId, season, episode, title: raw.series ?? raw.title, streamOnly: true, quality: raw.quality ? Number(raw.quality) : undefined })
+      .start(settings, isMovie ? { type: 'movie', tmdbId, title: raw.title, streamOnly: true, fresh, quality: raw.quality ? Number(raw.quality) : undefined } : { type: 'tv', tmdbId, season, episode, title: raw.series ?? raw.title, streamOnly: true, fresh, quality: raw.quality ? Number(raw.quality) : undefined })
       .then((w) => {
         if (!alive) return;
         const from = [w.service === 'torbox' ? 'TorBox' : w.service === 'alldebrid' ? 'AllDebrid' : w.service, w.source, w.hoster].filter(Boolean).join(' · ');
@@ -184,7 +192,7 @@ function StreamResolve({ raw, onReady }: { raw: Params; onReady: (p: Params) => 
   );
 }
 
-function PlayerInner({ p }: { p: Params }) {
+function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void }) {
   useKeepAwake();
   const { settings } = useSettings();
   const insets = useSafeAreaInsets();
@@ -357,6 +365,10 @@ function PlayerInner({ p }: { p: Params }) {
       return;
     }
     if (streamInstead(msg)) return;
+    if (onStreamFail) {
+      onStreamFail();
+      return;
+    }
     setError(msg);
   };
 

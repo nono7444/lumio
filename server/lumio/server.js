@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.224.0';
+const VERSION = '3.225.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -4228,6 +4228,11 @@ async function watchNowRun(user, b) {
   // Séries en streaming (« Continuer », liste d'épisodes) : rien ne se télécharge, sauf si on choisit « Télécharger »
   const dlOf = (streamed) => (present ? Promise.resolve({ state: 'already' }) : b.streamOnly ? Promise.resolve({ state: 'skipped' }) : watchDownload(user, b, type, tmdbId, season, streamed));
   const ck = `${type}:${tmdbId}:${season}:${episode}:${quality || ''}`;
+  // Lien gardé illisible dans le lecteur (expiré, hébergeur mort) : l'appli redemande avec « fresh » → on en cherche un neuf
+  if (b.fresh) {
+    watchCache.delete(ck);
+    console.log(`Streaming : lien illisible signalé (${type} ${tmdbId}${type === 'tv' ? ` S${season}E${episode}` : ''}), recherche d'un nouveau`);
+  }
   const cachedOut = watchCache.get(ck);
   // Même épisode déjà trouvé (préparé à l'ouverture de la fiche, autre appareil, autre membre) : même lien pendant 3 h
   if (cachedOut && Date.now() - cachedOut.at < 3 * 60 * 60e3) return { ...cachedOut.out, ...(await watchResume(user, type, tmdbId, season, episode)), download: await dlOf(true) };

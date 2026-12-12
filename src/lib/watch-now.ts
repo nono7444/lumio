@@ -48,7 +48,7 @@ export const watchNowApi = {
   pick: (s: Settings, id: string) =>
     serverCall<{ url: string; service: string; name?: string; source?: string; hoster?: string }>(s, '/api/watch/pick', { method: 'POST', body: JSON.stringify({ id }) }),
   status: (s: Settings) => serverCall<WatchNowStatus>(s, '/api/watch/now'),
-  start: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; quality?: number; season?: number; episode?: number; title?: string; year?: string; poster?: string; backdrop?: string; streamOnly?: boolean }) =>
+  start: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; quality?: number; season?: number; episode?: number; title?: string; year?: string; poster?: string; backdrop?: string; streamOnly?: boolean; fresh?: boolean }) =>
     serverCall<WatchNowResult>(s, '/api/watch/now', { method: 'POST', body: JSON.stringify(body) }),
   /** Menu « Streaming » : d'où le flux peut venir, par qualité */
   probe: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; season?: number; episode?: number; title?: string }) =>
