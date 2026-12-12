@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.220.0';
+const VERSION = '3.221.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7403,7 +7403,13 @@ async function twitchLiveOfficial(login, codecs) {
   const txt = r.ok ? await r.text() : '';
   if (r.status === 404 || (r.ok && !txt.startsWith('#EXTM3U'))) throw new HttpError(404, 'Chaîne hors ligne');
   if (!r.ok) throw new HttpError(502, `Twitch refuse la lecture du live (${r.status})`);
-  return url;
+  // Jeton signé par Twitch avec ton compte : « abonné » / « Turbo » = Twitch ne met pas de pub sur ce flux
+  let adFreeSub = false;
+  try {
+    const v = JSON.parse(t.value);
+    adFreeSub = Boolean(v.subscriber || v.turbo || v.hide_ads);
+  } catch {}
+  return { url, adFreeSub };
 }
 async function twitchLiveRelay(login) {
   const one = async ([name, tpl]) => {
@@ -7421,10 +7427,15 @@ async function twitchLiveRelay(login) {
   }
 }
 async function twitchLivePlay(login, adFree) {
-  const [relay, official] = await Promise.all([
-    adFree ? twitchLiveRelay(login) : null,
-    twitchLiveOfficial(login, 'av1,h265,h264').catch(() => twitchLiveOfficial(login, 'h264')),
-  ]);
+  const off = await twitchLiveOfficial(login, 'av1,h265,h264').catch(() => twitchLiveOfficial(login, 'h264'));
+  // Chaîne à laquelle tu es abonné (ou compte Turbo) : le flux officiel avec ton compte est déjà sans pub,
+  // en pleine qualité — le relais anonyme, lui, peut en remettre
+  if (off.adFreeSub) {
+    const qualities = await twitchQualities(off.url).catch(() => []);
+    return { url: off.url, qualities, source: 'ton abonnement', adFree: true };
+  }
+  const relay = adFree ? await twitchLiveRelay(login) : null;
+  const official = off.url;
   const main = relay ? relay.url : official;
   let qualities = await twitchQualities(main).catch(() => []);
   // Qualités plus hautes que celles du relais (1440p, 4K) : prises sur le flux officiel
