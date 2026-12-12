@@ -84,7 +84,7 @@ function Listen() {
       <AmbientBackdrop uri={going[0] ? audioUrl(settings, going[0].cover) : null} fallback={['#3a2418', '#14202a']} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: TAB_SPACE + (a.book ? 70 : 0) }}
-        refreshControl={<RefreshControl refreshing={loading && !!lib} onRefresh={() => reload(true)} tintColor={C.text} />}>
+        refreshControl={<RefreshControl refreshing={false} onRefresh={() => reload(true)} tintColor={C.text} />}>
         <UniverseSwitch style={{ marginLeft: 16, marginTop: 8 }} />
         <ScreenTitle title="Livres audio" />
         {!settings.chatUrl ? (
