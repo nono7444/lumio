@@ -6,8 +6,11 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.283 — 12 décembre 2026
+
 - Serveur 3.226.0 : un lien de streaming gardé en mémoire est vérifié avant d'être redonné ; s'il est mort, le serveur en cherche un neuf (téléphone et Lumio TV).
 - Streaming : si le lien ne se lit pas (expiré, hébergeur en panne), le lecteur en redemande tout seul un neuf au serveur au lieu d'afficher « Lecture impossible » (serveur 3.225.0).
+
 ## 1.0.282 — 12 décembre 2026
 
 
