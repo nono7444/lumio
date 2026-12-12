@@ -1,27 +1,29 @@
 // Lumio : les univers de l'appli (films et séries Jellyfin, Lumio Auto pour l'admin, livres, livres audio, TV en direct).
-// Twitch n'est plus un univers : la sauvegarde des rediffusions est un onglet de Lumio Auto.
+// Twitch (admin) : univers façon appli Twitch — Accueil (Suivis / Live), Parcourir, Rediffs ; juste au-dessus des Réglages.
 // Le choix est gardé sur le téléphone ; Films & séries est l'univers par défaut.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import { IS_AUDIO, IS_BOOKS } from './variant';
 
-export type Universe = 'media' | 'auto' | 'books' | 'audio' | 'tv';
-export const UNIVERSES: { id: Universe; label: string; icon: 'film' | 'headset' | 'library' | 'tv' | 'flash' | 'settings'; home: string; admin?: boolean }[] = [
+export type Universe = 'media' | 'auto' | 'books' | 'audio' | 'tv' | 'twitch';
+export const UNIVERSES: { id: Universe; label: string; icon: 'film' | 'headset' | 'library' | 'tv' | 'flash' | 'settings' | 'logo-twitch'; home: string; admin?: boolean }[] = [
   { id: 'media', label: 'Films & séries', icon: 'film', home: 'index' },
   { id: 'tv', label: 'TV en direct', icon: 'tv', home: 'live' },
   { id: 'books', label: 'Livres', icon: 'library', home: 'shelf' },
   { id: 'audio', label: 'Livres audio', icon: 'headset', home: 'listen' },
+  { id: 'twitch', label: 'Twitch', icon: 'logo-twitch', home: 'thome', admin: true },
   // Réglages (ex-Lumio Auto) : gestion du serveur, torrents, demandes, rediffusions Twitch — réservé à l'admin
   { id: 'auto', label: 'Réglages', icon: 'settings', home: 'perf', admin: true },
 ];
 /** Onglets de chaque univers (le Profil est commun). */
 export const UNIVERSE_TABS: Record<Universe, string[]> = {
   media: ['index', 'search', 'library', 'calendar', 'watchlist', 'settings'],
-  auto: ['perf', 'seed', 'demandes', 'proposals', 'iptv-admin', 'twitch', 'qbit', 'disks', 'server', 'playing', 'settings'],
+  auto: ['perf', 'seed', 'demandes', 'proposals', 'iptv-admin', 'qbit', 'disks', 'server', 'playing', 'settings'],
   books: ['shelf', 'findbook', 'booktop', 'settings'],
   audio: ['listen', 'find', 'settings'],
   tv: ['live', 'guide', 'matches', 'settings'],
+  twitch: ['thome', 'tbrowse', 'twitch', 'settings'],
 };
 
 const KEY = 'lumio:univers';
@@ -36,9 +38,8 @@ export function takeRestoredUniverse() {
 }
 AsyncStorage.getItem(KEY)
   .then((raw) => {
-    // L'ancien univers Twitch est maintenant dans Lumio Auto
-    const v = raw === 'twitch' ? 'auto' : raw;
-    if ((v === 'audio' || v === 'books' || v === 'media' || v === 'tv' || v === 'auto') && !IS_AUDIO && !IS_BOOKS && v !== current) {
+    const v = raw;
+    if ((v === 'audio' || v === 'books' || v === 'media' || v === 'tv' || v === 'auto' || v === 'twitch') && !IS_AUDIO && !IS_BOOKS && v !== current) {
       current = v;
       restoredPending = true;
       subs.forEach((f) => f());

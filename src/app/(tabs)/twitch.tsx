@@ -255,7 +255,7 @@ export default function TwitchScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
       <ScrollView contentContainerStyle={{ paddingBottom: TAB_SPACE }} refreshControl={<RefreshControl refreshing={loading && !!data} onRefresh={reload} tintColor={C.text} />}>
         <UniverseSwitch style={{ marginLeft: 16, marginTop: 8 }} />
-        <ScreenTitle title="Twitch" />
+        <ScreenTitle title="Rediffusions" />
 
         {/* Chaînes suivies */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 14, paddingBottom: 14 }}>

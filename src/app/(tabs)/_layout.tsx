@@ -88,6 +88,8 @@ export default function TabsLayout() {
         <Tabs.Screen name="listen" options={{ href: null }} />
         <Tabs.Screen name="find" options={{ href: null }} />
         <Tabs.Screen name="twitch" options={{ href: null }} />
+        <Tabs.Screen name="thome" options={{ href: null }} />
+        <Tabs.Screen name="tbrowse" options={{ href: null }} />
         <Tabs.Screen name="perf" options={{ href: null }} />
         <Tabs.Screen name="seed" options={{ href: null }} />
         <Tabs.Screen name="proposals" options={{ href: null }} />
@@ -132,6 +134,8 @@ export default function TabsLayout() {
         <Tabs.Screen name="findbook" options={{ href: null }} />
         <Tabs.Screen name="booktop" options={{ href: null }} />
         <Tabs.Screen name="twitch" options={{ href: null }} />
+        <Tabs.Screen name="thome" options={{ href: null }} />
+        <Tabs.Screen name="tbrowse" options={{ href: null }} />
         <Tabs.Screen name="perf" options={{ href: null }} />
         <Tabs.Screen name="seed" options={{ href: null }} />
         <Tabs.Screen name="proposals" options={{ href: null }} />
@@ -173,6 +177,8 @@ export default function TabsLayout() {
         <Tabs.Screen name="findbook" options={{ href: null }} />
         <Tabs.Screen name="booktop" options={{ href: null }} />
         <Tabs.Screen name="twitch" options={{ href: null }} />
+        <Tabs.Screen name="thome" options={{ href: null }} />
+        <Tabs.Screen name="tbrowse" options={{ href: null }} />
         <Tabs.Screen name="perf" options={{ href: null }} />
         <Tabs.Screen name="seed" options={{ href: null }} />
         <Tabs.Screen name="demandes" options={{ href: null }} />
@@ -227,7 +233,9 @@ export default function TabsLayout() {
       <Tabs.Screen name="shelf" options={{ title: 'Livres', href: tab('shelf', undefined) }} />
       <Tabs.Screen name="findbook" options={{ title: 'Trouver', href: tab('findbook', settings.jellyfin?.isAdmin ? undefined : null) }} />
       <Tabs.Screen name="booktop" options={{ title: 'Top', href: tab('booktop', undefined) }} />
-      <Tabs.Screen name="twitch" options={{ title: 'Twitch', href: tab('twitch', settings.jellyfin?.isAdmin ? undefined : null) }} />
+      <Tabs.Screen name="thome" options={{ title: 'Accueil', href: tab('thome', isAdmin ? undefined : null) }} />
+      <Tabs.Screen name="tbrowse" options={{ title: 'Parcourir', href: tab('tbrowse', isAdmin ? undefined : null) }} />
+      <Tabs.Screen name="twitch" options={{ title: 'Rediffs', href: tab('twitch', isAdmin ? undefined : null) }} />
       <Tabs.Screen name="find" options={{ title: 'Trouver', href: tab('find', settings.jellyfin?.isAdmin ? undefined : null) }} />
       <Tabs.Screen name="me" options={{ href: null }} />
     </Tabs>
