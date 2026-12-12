@@ -1,6 +1,7 @@
 // Intro Lumio avant un film ou un épisode : la même vidéo que sur Lumio TV (logo « L », 4 s, son cinéma).
-// Le film se charge derrière en pause. La vidéo finit elle-même en fondu au noir (2,55 → 3,3 s) ; à 3,25 s le film
-// repart dessous, puis le noir s'efface doucement vers le film (0,3 s d'attente de la première image, 1 s de fondu).
+// Le film se charge derrière en pause. La vidéo finit elle-même en fondu au noir (2,55 → 3,3 s) ; dès 2,7 s le film
+// repart dessous et l'intro s'efface très doucement par-dessus (0,25 s d'attente de la première image, 1,9 s de fondu
+// en courbe douce) : le logo se dissout dans le film au lieu d'une coupe.
 // Jamais plus de 5 s ;
 // sautée si « Réduire les animations » est activé.
 import { useEventListener } from 'expo';
@@ -9,9 +10,9 @@ import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet } from 'react-native';
 
 const INTRO_MAX_MS = 5_000;
-const REVEAL_AT = 3.25; // secondes : l'intro est redevenue noire
-const FIRST_FRAME_MS = 300;
-const FADE_MS = 1000;
+const REVEAL_AT = 2.7; // secondes : l'intro commence son fondu au noir
+const FIRST_FRAME_MS = 250;
+const FADE_MS = 1900;
 
 export function PlayerIntro({ onDone, onReveal }: { onDone: () => void; onReveal?: () => void }) {
   const done = useRef(false);
@@ -27,7 +28,7 @@ export function PlayerIntro({ onDone, onReveal }: { onDone: () => void; onReveal
     if (revealed.current) return;
     revealed.current = true;
     onReveal?.();
-    Animated.timing(opacity, { toValue: 0, duration: FADE_MS, delay: FIRST_FRAME_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(end);
+    Animated.timing(opacity, { toValue: 0, duration: FADE_MS, delay: FIRST_FRAME_MS, easing: Easing.inOut(Easing.sin), useNativeDriver: true }).start(end);
   };
   const player = useVideoPlayer(require('@/assets/videos/lumio_intro.mp4'), (pl) => {
     pl.loop = false;

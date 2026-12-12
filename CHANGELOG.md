@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Intro avant un film : la fin se fond beaucoup plus doucement dans le film (fondu de près de 2 s dès que le logo s'éteint).
+- Fiche d'un film ou d'une série : le bouton « … » ouvre directement les actions (favori, vu / pas vu ; pour l'admin : voir dans le disque, corriger les infos, supprimer) au lieu d'une deuxième fiche identique.
 - Réglages : une seule page qui centralise tout (état du serveur, qui regarde, ratio, place libre, puis Demandes, Propositions, Téléchargements, Seed, IPTV, Disques, Serveur) ; plus de barre d'onglets, chaque outil a un bouton « Réglages » pour revenir.
 - Lecture : historique de ce que chaque compte a regardé (filtrable par personne).
 - Livres : titres sans l'auteur ni l'uploader entre parenthèses (« Jujutsu Kaisen T00 ») ; serveur 3.224.0 : les PDF de BD scannées sont convertis en CBZ.

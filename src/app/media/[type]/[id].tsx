@@ -59,6 +59,8 @@ import {
 import { adminUI } from "@/lib/variant";
 import { autoApi } from "@/lib/auto";
 import { toast } from "@/components/toast";
+import { MetadataEditor } from "@/components/metadata-editor";
+import { filesApi } from "@/lib/files";
 
 type Details =
   | {
@@ -276,6 +278,60 @@ export default function MediaScreen() {
   useEffect(() => {
     if (hasTmdb(settings)) load();
   }, [load, settings]);
+
+  // « … » : actions directes sur le titre du serveur (avant : ouvrait une 2e fiche presque identique)
+  const [editing, setEditing] = useState(false);
+  const openMore = (item: JfItem) => {
+    tap();
+    const fav = Boolean(item.UserData?.IsFavorite);
+    const seen = Boolean(item.UserData?.Played);
+    const isAdmin = adminUI(settings);
+    const series = item.Type === "Series";
+    const set = (patch: Partial<NonNullable<JfItem["UserData"]>>) =>
+      setJfItem((x) => (x ? { ...x, UserData: { ...(x.UserData ?? {}), ...patch } as JfItem["UserData"] } : x));
+    const actions: { text: string; style?: "destructive" | "cancel"; onPress?: () => void }[] = [
+      {
+        text: fav ? "Retirer des favoris" : "Ajouter aux favoris",
+        onPress: () => jf.setFavorite(settings, item.Id, !fav).then(() => (set({ IsFavorite: !fav }), toast(fav ? "Retiré des favoris" : "Ajouté aux favoris"))).catch((e) => toast(e?.message ?? String(e), "error")),
+      },
+      {
+        text: seen ? "Marquer comme non vu" : series ? "Marquer la série comme vue" : "Marquer comme vu",
+        onPress: () => jf.setPlayed(settings, item.Id, !seen).then(() => (set({ Played: !seen }), toast(seen ? "Marqué non vu" : "Marqué vu"))).catch((e) => toast(e?.message ?? String(e), "error")),
+      },
+    ];
+    if (isAdmin) {
+      actions.push({
+        text: "Voir dans le disque",
+        onPress: () =>
+          item.Path
+            ? filesApi
+                .locate(settings, item.Path)
+                .then((loc) => router.push({ pathname: "/files", params: { root: loc.root, folder: loc.folder, highlight: loc.name ?? "" } }))
+                .catch((e) => toast(e?.message ?? String(e), "error"))
+            : toast("Chemin du fichier inconnu", "error"),
+      });
+      actions.push({ text: "Corriger les infos", onPress: () => setEditing(true) });
+      actions.push({
+        text: "Supprimer du serveur",
+        style: "destructive",
+        onPress: () =>
+          Alert.alert(`Supprimer « ${item.Name} » ?`, series ? "La série, toutes ses saisons et leurs fichiers seront supprimés du disque." : "Le film et son fichier seront supprimés du disque.", [
+            { text: "Annuler", style: "cancel" },
+            {
+              text: "Supprimer",
+              style: "destructive",
+              onPress: () =>
+                jf
+                  .deleteItem(settings, item.Id)
+                  .then(() => (toast(`« ${item.Name} » supprimé`), setJfItem(null)))
+                  .catch((e) => toast(e?.message ?? String(e), "error")),
+            },
+          ]),
+      });
+    }
+    actions.push({ text: "Annuler", style: "cancel" });
+    Alert.alert(item.Name, undefined, actions);
+  };
 
   // Téléchargement terminé : on recherche le titre dans Jellyfin pour que « Lire » apparaisse
   const refreshJf = useCallback(() => {
@@ -781,13 +837,14 @@ export default function MediaScreen() {
               {/* Fiche du serveur : favori, vu / pas vu, et pour l'admin fichier, métadonnées, suppression */}
               {jfItem ? (
                 <Pressable
-                  onPress={() => router.push({ pathname: "/jellyfin/[id]", params: { id: jfItem.Id } })}
+                  onPress={() => openMore(jfItem)}
                   style={styles.move}
-                  accessibilityLabel="Plus d'options (fiche du serveur)"
+                  accessibilityLabel="Plus d'options"
                 >
                   <Ionicons name="ellipsis-horizontal" size={20} color="#fff" />
                 </Pressable>
               ) : null}
+              {jfItem ? <MetadataEditor item={jfItem} visible={editing} onClose={() => setEditing(false)} onDone={refreshJf} /> : null}
             </View>
           ) : null}
 
