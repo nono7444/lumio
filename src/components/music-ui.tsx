@@ -67,10 +67,10 @@ export function AlbumTile({ s, item, size }: { s: Settings; item: MusicItem; siz
   );
 }
 
-export function ArtistTile({ s, item, size }: { s: Settings; item: MusicItem; size: number }) {
+export function ArtistTile({ s, item, size, fallback }: { s: Settings; item: MusicItem; size: number; fallback?: MusicItem }) {
   return (
     <Pressable onPress={() => (tap(), openItem(item))} style={{ width: size, gap: 8, alignItems: 'center' }} accessibilityRole="button" accessibilityLabel={item.Name}>
-      <Artwork s={s} item={{ ...item, Type: 'MusicArtist' }} size={size} round />
+      <Artwork s={s} item={fallback ?? { ...item, Type: 'MusicArtist' }} size={size} round />
       <Text numberOfLines={1} style={[T.posterTitle, { color: C.text, textAlign: 'center' }]}>
         {item.Name}
       </Text>

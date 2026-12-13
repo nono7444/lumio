@@ -151,11 +151,23 @@ export const musicApi = {
     const order = sort === 'SortName' ? 'Ascending' : 'Descending';
     return inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=${sort},SortName&SortOrder=${order}&Fields=${FIELDS}`);
   },
-  /** Artistes d'album de la bibliothèque Musique (pas les invités d'un titre, ni ceux des autres bibliothèques) */
+  /** Artistes de la bibliothèque Musique : ceux des albums qui y sont rangés (le filtre de Jellyfin sur les artistes
+   *  laisse passer ceux des autres bibliothèques). Photo reprise de la fiche artiste de Jellyfin quand elle existe. */
   artists: async (s: Settings) => {
-    const { j } = api(s);
-    const l = await inMusic(s, (pid) => `/Artists/AlbumArtists?UserId=${j.userId}&ParentId=${pid}&SortBy=SortName&SortOrder=Ascending&Fields=${FIELDS}`);
-    return l.sort((a, b) => a.Name.localeCompare(b.Name, 'fr', { sensitivity: 'base' }));
+    const { j, get } = api(s);
+    const albums = await inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=MusicAlbum&Recursive=true&Fields=${FIELDS}`);
+    const byId = new Map<string, MusicItem>();
+    for (const a of albums)
+      for (const ar of a.AlbumArtists ?? []) if (ar.Id && !byId.has(ar.Id)) byId.set(ar.Id, { Id: ar.Id, Name: ar.Name, Type: 'MusicArtist' });
+    if (!byId.size) return [];
+    // Photos : fiches artistes de Jellyfin (par paquets)
+    const ids = [...byId.keys()];
+    for (let i = 0; i < ids.length; i += 80) {
+      const part = ids.slice(i, i + 80).join(',');
+      const r = await get<List>(`/Users/${j.userId}/Items?Ids=${part}&Fields=${FIELDS}`).catch(() => ({ Items: [] as MusicItem[] }));
+      for (const it of r.Items) if (byId.has(it.Id)) byId.set(it.Id, { ...it, Type: 'MusicArtist' });
+    }
+    return [...byId.values()].sort((a, b) => a.Name.localeCompare(b.Name, 'fr', { sensitivity: 'base' }));
   },
   playlists: (s: Settings) => {
     const { j, get } = api(s);
@@ -207,7 +219,7 @@ export const musicApi = {
     const { j } = api(s);
     const t = encodeURIComponent(q.trim());
     const [artists, albums, tracks] = await Promise.all([
-      inMusic(s, (pid) => `/Artists/AlbumArtists?UserId=${j.userId}&ParentId=${pid}&SearchTerm=${t}&Limit=10&Fields=${FIELDS}`),
+      musicApi.artists(s).then((l) => l.filter((a) => a.Name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))).slice(0, 10)),
       inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=MusicAlbum&Recursive=true&SearchTerm=${t}&Limit=20&Fields=${FIELDS}`),
       inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=Audio&Recursive=true&SearchTerm=${t}&Limit=30&Fields=${FIELDS}`),
     ]);

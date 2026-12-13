@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Musique → Artistes : seulement les artistes des albums rangés dans la bibliothèque Musique ; « Orelsan & SDM » rangé avec Orelsan ; sans photo, la pochette d'un de ses albums.
 ## 1.0.290 — 14 décembre 2026
 
 - Serveur 3.237 : Musique → Télécharger cherche sur tous les sites (indexeurs de Lumio Auto, C411, Tr4ker, Wawacity) ; cache AllDebrid puis TorBox d'abord, sinon qBittorrent (ou AllDebrid pour un magnet / Wawacity).

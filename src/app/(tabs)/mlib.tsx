@@ -44,9 +44,30 @@ export default function MusicLibrary() {
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => load(tab), [tab, sort, s.jellyfin?.token]);
+  // Les albums servent aussi de photo aux artistes qui n'en ont pas
+  useEffect(() => {
+    if (tab === 'artists' && !data.albums && s.jellyfin) musicApi.albums(s).then((l) => setData((d) => ({ ...d, albums: d.albums ?? l }))).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
+  // Artistes : « Orelsan & SDM » est rangé avec Orelsan quand Orelsan a sa propre fiche ; sans photo, la pochette d'un de ses albums
+  const artistCover = useMemo(() => {
+    const m = new Map<string, MusicItem>();
+    for (const a of data.albums ?? []) {
+      const k = (a.AlbumArtist ?? '').toLowerCase();
+      if (k && !m.has(k) && a.ImageTags?.Primary) m.set(k, a);
+    }
+    return m;
+  }, [data.albums]);
   const list = useMemo(() => {
-    const l = tab === 'offline' ? offlineTracks() : (data[tab] ?? []);
+    let l = tab === 'offline' ? offlineTracks() : (data[tab] ?? []);
+    if (tab === 'artists') {
+      const names = new Set(l.map((a) => a.Name.toLowerCase()));
+      l = l.filter((a) => {
+        const parts = a.Name.split(/\s+(?:&|et|x|feat\.?|ft\.?)\s+|\s*,\s*/i).map((x) => x.trim().toLowerCase()).filter(Boolean);
+        return parts.length < 2 || !parts.some((x) => names.has(x));
+      });
+    }
     if (!q.trim()) return l;
     const w = norm(q.trim());
     return l.filter((x) => norm(`${x.Name} ${x.AlbumArtist ?? ''} ${x.Artists?.join(' ') ?? ''}`).includes(w));
@@ -134,7 +155,11 @@ export default function MusicLibrary() {
           contentContainerStyle={{ paddingBottom: bottom, gap: 18 }}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => load(tab, true)} tintColor={C.text} />}
           renderItem={({ item }) =>
-            tab === 'artists' ? <ArtistTile s={s} item={{ ...item, Type: 'MusicArtist' }} size={size} /> : <AlbumTile s={s} item={item} size={size} />
+            tab === 'artists' ? (
+              <ArtistTile s={s} item={{ ...item, Type: 'MusicArtist' }} size={size} fallback={item.ImageTags?.Primary ? undefined : artistCover.get(item.Name.toLowerCase())} />
+            ) : (
+              <AlbumTile s={s} item={item} size={size} />
+            )
           }
         />
       )}
