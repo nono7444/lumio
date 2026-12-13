@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.230 : la couverture d'une BD / d'un manga est d'abord celle du fichier lui-même (1re image en couleur au format couverture), donc toujours le bon tome. Recherche en ligne seulement s'il n'y en a pas, et jamais sans le numéro du tome. CBR inclus. Toutes les couvertures sont refaites une fois, sauf celles choisies à la main.
 - Serveur 3.229 : couvertures des mangas prises d'abord sur Manga-News (couverture française du bon tome et de la bonne édition). Toutes les couvertures de BD / mangas sont recherchées à nouveau une fois, sauf celles choisies à la main.
 - Serveur 3.228 : la couverture cherchée en ligne doit être celle de la même édition (« Dragon Ball tome 5 » ne prend plus la couverture de Dragon Ball Super ou SD). Les couvertures déjà touchées sont recherchées à nouveau, sauf celles choisies à la main.
 - Serveur 3.227 : les éditions d'une même série ne se mélangent plus (Dragon Ball, Dragon Ball Super, Dragon Ball en couleurs, Dragon Ball SD…) : le rangement garde l'édition indiquée par le dossier téléchargé.

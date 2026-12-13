@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.229.0';
+const VERSION = '3.230.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5805,7 +5805,7 @@ function bookCoverVersion(file) {
 /** Une fois (3.229) : les couvertures des BD / mangas sont recherchées à nouveau (Manga-News, puis règle stricte
  *  d'édition) : « Dragon Ball » ne prend plus une couverture de Dragon Ball Super ou SD. Celles choisies à la main sont gardées. */
 async function bookCoverEditionFix(items) {
-  if (booksState.coverEditionFix === 2) return;
+  if (booksState.coverEditionFix === 3) return;
   const comics = items.filter((x) => /^\.(cbz|cbr|zip|pdf)$/.test(x.ext));
   const names = new Set(comics.map((x) => bookSeries(x.title, true)).filter(Boolean).map((x) => bookNorm(x.name)));
   let purged = 0;
@@ -5813,13 +5813,13 @@ async function bookCoverEditionFix(items) {
     const ser = bookSeries(x.title, true);
     if (!ser) continue;
     const k = bookNorm(ser.name);
-    // 3.229 : toutes les BD / mangas repassent une fois par Manga-News (sauf couvertures choisies à la main)
+    // 3.230 : toutes les BD / mangas repassent une fois (couverture du fichier d'abord) (sauf couvertures choisies à la main)
     const id = bookId(x.file);
     if ((booksState.customCovers || {})[id]) continue;
     for (const e of ['img', 'none']) await fs.promises.rm(path.join(BOOK_COVERS_DIR, `${id}.v3.${e}`), { force: true }).catch(() => {});
     purged++;
   }
-  booksState.coverEditionFix = 2;
+  booksState.coverEditionFix = 3;
   saveBooksState();
   if (purged) {
     filePosterCache.clear();
@@ -6090,6 +6090,28 @@ async function mangadexCover(series, tome) {
 }
 /** Couverture d'un livre, gardée sur le serveur : celle de l'EPUB ; pour une BD / un manga, la couverture du tome
  *  sur MangaDex, sinon la 1re page si elle est en couleur, sinon une couverture trouvée en ligne. */
+/** Largeur / hauteur d'une image JPEG, PNG ou WebP (sans la décoder). */
+function imageSize(b) {
+  try {
+    if (b[0] === 0x89 && b[1] === 0x50) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+    if (b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP') {
+      const t = b.slice(12, 16).toString();
+      if (t === 'VP8 ') return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
+      if (t === 'VP8L') { const n = b.readUInt32LE(21); return { w: (n & 0x3fff) + 1, h: ((n >> 14) & 0x3fff) + 1 }; }
+      if (t === 'VP8X') return { w: b.readUIntLE(24, 3) + 1, h: b.readUIntLE(27, 3) + 1 };
+    }
+    if (b[0] === 0xff && b[1] === 0xd8) {
+      let o = 2;
+      while (o < b.length - 9) {
+        if (b[o] !== 0xff) { o++; continue; }
+        const m = b[o + 1];
+        if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { h: b.readUInt16BE(o + 5), w: b.readUInt16BE(o + 7) };
+        o += 2 + b.readUInt16BE(o + 2);
+      }
+    }
+  } catch {}
+  return null;
+}
 async function bookCover(file) {
   const ext = path.extname(file).toLowerCase();
   const id = bookId(file);
@@ -6113,29 +6135,46 @@ async function bookCover(file) {
       const b = await epubBook(file);
       const e = b.cover && b.entries.find((x) => x.name === b.cover);
       if (e) return keep(await zipRead(file, e));
-    } else if (ext === '.cbz' || ext === '.zip') {
-      // Édition française officielle d'abord (Apple Books FR, Google Books en français, avec le bon numéro de tome) :
-      // la 1re page du fichier est parfois la couverture japonaise. Puis 1re page en couleur, puis MangaDex.
+    } else if (ext === '.cbz' || ext === '.zip' || ext === '.cbr') {
+      // CBR : lu via sa version CBZ (convertie une fois, gardée en cache)
+      const zf = ext === '.cbr' ? await readableZip(file) : file;
+      // La couverture est d'abord celle du fichier lui-même : c'est forcément le bon tome et la bonne édition.
+      // On prend la 1re image en couleur au format couverture (portrait) parmi les 3 premières (une page « team » est sautée).
+      const imgs = (await zipEntries(zf)).filter((x) => isImage(x.name)).sort((a, b) => natural(a.name, b.name)).slice(0, 3);
+      let first = null;
+      for (const e of imgs) {
+        const buf = await zipRead(zf, e).catch(() => null);
+        if (!buf) continue;
+        first ||= buf;
+        const sz = imageSize(buf);
+        const portrait = !sz || (sz.h / sz.w > 1.2 && sz.h / sz.w < 1.9);
+        const sat = await imageSaturation(buf);
+        if (portrait && (sat == null || sat > 8)) return keep(buf);
+      }
+      // Pas de couverture dans le fichier (pages en noir et blanc) : la couverture française du bon tome en ligne
       const ser = bookSeries(info.title, true);
-      const q = ser ? `${ser.name} tome ${ser.index}` : info.title;
-      // Manga-News d'abord : la couverture française du bon tome, de la bonne édition
-      const mn = ser ? await mangaNewsCover(ser.name, ser.index).catch(() => null) : null;
-      if (mn) return keep(mn);
-      const online = await audioCoverSearch(q, info.author, 'ebook', ser ? ser.index : null).catch(() => null);
-      if (online) return keep(online);
-      const e = (await zipEntries(file)).filter((x) => isImage(x.name)).sort((a, b) => natural(a.name, b.name))[0];
-      const first = e ? await zipRead(file, e) : null;
-      const sat = first ? await imageSaturation(first) : null;
-      if (first && (sat == null || sat > 8)) return keep(first);
       if (ser) {
+        const mn = await mangaNewsCover(ser.name, ser.index).catch(() => null);
+        if (mn) return keep(mn);
+        const online = await audioCoverSearch(`${ser.name} tome ${ser.index}`, info.author, 'ebook', ser.index).catch(() => null);
+        if (online) return keep(online);
         const md = await mangadexCover(ser.name, ser.index).catch(() => null);
         if (md) return keep(md);
       }
       if (first) return keep(first);
+      return null;
     }
   } catch {}
-  // En ligne (Apple Books, Google Books, Open Library), une fois par semaine au plus si rien n'est trouvé
-  const buf = await audioCoverSearch(info.title, info.author, 'ebook').catch(() => null);
+  // En ligne (Apple Books, Google Books, Open Library), une fois par semaine au plus si rien n'est trouvé.
+  // BD / mangas : jamais sans le numéro du tome (sinon couverture d'un autre tome ou d'une autre édition)
+  const serF = BOOK_EXT[ext] === 'bd' ? bookSeries(info.title, true) : null;
+  if (BOOK_EXT[ext] === 'bd' && !serF) {
+    await fs.promises.writeFile(miss, '').catch(() => {});
+    return null;
+  }
+  const buf = serF
+    ? (await mangaNewsCover(serF.name, serF.index).catch(() => null)) || (await audioCoverSearch(`${serF.name} tome ${serF.index}`, info.author, 'ebook', serF.index).catch(() => null))
+    : await audioCoverSearch(info.title, info.author, 'ebook').catch(() => null);
   if (!buf) {
     await fs.promises.writeFile(miss, '').catch(() => {});
     return null;
