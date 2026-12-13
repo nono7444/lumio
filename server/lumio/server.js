@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.232.0';
+const VERSION = '3.233.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5697,11 +5697,14 @@ async function bookFolderize(full) {
         continue;
       }
       const oldId = bookId(file);
+      const side = bookSideCover(file);
       try {
         await fs.promises.rename(file, to);
       } catch {
         continue;
       }
+      // La couverture mise à la main suit le tome
+      if (side) await fs.promises.rename(side, to.slice(0, -path.extname(to).length) + path.extname(side)).catch(() => {});
       const newId = bookId(to);
       for (const mine of Object.values(booksState.progress || {})) if (mine[oldId] && !mine[newId]) (mine[newId] = mine[oldId]), delete mine[oldId];
       if (booksState.meta[oldId]) (booksState.meta[newId] = booksState.meta[oldId]), delete booksState.meta[oldId];
@@ -5794,9 +5797,17 @@ async function imageSaturation(buf) {
     fs.promises.rm(tmp, { force: true }).catch(() => {});
   }
 }
+/** Couverture choisie à la main : image rangée à côté du tome, même nom (« Dragon Ball T05.jpg » pour « Dragon Ball T05.cbz »). */
+const COVER_SIDE_EXT = ['.jpg', '.jpeg', '.png', '.webp'];
+function bookSideCover(file) {
+  const base = file.slice(0, -path.extname(file).length);
+  for (const e of COVER_SIDE_EXT) if (fs.existsSync(base + e)) return base + e;
+  return null;
+}
 function bookCoverVersion(file) {
   try {
-    return Math.round(fs.statSync(path.join(BOOK_COVERS_DIR, `${bookId(file)}.v3.img`)).mtimeMs);
+    const side = bookSideCover(file);
+    return Math.round(fs.statSync(side || path.join(BOOK_COVERS_DIR, `${bookId(file)}.v3.img`)).mtimeMs);
   } catch {
     return 0;
   }
@@ -6009,6 +6020,14 @@ async function bookCover(file) {
   const ext = path.extname(file).toLowerCase();
   const id = bookId(file);
   const cached = path.join(BOOK_COVERS_DIR, `${id}.v3.img`); // v3 : édition française officielle d'abord
+  // Couverture mise à la main, rangée avec le tome : toujours prioritaire
+  const side = bookSideCover(file);
+  if (side) {
+    try {
+      const buf = await fs.promises.readFile(side);
+      return { buf, type: sniffType(buf) };
+    } catch {}
+  }
   try {
     const buf = await fs.promises.readFile(cached);
     return { buf, type: sniffType(buf) };
@@ -6770,6 +6789,11 @@ async function bookRoutesMore(req, res, p, q, user) {
       ((buf[0] === 0xff && buf[1] === 0xd8) || (buf[0] === 0x89 && buf[1] === 0x50) || (buf[0] === 0x52 && buf[1] === 0x49 && buf.slice(8, 12).toString() === 'WEBP'));
     if (!isImg) throw new HttpError(400, 'Ce n’est pas une image JPEG, PNG ou WebP');
     const id = bookId(file);
+    // Rangée avec le tome, dans son dossier (même nom, extension de l'image) ; l'ancienne est remplacée
+    const ext = buf[0] === 0x89 ? '.png' : buf[0] === 0x52 ? '.webp' : '.jpg';
+    const base = file.slice(0, -path.extname(file).length);
+    for (const e of COVER_SIDE_EXT) if (e !== ext) await fs.promises.rm(base + e, { force: true }).catch(() => {});
+    await fs.promises.writeFile(base + ext, buf);
     await fs.promises.mkdir(BOOK_COVERS_DIR, { recursive: true }).catch(() => {});
     await fs.promises.writeFile(path.join(BOOK_COVERS_DIR, `${id}.v3.img`), buf);
     await fs.promises.rm(path.join(BOOK_COVERS_DIR, `${id}.v3.none`), { force: true });
@@ -6780,7 +6804,9 @@ async function bookRoutesMore(req, res, p, q, user) {
     const b = await readBody(req);
     const file = bookVerify(String(b.token || ''));
     if (!file) throw new HttpError(403, 'Lien expiré');
+    const side = bookSideCover(file);
     await fs.promises.rm(file, { force: true });
+    if (side) await fs.promises.rm(side, { force: true }).catch(() => {});
     zipCache.delete(file);
     send(res, 200, { ok: true });
     return true;
