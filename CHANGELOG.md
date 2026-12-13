@@ -6,6 +6,10 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Musique façon Finamp : couleurs tirées de la pochette (fond, bouton Lecture, barre de lecture), fiches album / playlist / artiste avec la pochette à gauche et les infos à droite, lecteur avec barre du bas Paroles · Télécharger · À suivre.
+- Musique : paroles synchronisées (Jellyfin 10.9+) — la ligne chantée en couleur, un appui sur une ligne y va.
+- Musique hors ligne : bouton ⬇︎ sur un album ou une playlist (ou un titre), onglet « Téléchargés » dans la Bibliothèque ; les titres téléchargés se lisent depuis le téléphone.
+- Musique : enchaînement sans blanc entre deux titres (le suivant est préparé à l'avance).
 - Musique : seulement le contenu des bibliothèques « Musique » de Jellyfin (plus d'artistes venus des autres bibliothèques) ; Artistes = artistes d'album.
 - Serveur 3.236 : la musique est rangée sur le disque jellyfin3 (dossier « Musique ») ; un dossier Musique déjà présent sur un autre disque y est déplacé une fois.
 ## 1.0.289 — 13 décembre 2026
