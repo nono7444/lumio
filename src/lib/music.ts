@@ -39,18 +39,20 @@ export function musicImage(s: Settings, it: Pick<MusicItem, 'Id' | 'ImageTags' |
   return undefined;
 }
 
-/** Adresse de lecture : le fichier tel quel si le téléphone le lit, sinon converti en AAC par Jellyfin. */
+/** Adresse de lecture : le fichier tel quel si le téléphone le lit, sinon converti en MP3 par Jellyfin. */
 export function musicStreamUrl(s: Settings, id: string) {
   const j = s.jellyfin;
   if (!j) return null;
   const q = new URLSearchParams({
     UserId: j.userId,
     DeviceId: devId(s) || 'lumio',
-    MaxStreamingBitrate: '320000',
+    // FLAC et MP3 lus tels quels (débit large : un FLAC dépasse 320 kb/s) ; le reste converti en MP3 par simple
+    // téléchargement HTTP (pas de HLS : sa redirection perdait la clé et la lecture ne démarrait pas)
+    MaxStreamingBitrate: '10000000',
     Container: 'mp3,aac,m4a|aac,m4b|aac,flac,alac,wav',
-    TranscodingContainer: 'ts',
-    TranscodingProtocol: 'hls',
-    AudioCodec: 'aac',
+    TranscodingContainer: 'mp3',
+    TranscodingProtocol: 'http',
+    AudioCodec: 'mp3',
     api_key: j.token,
   });
   return `${j.url}/Audio/${id}/universal?${q.toString()}`;
