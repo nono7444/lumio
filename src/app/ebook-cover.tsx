@@ -3,6 +3,7 @@
 // puis « Utiliser cette image »), lien d'une image collé, ou photo du téléphone.
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -49,6 +50,15 @@ export default function EbookCoverScreen() {
   useEffect(() => {
     search();
   }, [search]);
+  // Lien d'image copié juste avant (Safari, Google…) : déjà collé, il reste à appuyer sur « Utiliser ce lien »
+  useEffect(() => {
+    Clipboard.getStringAsync()
+      .then((t) => {
+        const u = (t || '').trim();
+        if (/^https?:\/\/\S+$/i.test(u) && u.length < 2000) setLink((cur) => cur || u);
+      })
+      .catch(() => {});
+  }, []);
 
   const save = async (key: string, body: { url: string } | { data: string }) => {
     setSaving(key);
@@ -92,6 +102,9 @@ export default function EbookCoverScreen() {
               returnKeyType="done"
             />
           </View>
+          {link.trim() ? (
+            <Image source={{ uri: link.trim() }} style={{ width: 90, height: 135, borderRadius: 8, alignSelf: 'center', backgroundColor: C.surfaceHigh }} contentFit="cover" />
+          ) : null}
           {link.trim() ? (
             <Button title="Utiliser ce lien" icon="checkmark" loading={saving === 'link'} disabled={!/^https?:\/\//i.test(link.trim())} onPress={() => save('link', { url: link.trim() })} />
           ) : null}
