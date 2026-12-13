@@ -3,6 +3,7 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from 'expo-audio';
 import { useSyncExternalStore } from 'react';
 
+import { claimAudio, registerAudio } from './audio-focus';
 import { audioApi, audioUrl, type AudioBook } from './audiobooks';
 import type { Settings } from './settings';
 
@@ -117,6 +118,7 @@ function load(file: number, at: number, autoplay: boolean) {
 export async function playBook(s: Settings, book: AudioBook, file?: number) {
   settingsRef = s;
   await ensure();
+  claimAudio('book');
   if (state.book?.id === book.id && file == null) {
     player?.play();
     return;
@@ -134,8 +136,18 @@ export function toggle() {
   if (state.playing) {
     player.pause();
     save();
-  } else player.play();
+  } else {
+    claimAudio('book');
+    player.play();
+  }
 }
+// La musique démarre : le livre se met en pause (position gardée)
+registerAudio('book', () => {
+  if (player && state.playing) {
+    player.pause();
+    save();
+  }
+});
 export function seekTo(sec: number) {
   if (!player) return;
   player.seekTo(Math.max(0, Math.min(sec, state.dur || sec))).catch(() => {});

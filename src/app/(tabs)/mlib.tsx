@@ -1,0 +1,131 @@
+// Lumio Musique → Bibliothèque : Albums, Artistes, Playlists, Favoris (onglets en haut), tri des albums, filtre.
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { AlbumTile, ArtistTile, MUSIC_BG, MusicEmpty, TrackRow } from '@/components/music-ui';
+import { ScreenTitle, SegChip } from '@/components/ui';
+import { C, TAB_SPACE } from '@/constants/theme';
+import { musicApi, type MusicItem } from '@/lib/music';
+import { currentTrack, playTracks, useMusic } from '@/lib/music-player';
+import { useSettings } from '@/lib/settings';
+
+type Tab = 'albums' | 'artists' | 'playlists' | 'favorites';
+type Sort = 'SortName' | 'DateCreated' | 'ProductionYear';
+const norm = (v: string) => v.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+export default function MusicLibrary() {
+  const { settings: s } = useSettings();
+  const m = useMusic();
+  const params = useLocalSearchParams<{ tab?: Tab }>();
+  const [tab, setTab] = useState<Tab>(params.tab ?? 'albums');
+  const [sort, setSort] = useState<Sort>('SortName');
+  const [q, setQ] = useState('');
+  const [data, setData] = useState<Partial<Record<Tab, MusicItem[]>>>({});
+  const [err, setErr] = useState<string | null>(null);
+  const [, bump] = useState(0);
+  const { width } = useWindowDimensions();
+  const cols = width > 700 ? 5 : width > 500 ? 4 : 2;
+  const size = Math.floor((Math.min(width, 1100) - 32 - (cols - 1) * 14) / cols);
+
+  useEffect(() => {
+    if (params.tab) setTab(params.tab);
+  }, [params.tab]);
+
+  const load = (t: Tab, force = false) => {
+    if (!s.jellyfin || (!force && data[t] && t !== 'albums')) return;
+    setErr(null);
+    const p = t === 'albums' ? musicApi.albums(s, sort) : t === 'artists' ? musicApi.artists(s) : t === 'playlists' ? musicApi.playlists(s) : musicApi.favorites(s);
+    p.then((l) => setData((d) => ({ ...d, [t]: l }))).catch((e) => setErr(String(e?.message ?? e)));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => load(tab), [tab, sort, s.jellyfin?.token]);
+
+  const list = useMemo(() => {
+    const l = data[tab] ?? [];
+    if (!q.trim()) return l;
+    const w = norm(q.trim());
+    return l.filter((x) => norm(`${x.Name} ${x.AlbumArtist ?? ''} ${x.Artists?.join(' ') ?? ''}`).includes(w));
+  }, [data, tab, q]);
+
+  const header = (
+    <View>
+      <ScreenTitle title="Bibliothèque" />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+        <SegChip label="Albums" on={tab === 'albums'} onPress={() => setTab('albums')} />
+        <SegChip label="Artistes" on={tab === 'artists'} onPress={() => setTab('artists')} />
+        <SegChip label="Playlists" on={tab === 'playlists'} onPress={() => setTab('playlists')} />
+        <SegChip label="Favoris" icon="heart" on={tab === 'favorites'} onPress={() => setTab('favorites')} />
+      </ScrollView>
+      <View style={styles.searchRow}>
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder="Filtrer"
+          placeholderTextColor={C.textFaint}
+          style={styles.search}
+          clearButtonMode="while-editing"
+          autoCorrect={false}
+        />
+      </View>
+      {tab === 'albums' ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}>
+          <SegChip label="A → Z" on={sort === 'SortName'} onPress={() => setSort('SortName')} />
+          <SegChip label="Récents" on={sort === 'DateCreated'} onPress={() => setSort('DateCreated')} />
+          <SegChip label="Année" on={sort === 'ProductionYear'} onPress={() => setSort('ProductionYear')} />
+        </ScrollView>
+      ) : (
+        <View style={{ height: 12 }} />
+      )}
+    </View>
+  );
+
+  const bottom = TAB_SPACE + (currentTrack(m) ? 70 : 0);
+  const empty = err ? (
+    <MusicEmpty icon="alert-circle-outline" text={err} />
+  ) : !data[tab] ? (
+    <MusicEmpty icon="hourglass-outline" text="Chargement…" />
+  ) : (
+    <MusicEmpty icon="musical-notes-outline" text={tab === 'favorites' ? "Aucun favori. Appui long sur un titre → « Ajouter aux favoris »." : 'Rien ici pour l’instant.'} />
+  );
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: MUSIC_BG }} edges={['top']}>
+      {tab === 'favorites' ? (
+        <FlatList
+          key="tracks"
+          data={list}
+          keyExtractor={(t) => t.Id}
+          ListHeaderComponent={header}
+          ListEmptyComponent={empty}
+          contentContainerStyle={{ paddingBottom: bottom }}
+          refreshControl={<RefreshControl refreshing={false} onRefresh={() => load(tab, true)} tintColor={C.text} />}
+          renderItem={({ item, index }) => (
+            <TrackRow s={s} t={item} showArt onChange={() => bump((n) => n + 1)} onPress={() => playTracks(s, list, index, { shuffle: false, from: 'Favoris' })} />
+          )}
+        />
+      ) : (
+        <FlatList
+          key={`grid-${cols}`}
+          data={list}
+          numColumns={cols}
+          keyExtractor={(t) => t.Id}
+          ListHeaderComponent={header}
+          ListEmptyComponent={empty}
+          columnWrapperStyle={{ gap: 14, paddingHorizontal: 16 }}
+          contentContainerStyle={{ paddingBottom: bottom, gap: 18 }}
+          refreshControl={<RefreshControl refreshing={false} onRefresh={() => load(tab, true)} tintColor={C.text} />}
+          renderItem={({ item }) =>
+            tab === 'artists' ? <ArtistTile s={s} item={{ ...item, Type: 'MusicArtist' }} size={size} /> : <AlbumTile s={s} item={item} size={size} />
+          }
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  searchRow: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10 },
+  search: { backgroundColor: 'rgba(255,255,255,0.1)', color: C.text, borderRadius: 12, paddingHorizontal: 14, minHeight: 44, fontSize: 16 },
+});

@@ -76,6 +76,7 @@ function Root() {
       <Stack.Screen name="reader" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }} />
       <Stack.Screen name="audiobook/[id]" options={{ animation: 'fade_from_bottom' }} />
       <Stack.Screen name="listening" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="music/player" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
       {/* Venu de l'écran de chargement (même fond, même logo) : aucune animation, sinon la fiche réapparaît entre les deux */}
       <Stack.Screen
         name="player"

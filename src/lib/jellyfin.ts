@@ -200,13 +200,14 @@ const FIELDS = 'PrimaryImageAspectRatio,ProductionYear,Overview,Genres,Tags,Path
 /** Identifiant d'appareil de la session en cours (chaque profil de la famille a le sien). */
 export const devId = (s: Settings) => s.jellyfin?.deviceId || s.deviceId;
 
-function api(s: Settings) {
+export function api(s: Settings) {
   const j = s.jellyfin;
   if (!j) throw new JellyfinError('Non connecté à Jellyfin');
   const get = <T,>(path: string) => call<T>(j.url, devId(s), j.token, path);
   const post = <T,>(path: string, body?: unknown) =>
     call<T>(j.url, devId(s), j.token, path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
-  return { j, get, post };
+  const del = <T,>(path: string) => call<T>(j.url, devId(s), j.token, path, { method: 'DELETE' });
+  return { j, get, post, del };
 }
 
 // Dossiers de chaque bibliothèque (donnés par le serveur Lumio) : Jellyfin renvoie parfois des titres

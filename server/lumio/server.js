@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.234.0';
+const VERSION = '3.235.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -4831,6 +4831,7 @@ const BOOK_KINDS = {
   comics: { label: 'Comics', torznab: [7030], wawa: 'bd' },
   livres: { label: 'Livres', torznab: [7020], wawa: 'ebooks' },
   audio: { label: 'Livres audio', torznab: [3030], wawa: null },
+  music: { label: 'Musique', torznab: [3000, 3010, 3040], wawa: null },
 };
 function autoIndexerKey(re) {
   try {
@@ -4941,8 +4942,8 @@ async function torznabOnce(id, tr, base, key, q, kind, anyCat = false) {
     }
     if (anyCat) {
       // Sans filtre de catégorie : on garde la bonne famille (7000 livres, 3030 audio) ou un nom qui ressemble à un livre
-      const fam = kind === 'audio' ? (c) => c === 3030 : (c) => c >= 7000 && c < 8000;
-      const keep = items.filter((it) => it.cats.some(fam) || BOOK_TITLE_RE[kind].test(it.title.replace(/[._]+/g, ' ')));
+      const fam = kind === 'audio' ? (c) => c === 3030 : kind === 'music' ? (c) => c >= 3000 && c < 4000 && c !== 3030 : (c) => c >= 7000 && c < 8000;
+      const keep = items.filter((it) => it.cats.some(fam) || (BOOK_TITLE_RE[kind] ? BOOK_TITLE_RE[kind].test(it.title.replace(/[._]+/g, ' ')) : false));
       return { id, label: tr.label, state: 'ok', items: keep };
     }
     // Rien dans la catégorie : le site range peut-être ailleurs (Tr4ker) → nouvelle recherche sans catégorie
@@ -7289,6 +7290,14 @@ async function audioAfterDownload(job) {
       job.error = `Décompression impossible (${path.basename(a)}) : ${e.message}`;
     }
   }
+  if (job.music) {
+    // Musique : Jellyfin relit sa bibliothèque pour afficher l'album
+    const token = musicTokens.get(job.id) || job.token;
+    musicTokens.delete(job.id);
+    if (token) fetch(`${JELLYFIN_URL}/Library/Refresh`, { method: 'POST', headers: jfHeaders(token) }).catch(() => {});
+    notify({ title: '🎵 Musique prête', message: job.name, tags: ['musical_note'] }).catch(() => {});
+    return;
+  }
   audioLibCache = null;
   notify({ title: '🎧 Livre audio prêt', message: job.name, tags: ['headphones'] }).catch(() => {});
 }
@@ -7300,11 +7309,11 @@ async function audioQbitAdd(found, buf, dest) {
   const fd = new FormData();
   fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), `${cleanName(found.title)}.torrent`);
   fd.append('category', qbitCategory());
-  fd.append('tags', 'lumio-audio');
+  fd.append('tags', dest.music ? 'lumio-musique' : 'lumio-audio');
   fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${dest.root}`);
   const r = await qbitFetch('/api/v2/torrents/add', { method: 'POST', body: fd });
   if (/fail/i.test(await r.text())) throw new HttpError(502, 'qBittorrent a refusé le torrent');
-  audioState.pending[found.hash] = { title: found.title, root: dest.root, folder: dest.folder, at: Date.now() };
+  audioState.pending[found.hash] = { title: found.title, root: dest.root, folder: dest.folder, at: Date.now(), ...(dest.music ? { music: true } : {}) };
   saveAudio();
 }
 async function audioPendingTick() {
@@ -7333,11 +7342,94 @@ async function audioPendingTick() {
     }
     delete audioState.pending[h];
     saveAudio();
-    if (n) await audioAfterDownload({ status: 'done', root: p2.root, folder: p2.folder, name: p2.title });
+    if (n) await audioAfterDownload({ id: h, status: 'done', root: p2.root, folder: p2.folder, name: p2.title, music: Boolean(p2.music) });
   }
 }
 setInterval(() => audioPendingTick().catch(() => {}), 60_000);
 
+// ——— Lumio Musique : chercher un album et le télécharger dans le dossier Musique de Jellyfin (admin) ———
+const musicTokens = new Map(); // job → jeton Jellyfin de l'admin (pour relire la bibliothèque à la fin), en mémoire seulement
+const musicJobs = [];
+function musicDir() {
+  const m = config.music || {};
+  const d = disks();
+  if (!d.length) return null;
+  const root = m.root && d.some((x) => x.name === m.root) ? m.root : d[0].name;
+  return { root, folder: m.root ? m.folder || 'Musique' : 'Musique' };
+}
+const MUSIC_FORMAT = (t) => (/\bflac\b|lossless|24.?bit|hi.?res/i.test(t) ? 'FLAC' : /\b320\b/.test(t) ? 'MP3 320' : /\bmp3\b/i.test(t) ? 'MP3' : /\baac\b|m4a/i.test(t) ? 'AAC' : '');
+async function musicRoutes(req, res, p, q, user) {
+  if (!p.startsWith('/api/music')) return false;
+  requireAdmin(user);
+  if (req.method === 'GET' && p === '/api/music/search') {
+    const query = String(q.get('q') || '').trim();
+    if (query.length < 2) return send(res, 200, { results: [], sources: [] }), true;
+    const all = await Promise.all([torznabSearch('c411', query, 'music'), torznabSearch('tr4ker', query, 'music')]);
+    const now = Date.now();
+    const seen = new Set();
+    const results = [];
+    const words = query.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/).filter((w) => w.length > 1);
+    for (const s2 of all) {
+      for (const it of s2.items) {
+        const dedupe = it.hash || `${it.source}:${it.title}`;
+        if (seen.has(dedupe)) continue;
+        seen.add(dedupe);
+        const id = crypto.randomBytes(6).toString('hex');
+        bookFound.set(id, { kind: 'torrent', link: it.link, title: it.title, source: it.source, at: now, hash: it.hash });
+        const norm = it.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[._]+/g, ' ');
+        results.push({ id, title: it.title.replace(/[._]+/g, ' '), source: it.source, size: it.size || 0, seeders: it.seeders, format: MUSIC_FORMAT(it.title), close: words.every((w) => norm.includes(w)) });
+      }
+    }
+    results.sort((a, b) => Number(b.close) - Number(a.close) || (b.seeders ?? 0) - (a.seeders ?? 0));
+    send(res, 200, { results, sources: all.map((x) => ({ id: x.id, label: x.label, state: x.state, count: x.items.length, message: x.message })) });
+    return true;
+  }
+  if (req.method === 'POST' && p === '/api/music/download') {
+    const b = await readBody(req);
+    const found = bookFound.get(String(b.id || ''));
+    if (!found) throw new HttpError(404, 'Résultat expiré : relance la recherche');
+    const dir = musicDir();
+    if (!dir) throw new HttpError(503, 'Aucun disque n’est relié au serveur Lumio');
+    const dest = { root: dir.root, folder: `${dir.folder}/${cleanName(found.title.replace(/[._]+/g, ' '))}`, music: true };
+    const r = await siteFetch(found.link, { headers: { 'User-Agent': 'Lumio' }, timeout: 30000 });
+    if (!r.ok) throw new HttpError(502, `${found.source} n’a pas donné le .torrent (HTTP ${r.status})`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf[0] !== 0x64) throw new HttpError(502, `${found.source} n’a pas donné un vrai .torrent`);
+    const hit = found.hash ? await cacheByHash(found.hash).catch(() => null) : null;
+    let link;
+    let via = 'alldebrid';
+    if (hit) {
+      link = hit.link;
+      via = hit.via;
+    } else if (found.hash) {
+      await audioQbitAdd({ ...found }, buf, dest);
+      musicTokens.set(found.hash, user.token);
+      send(res, 201, { ok: true, via: 'qbit', message: 'Pas en cache : qBittorrent le télécharge et le partage, l’album arrive dans Jellyfin une fois fini' });
+      return true;
+    } else {
+      const up = await uploadTorrentFile(`${cleanName(found.title)}.torrent`, buf);
+      link = `adid:${up.id}`;
+    }
+    const job = { id: crypto.randomBytes(5).toString('hex'), link, links: null, root: dest.root, folder: dest.folder, status: 'queued', book: true, music: true, quiet: true,
+      name: found.title.replace(/[._]+/g, ' '), size: 0, done: 0, speed: 0, token: null, createdAt: new Date().toISOString(), by: user.name, via };
+    musicTokens.set(job.id, user.token);
+    downloads.push(job);
+    musicJobs.push(job);
+    if (musicJobs.length > 50) musicJobs.shift();
+    runDownload(job).then(() => audioAfterDownload(job)).catch(() => {});
+    send(res, 201, { ok: true, via, message: 'Téléchargement lancé : l’album arrive dans Jellyfin une fois fini' });
+    return true;
+  }
+  if (req.method === 'GET' && p === '/api/music/jobs') {
+    const jobs = musicJobs.map(publicJob).reverse();
+    const pend = Object.entries(audioState.pending)
+      .filter(([, v]) => v.music)
+      .map(([h, v]) => ({ id: h, name: v.title, status: 'qbit', size: 0, done: 0, speed: 0, createdAt: new Date(v.at).toISOString() }));
+    send(res, 200, { jobs: [...pend, ...jobs], dir: musicDir() });
+    return true;
+  }
+  return false;
+}
 async function audioRoutes(req, res, p, q, user) {
   if (!p.startsWith('/api/audio')) return false;
   if (await folderRoutes(req, res, p, user, 'audio')) return true;
@@ -15439,6 +15531,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     if (await bookRoutes(req, res, p, q, user)) return;
     if (p.startsWith('/api/books') && (await bookRoutesMore(req, res, p, q, user))) return;
     if (await audioRoutes(req, res, p, q, user)) return;
+    if (await musicRoutes(req, res, p, q, user)) return;
     if (await twitchRoutes(req, res, p, q, user)) return;
     if (p.startsWith('/api/iptv/') && (await iptvAdminRoutes(req, res, p, user))) return;
     if (await profileRoutes(req, res, p, q, user)) return;

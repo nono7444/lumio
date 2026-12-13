@@ -49,6 +49,10 @@ const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   settings: 'settings',
   // Lumio Audio
   listen: 'headset',
+  // Lumio Musique
+  mhome: 'home',
+  mlib: 'albums',
+  msearch: 'search',
   find: 'search',
   // Lumio Livres
   shelf: 'library',
@@ -85,6 +89,9 @@ const SHORT: Record<string, string> = {
   settings: IS_AUTO ? 'Réglages' : 'Profil',
   listen: IS_AUDIO ? 'Livres' : 'Audio',
   find: 'Trouver',
+  mhome: 'Accueil',
+  mlib: 'Biblio',
+  msearch: 'Recherche',
   shelf: 'Biblio',
   twitch: 'Rediffs',
   thome: 'Accueil',

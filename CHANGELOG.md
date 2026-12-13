@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Nouvel univers **Musique** (menu des univers) : ta musique Jellyfin façon appli de streaming — Accueil (Mix aléatoire, Favoris, Écouté récemment, Ajouté récemment, Playlists, Tes plus écoutés), Bibliothèque (Albums triables, Artistes, Playlists, Favoris), Recherche ; fiches album / artiste (Radio, titres populaires) / playlist ; lecteur plein écran aux couleurs de la pochette avec aléatoire, répétition, favori et file « À suivre » ; mini-lecteur, lecture en arrière-plan et écran verrouillé. La musique et les livres audio ne jouent jamais en même temps.
+- Musique (admin) : Recherche → « Télécharger » cherche un album sur les sites et le range dans le dossier Musique ; Jellyfin l'ajoute à la fin (serveur 3.235).
 ## 1.0.286 — 13 décembre 2026
 
 - Couverture : un lien d'image copié juste avant est déjà collé (avec un aperçu), il reste à appuyer sur « Utiliser ce lien ».
