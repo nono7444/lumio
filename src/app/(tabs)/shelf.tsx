@@ -14,7 +14,6 @@ import { ScreenTitle, SegChip, tap } from '@/components/ui';
 import { C, TAB_SPACE } from '@/constants/theme';
 import { SECONDARY, T } from '@/constants/type';
 import { ebookApi, fileUrl, groupSeries, loadEbooks, mo, rememberSeries, useEbooks, type Ebook, type Series } from '@/lib/ebooks';
-import { useBookCategories } from '@/lib/book-categories';
 import { useSettings } from '@/lib/settings';
 
 type Sort = 'recent' | 'title' | 'author';
@@ -53,8 +52,6 @@ function Shelf() {
   const [filter, setFilter] = useState<Filter>('all');
   const [kind, setKind] = useState<Kind>('manga');
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState<string | null>(null);
-  const cats = useBookCategories();
   const cols = width > 700 ? 5 : width > 500 ? 4 : 3;
   const w = Math.floor((Math.min(width, 1100) - 32 - (cols - 1) * 14) / cols);
 
@@ -74,13 +71,6 @@ function Shelf() {
       (b) =>
         (filter === 'progress' ? b.progress && !b.progress.done : filter === 'new' ? !b.progress : filter === 'done' ? b.progress?.done : true)
     );
-    if (cat) {
-      // Catégorie : les tomes rangés dedans, et ceux des collections rangées dedans
-      const inCat = (id: string) => (cats.map[id] ?? []).includes(cat);
-      const keyOf = new Map<string, string>();
-      for (const sr of groupSeries(books).series) for (const b of sr.books) keyOf.set(b.id, sr.key);
-      l = l.filter((b) => inCat(b.id) || (keyOf.has(b.id) && inCat(keyOf.get(b.id)!)));
-    }
     if (q.trim()) {
       const w2 = norm(q.trim());
       l = l.filter((b) => norm(`${b.title} ${b.author ?? ''} ${b.folder}`).includes(w2));
@@ -89,7 +79,7 @@ function Shelf() {
     if (sort === 'title') return by((b) => b.title);
     if (sort === 'author') return by((b) => `${b.author ?? '~'} ${b.title}`);
     return l;
-  }, [books, filter, kind, q, sort, cat, cats]);
+  }, [books, filter, kind, q, sort]);
   // Collections : une seule carte par série, à la place de son premier tome dans la liste
   const items = useMemo(() => {
     const { series } = groupSeries(shown);
@@ -217,9 +207,6 @@ function Shelf() {
               <SegChip label="En cours" on={filter === 'progress'} onPress={() => setFilter('progress')} />
               <SegChip label="Non lus" on={filter === 'new'} onPress={() => setFilter('new')} />
               <SegChip label="Terminés" on={filter === 'done'} onPress={() => setFilter('done')} />
-              {cats.cats.map((c) => (
-                <SegChip key={c} label={c} on={cat === c} onPress={() => setCat(cat === c ? null : c)} />
-              ))}
             </ScrollView>
               <SortButton value={sort} onChange={setSort} />
             </View>

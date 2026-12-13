@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Dimensions,
   FlatList,
   Linking,
   Modal,
@@ -24,6 +25,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
+import { BookFlip } from '@/components/book-flip';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { tap } from '@/components/ui';
 import { C } from '@/constants/theme';
@@ -32,8 +34,10 @@ import { useSettings } from '@/lib/settings';
 
 type Theme = 'sombre' | 'clair' | 'sepia';
 type ComicMode = 'page' | 'webtoon';
-type Prefs = { theme: Theme; size: number; rtl: boolean; mode: ComicMode; zones: boolean; autoNext: boolean };
+type Prefs = { theme: Theme; size: number; rtl: boolean; mode: ComicMode; zones: boolean; autoNext: boolean; double: boolean; coverAlone: boolean; flip: boolean };
 const PREFS_KEY = 'lumio-livres:liseuse';
+// iPad (et grandes tablettes Android) : pages qui se tournent
+const TABLET = (Platform.OS === 'ios' && Platform.isPad) || Math.min(Dimensions.get('screen').width, Dimensions.get('screen').height) >= 700;
 const THEMES: Record<Theme, { bg: string; fg: string; label: string; server: string }> = {
   sombre: { bg: '#000', fg: '#e8e6e3', label: 'Sombre', server: 'sombre' },
   clair: { bg: '#fff', fg: '#111', label: 'Clair', server: 'clair' },
@@ -43,7 +47,7 @@ const THEMES: Record<Theme, { bg: string; fg: string; label: string; server: str
 export default function ReaderScreen() {
   const { id, chapter } = useLocalSearchParams<{ id: string; chapter?: string }>();
   const book = ebookById(String(id));
-  const [prefs, setPrefs] = useState<Prefs>({ theme: 'sombre', size: 19, rtl: false, mode: 'page', zones: true, autoNext: true });
+  const [prefs, setPrefs] = useState<Prefs>({ theme: 'sombre', size: 19, rtl: false, mode: 'page', zones: true, autoNext: true, double: true, coverAlone: true, flip: true });
   useEffect(() => {
     AsyncStorage.getItem(PREFS_KEY)
       .then((r) => r && setPrefs((p) => ({ ...p, ...JSON.parse(r) })))
@@ -162,6 +166,9 @@ function Settings2({ prefs, change, comic }: { prefs: Prefs; change: (p: Partial
             <>
               <Toggle label="Sens de lecture manga (droite → gauche)" on={prefs.rtl} onPress={() => change({ rtl: !prefs.rtl })} />
               <Toggle label="Appui sur les bords pour tourner la page" on={prefs.zones} onPress={() => change({ zones: !prefs.zones })} />
+              {TABLET ? <Toggle label="Pages qui se tournent comme un livre" on={prefs.flip} onPress={() => change({ flip: !prefs.flip })} /> : null}
+              <Toggle label="Double page à l'horizontale" on={prefs.double} onPress={() => change({ double: !prefs.double })} />
+              {prefs.double ? <Toggle label="Couverture seule" on={prefs.coverAlone} onPress={() => change({ coverAlone: !prefs.coverAlone })} /> : null}
             </>
           ) : null}
           <Toggle label="Enchaîner sur le tome suivant" on={prefs.autoNext} onPress={() => change({ autoNext: !prefs.autoNext })} />
@@ -386,10 +393,34 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
     router.replace({ pathname: '/reader', params: { id: next.id } });
   }, [next, count]);
 
-  // Pages, puis une page de fin (tome suivant)
-  const items = useMemo(() => Array.from({ length: count ? count + 1 : 0 }, (_, i) => i), [count]);
-  const reach = (i: number) => {
+  // Double page : écran large (iPad, ou téléphone à l'horizontale), en mode page par page
+  const dbl = prefs.mode === 'page' && prefs.double && width > height && width >= 700;
+  // Planches affichées : une page, ou deux côte à côte (la couverture seule si réglé ainsi)
+  const spreads = useMemo(() => {
+    if (!count) return [] as number[][];
+    if (!dbl) return Array.from({ length: count }, (_, i) => [i]);
+    const out: number[][] = [];
+    let i = 0;
+    if (prefs.coverAlone) out.push([i++]);
+    for (; i < count; i += 2) out.push(i + 1 < count ? [i, i + 1] : [i]);
+    return out;
+  }, [count, dbl, prefs.coverAlone]);
+  const spreadOf = useCallback((p: number) => Math.max(0, spreads.findIndex((sp) => sp.includes(p))), [spreads]);
+  // iPad : les pages se tournent comme un livre (planche affichée, ordre de tourner depuis la barre)
+  const flip = TABLET && prefs.mode === 'page' && prefs.flip;
+  const [flipAt, setFlipAt] = useState(0);
+  const [flipCmd, setFlipCmd] = useState<{ dir: 1 | -1; n: number } | null>(null);
+  useEffect(() => {
+    if (count) setFlipAt(spreadOf(Math.min(pageRef.current, count - 1)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spreads]);
+  // Pages (ou planches), puis une page de fin (tome suivant)
+  const items = useMemo(() => Array.from({ length: count ? (prefs.mode === 'page' ? spreads.length : count) + 1 : 0 }, (_, i) => i), [count, spreads, prefs.mode]);
+  // Indice de la liste → page (1re page de la planche) ; la fin = count
+  const pageAt = (i: number) => (prefs.mode === 'page' ? (i >= spreads.length ? count ?? 0 : spreads[i][0]) : i);
+  const reach = (idx: number) => {
     if (!count) return;
+    const i = pageAt(idx);
     if (i >= count) {
       // Page de fin atteinte : tome lu ; on enchaîne si c'est réglé ainsi
       save(count - 1, true);
@@ -406,13 +437,22 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
     if (!count) return;
     const p = Math.max(0, Math.min(count, i));
     if (prefs.mode === 'webtoon') list.current?.scrollToIndex({ index: Math.min(p, count - 1), animated: true });
-    else list.current?.scrollToIndex({ index: p, animated: true });
+    else list.current?.scrollToIndex({ index: p >= count ? spreads.length : spreadOf(p), animated: true });
+  };
+  // Planche précédente / suivante (une ou deux pages)
+  const step = (dir: 1 | -1) => {
+    if (prefs.mode === 'webtoon') return goPage(page + dir);
+    if (flip) return setFlipCmd((c) => ({ dir, n: (c?.n ?? 0) + 1 }));
+    const cur = spreadOf(page);
+    const to = cur + dir;
+    if (to < 0) return;
+    list.current?.scrollToIndex({ index: Math.min(to, spreads.length), animated: true });
   };
   // Appui : bords = page précédente / suivante (sens manga respecté), milieu = barres
   const onTap = (x: number) => {
     if (prefs.mode === 'page' && prefs.zones) {
-      if (x < width * 0.3) return goPage(prefs.rtl ? page + 1 : page - 1);
-      if (x > width * 0.7) return goPage(prefs.rtl ? page - 1 : page + 1);
+      if (x < width * 0.3) return step(prefs.rtl ? 1 : -1);
+      if (x > width * 0.7) return step(prefs.rtl ? -1 : 1);
     }
     setUi((v) => !v);
   };
@@ -463,6 +503,24 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
         <View style={styles.center}>
           <ActivityIndicator color="#fff" />
         </View>
+      ) : flip ? (
+        <BookFlip
+          width={width}
+          height={height}
+          spreads={spreads}
+          double={dbl}
+          rtl={prefs.rtl}
+          index={flipAt}
+          onIndex={(i) => {
+            setFlipAt(i);
+            reach(i);
+          }}
+          uri={(p) => fileUrl(settings, book, `page/${p}`) ?? undefined}
+          recycle={(p) => `${book.id}-${p}`}
+          onMiddleTap={() => setUi((v) => !v)}
+          end={endCard}
+          command={flipCmd}
+        />
       ) : prefs.mode === 'webtoon' ? (
         <FlatList
           key="webtoon"
@@ -488,13 +546,13 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
         />
       ) : (
         <FlatList
-          key="page"
+          key={dbl ? 'double' : 'page'}
           ref={list}
           data={items}
           horizontal
           pagingEnabled
           inverted={prefs.rtl}
-          initialScrollIndex={Math.min(start, Math.max(0, count - 1))}
+          initialScrollIndex={spreadOf(Math.min(start, Math.max(0, count - 1)))}
           getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
           onMomentumScrollEnd={onScroll}
           showsHorizontalScrollIndicator={false}
@@ -502,7 +560,7 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
           initialNumToRender={3}
           keyExtractor={(i) => String(i)}
           renderItem={({ item }) =>
-            item >= count ? (
+            item >= spreads.length ? (
               endCard
             ) : (
               <ScrollView
@@ -513,24 +571,32 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
                 centerContent
                 showsHorizontalScrollIndicator={false}
                 showsVerticalScrollIndicator={false}>
-                <Pressable onPress={(e) => onTap(e.nativeEvent.locationX)} style={{ width, height }}>
-                  {pageImage(item, width, height)}
+                <Pressable onPress={(e) => onTap(e.nativeEvent.pageX)} style={{ width, height, flexDirection: prefs.rtl ? 'row-reverse' : 'row', justifyContent: 'center' }}>
+                  {spreads[item].length === 2 ? (
+                    <>
+                      {/* Les deux pages se touchent au milieu, comme un livre ouvert */}
+                      <Image source={{ uri: fileUrl(settings, book, `page/${spreads[item][0]}`) ?? undefined }} style={{ width: width / 2, height }} contentFit="contain" contentPosition={prefs.rtl ? 'left' : 'right'} cachePolicy="disk" recyclingKey={`${book.id}-${spreads[item][0]}`} />
+                      <Image source={{ uri: fileUrl(settings, book, `page/${spreads[item][1]}`) ?? undefined }} style={{ width: width / 2, height }} contentFit="contain" contentPosition={prefs.rtl ? 'right' : 'left'} cachePolicy="disk" recyclingKey={`${book.id}-${spreads[item][1]}`} />
+                    </>
+                  ) : (
+                    pageImage(spreads[item][0], width, height)
+                  )}
                 </Pressable>
               </ScrollView>
             )
           }
         />
       )}
-      <Chrome show={ui} dark title={book.title} sub={count ? `Page ${Math.min(page + 1, count)} / ${count}` : undefined} onSettings={() => setSheet(true)}>
+      <Chrome show={ui} dark title={book.title} sub={count ? (dbl && spreads[spreadOf(page)]?.length === 2 ? `Pages ${page + 1}-${page + 2} / ${count}` : `Page ${Math.min(page + 1, count)} / ${count}`) : undefined} onSettings={() => setSheet(true)}>
         {count ? (
           <View style={styles.bottomRow}>
-            <Pressable onPress={() => (tap(), goPage(prefs.rtl && prefs.mode === 'page' ? page + 1 : page - 1))} style={styles.navBtn} accessibilityLabel="Page précédente">
+            <Pressable onPress={() => (tap(), step(prefs.rtl && prefs.mode === 'page' ? 1 : -1))} style={styles.navBtn} accessibilityLabel="Page précédente">
               <Ionicons name="chevron-back" size={20} color="#fff" />
             </Pressable>
             <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', marginHorizontal: 8, overflow: 'hidden' }}>
               <View style={{ width: `${((page + 1) / count) * 100}%`, height: '100%', backgroundColor: '#fff', alignSelf: prefs.rtl && prefs.mode === 'page' ? 'flex-end' : 'flex-start' }} />
             </View>
-            <Pressable onPress={() => (tap(), goPage(prefs.rtl && prefs.mode === 'page' ? page - 1 : page + 1))} style={styles.navBtn} accessibilityLabel="Page suivante">
+            <Pressable onPress={() => (tap(), step(prefs.rtl && prefs.mode === 'page' ? -1 : 1))} style={styles.navBtn} accessibilityLabel="Page suivante">
               <Ionicons name="chevron-forward" size={20} color="#fff" />
             </Pressable>
           </View>

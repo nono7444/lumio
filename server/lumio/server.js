@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.231.0';
+const VERSION = '3.232.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5750,7 +5750,6 @@ async function bookLibrary() {
   await walk('', 0);
   const infos = new Map();
   for (const f of found) infos.set(f.rel, await bookInfo(path.join(full, f.rel), f.name, f.st));
-  await bookCoverEditionFix(found.map((f) => ({ file: path.join(full, f.rel), title: infos.get(f.rel).title, ext: path.extname(f.name).toLowerCase() })));
   bookCoversWarm(found.map((f) => path.join(full, f.rel)));
   return {
     dir,
@@ -5800,30 +5799,6 @@ function bookCoverVersion(file) {
     return Math.round(fs.statSync(path.join(BOOK_COVERS_DIR, `${bookId(file)}.v3.img`)).mtimeMs);
   } catch {
     return 0;
-  }
-}
-/** Une fois (3.229) : les couvertures des BD / mangas sont recherchées à nouveau (Manga-News, puis règle stricte
- *  d'édition) : « Dragon Ball » ne prend plus une couverture de Dragon Ball Super ou SD. Celles choisies à la main sont gardées. */
-async function bookCoverEditionFix(items) {
-  if (booksState.coverEditionFix === 3) return;
-  const comics = items.filter((x) => /^\.(cbz|cbr|zip|pdf)$/.test(x.ext));
-  const names = new Set(comics.map((x) => bookSeries(x.title, true)).filter(Boolean).map((x) => bookNorm(x.name)));
-  let purged = 0;
-  for (const x of comics) {
-    const ser = bookSeries(x.title, true);
-    if (!ser) continue;
-    const k = bookNorm(ser.name);
-    // 3.230 : toutes les BD / mangas repassent une fois (couverture du fichier d'abord) (sauf couvertures choisies à la main)
-    const id = bookId(x.file);
-    if ((booksState.customCovers || {})[id]) continue;
-    for (const e of ['img', 'none']) await fs.promises.rm(path.join(BOOK_COVERS_DIR, `${id}.v3.${e}`), { force: true }).catch(() => {});
-    purged++;
-  }
-  booksState.coverEditionFix = 3;
-  saveBooksState();
-  if (purged) {
-    filePosterCache.clear();
-    console.log(`Livres : ${purged} couverture(s) à revérifier (autres éditions de la même série)`);
   }
 }
 /** Prépare les couvertures en arrière-plan (2 à la fois) : elles sont déjà prêtes quand on ouvre l'onglet. */
@@ -6007,66 +5982,6 @@ async function seriesInfo(series) {
   return v;
 }
 /** Couverture d'un tome de manga sur MangaDex (édition française d'abord, sinon japonaise). */
-// ——— Manga-News : couvertures françaises tome par tome, édition par édition (Dragon Ball ≠ Super ≠ SD) ———
-const MN = 'https://www.manga-news.com';
-const MN_UA = { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15', 'Accept-Language': 'fr-FR,fr;q=0.9' };
-const mnSeriesCache = new Map(); // série → { at, vols: Map(tome → url) | null }
-const mnText = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
-async function mnGet(url) {
-  const r = await fetch(url, { headers: MN_UA, signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw new Error(`Manga-News ${r.status}`);
-  return r.text();
-}
-/** Série exacte sur Manga-News (pas une autre édition : « Dragon Ball » ne prend pas « Dragon Ball Super »). */
-async function mnFindSeries(name) {
-  const want = bookNorm(name);
-  const html = await mnGet(`${MN}/index.php/recherche/?q=${encodeURIComponent(name)}`);
-  const found = [];
-  for (const m of html.matchAll(/<a\b[^>]*href="(?:https?:\/\/www\.manga-news\.com)?\/index\.php\/serie\/([A-Za-z0-9-]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
-    const title = mnText(m[2]).replace(/\(\d{4}\)[\s\S]*$/, '').replace(/\s+-\s+(vo|vf)$/i, '').trim();
-    if (title) found.push({ slug: m[1], norm: bookNorm(title) });
-  }
-  const slugNorm = (sl) => bookNorm(sl.replace(/-/g, ' '));
-  return (found.find((f) => f.norm === want) || found.find((f) => slugNorm(f.slug) === want) || {}).slug || null;
-}
-/** Couvertures de tous les tomes d'une série (page « Les couvertures de la série »). */
-async function mnVolumes(series) {
-  const key = bookNorm(series);
-  const c = mnSeriesCache.get(key);
-  if (c && Date.now() - c.at < (c.vols ? 7 : 1) * 86400e3) return c.vols;
-  let vols = null;
-  try {
-    const slug = await mnFindSeries(series);
-    if (slug) {
-      const html = await mnGet(`${MN}/index.php/serie/images/${slug}`);
-      vols = new Map();
-      for (const m of html.matchAll(/<a\b[^>]*href="[^"]*\/couvertures\/manga\/[^"\/]+\/vol-(\d+)"[^>]*>([\s\S]{0,600}?)<\/a>/gi)) {
-        const img = m[2].match(/<img\b[^>]*?(?:data-src|src)="([^"]+)"/i);
-        if (img && !vols.has(Number(m[1]))) vols.set(Number(m[1]), new URL(img[1], MN).href);
-      }
-      if (!vols.size) vols = null;
-    }
-  } catch (e) {
-    console.log(`Livres : Manga-News indisponible pour « ${series} » (${e.message})`);
-  }
-  mnSeriesCache.set(key, { at: Date.now(), vols });
-  if (mnSeriesCache.size > 500) mnSeriesCache.delete(mnSeriesCache.keys().next().value);
-  return vols;
-}
-/** Couverture française d'un tome sur Manga-News (grande taille si elle existe). */
-async function mangaNewsCover(series, tome) {
-  const vols = await mnVolumes(series);
-  const url = vols && vols.get(Number(tome));
-  if (!url) return null;
-  const big = url.replace('/vols/.', '/vols/').replace(/_medium(\.\w+)$/, '$1');
-  for (const u of big !== url ? [big, url] : [url]) {
-    const r = await fetch(u, { headers: { ...MN_UA, Referer: `${MN}/` }, signal: AbortSignal.timeout(15000) }).catch(() => null);
-    if (!r || !r.ok || !/^image\//.test(r.headers.get('content-type') || '')) continue;
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > 3000) return buf;
-  }
-  return null;
-}
 async function mangadexCover(series, tome) {
   const ua = { 'User-Agent': 'Lumio/1.0 (serveur familial)' };
   const j = await (await fetch(`https://api.mangadex.org/manga?title=${encodeURIComponent(series)}&limit=5&order[relevance]=desc`, { headers: ua, signal: AbortSignal.timeout(10000) })).json();
@@ -6090,28 +6005,6 @@ async function mangadexCover(series, tome) {
 }
 /** Couverture d'un livre, gardée sur le serveur : celle de l'EPUB ; pour une BD / un manga, la couverture du tome
  *  sur MangaDex, sinon la 1re page si elle est en couleur, sinon une couverture trouvée en ligne. */
-/** Largeur / hauteur d'une image JPEG, PNG ou WebP (sans la décoder). */
-function imageSize(b) {
-  try {
-    if (b[0] === 0x89 && b[1] === 0x50) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
-    if (b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP') {
-      const t = b.slice(12, 16).toString();
-      if (t === 'VP8 ') return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
-      if (t === 'VP8L') { const n = b.readUInt32LE(21); return { w: (n & 0x3fff) + 1, h: ((n >> 14) & 0x3fff) + 1 }; }
-      if (t === 'VP8X') return { w: b.readUIntLE(24, 3) + 1, h: b.readUIntLE(27, 3) + 1 };
-    }
-    if (b[0] === 0xff && b[1] === 0xd8) {
-      let o = 2;
-      while (o < b.length - 9) {
-        if (b[o] !== 0xff) { o++; continue; }
-        const m = b[o + 1];
-        if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { h: b.readUInt16BE(o + 5), w: b.readUInt16BE(o + 7) };
-        o += 2 + b.readUInt16BE(o + 2);
-      }
-    }
-  } catch {}
-  return null;
-}
 async function bookCover(file) {
   const ext = path.extname(file).toLowerCase();
   const id = bookId(file);
@@ -6135,46 +6028,26 @@ async function bookCover(file) {
       const b = await epubBook(file);
       const e = b.cover && b.entries.find((x) => x.name === b.cover);
       if (e) return keep(await zipRead(file, e));
-    } else if (ext === '.cbz' || ext === '.zip' || ext === '.cbr') {
-      // CBR : lu via sa version CBZ (convertie une fois, gardée en cache)
-      const zf = ext === '.cbr' ? await readableZip(file) : file;
-      // La couverture est d'abord celle du fichier lui-même : c'est forcément le bon tome et la bonne édition.
-      // On prend la 1re image en couleur au format couverture (portrait) parmi les 3 premières (une page « team » est sautée).
-      const imgs = (await zipEntries(zf)).filter((x) => isImage(x.name)).sort((a, b) => natural(a.name, b.name)).slice(0, 3);
-      let first = null;
-      for (const e of imgs) {
-        const buf = await zipRead(zf, e).catch(() => null);
-        if (!buf) continue;
-        first ||= buf;
-        const sz = imageSize(buf);
-        const portrait = !sz || (sz.h / sz.w > 1.2 && sz.h / sz.w < 1.9);
-        const sat = await imageSaturation(buf);
-        if (portrait && (sat == null || sat > 8)) return keep(buf);
-      }
-      // Pas de couverture dans le fichier (pages en noir et blanc) : la couverture française du bon tome en ligne
+    } else if (ext === '.cbz' || ext === '.zip') {
+      // Édition française officielle d'abord (Apple Books FR, Google Books en français, avec le bon numéro de tome) :
+      // la 1re page du fichier est parfois la couverture japonaise. Puis 1re page en couleur, puis MangaDex.
       const ser = bookSeries(info.title, true);
+      const q = ser ? `${ser.name} tome ${ser.index}` : info.title;
+      const online = await audioCoverSearch(q, info.author, 'ebook', ser ? ser.index : null).catch(() => null);
+      if (online) return keep(online);
+      const e = (await zipEntries(file)).filter((x) => isImage(x.name)).sort((a, b) => natural(a.name, b.name))[0];
+      const first = e ? await zipRead(file, e) : null;
+      const sat = first ? await imageSaturation(first) : null;
+      if (first && (sat == null || sat > 8)) return keep(first);
       if (ser) {
-        const mn = await mangaNewsCover(ser.name, ser.index).catch(() => null);
-        if (mn) return keep(mn);
-        const online = await audioCoverSearch(`${ser.name} tome ${ser.index}`, info.author, 'ebook', ser.index).catch(() => null);
-        if (online) return keep(online);
         const md = await mangadexCover(ser.name, ser.index).catch(() => null);
         if (md) return keep(md);
       }
       if (first) return keep(first);
-      return null;
     }
   } catch {}
-  // En ligne (Apple Books, Google Books, Open Library), une fois par semaine au plus si rien n'est trouvé.
-  // BD / mangas : jamais sans le numéro du tome (sinon couverture d'un autre tome ou d'une autre édition)
-  const serF = BOOK_EXT[ext] === 'bd' ? bookSeries(info.title, true) : null;
-  if (BOOK_EXT[ext] === 'bd' && !serF) {
-    await fs.promises.writeFile(miss, '').catch(() => {});
-    return null;
-  }
-  const buf = serF
-    ? (await mangaNewsCover(serF.name, serF.index).catch(() => null)) || (await audioCoverSearch(`${serF.name} tome ${serF.index}`, info.author, 'ebook', serF.index).catch(() => null))
-    : await audioCoverSearch(info.title, info.author, 'ebook').catch(() => null);
+  // En ligne (Apple Books, Google Books, Open Library), une fois par semaine au plus si rien n'est trouvé
+  const buf = await audioCoverSearch(info.title, info.author, 'ebook').catch(() => null);
   if (!buf) {
     await fs.promises.writeFile(miss, '').catch(() => {});
     return null;
@@ -6712,97 +6585,6 @@ async function bookAutoRun(manual = false) {
 /** Télécharger tout de suite des tomes précis d'une série (bouton « Télécharger les tomes manquants » d'une collection) :
  *  recherche large + recherche ciblée par tome (C411, Tr4ker, Wawacity), version française au même format, en arrière-plan. */
 const bookFetching = new Set();
-// ——— Scans MangaDex : un tome introuvable ailleurs est assemblé à partir de ses chapitres en français, en CBZ ———
-const MD_UA = { 'User-Agent': 'Lumio/1.0 (serveur familial)' };
-async function mdJson(url) {
-  for (let i = 0; i < 3; i++) {
-    const r = await fetch(url, { headers: MD_UA, signal: AbortSignal.timeout(15000) });
-    if (r.status === 429) {
-      await new Promise((ok) => setTimeout(ok, 3000 * (i + 1)));
-      continue;
-    }
-    if (!r.ok) throw new Error(`MangaDex ${r.status}`);
-    return r.json();
-  }
-  throw new Error('MangaDex : trop de demandes, réessaie plus tard');
-}
-/** La série exacte sur MangaDex (« One Piece », pas « One Piece Party »). */
-async function mdFindManga(series) {
-  const k = bookNorm(series);
-  const j = await mdJson(`https://api.mangadex.org/manga?title=${encodeURIComponent(series)}&limit=10&order[relevance]=desc`);
-  const titlesOf = (m) => [...Object.values(m.attributes?.title || {}), ...(m.attributes?.altTitles || []).flatMap((x) => Object.values(x))].map(String);
-  return (j.data || []).find((m) => titlesOf(m).some((t) => bookNorm(t) === k)) || null;
-}
-/** Chapitres en français d'un tome (un seul par numéro de chapitre). */
-async function mdVolumeChapters(mangaId, tome) {
-  const j = await mdJson(`https://api.mangadex.org/manga/${mangaId}/aggregate?translatedLanguage[]=fr`);
-  const vol = (j.volumes || {})[String(tome)];
-  if (!vol) return [];
-  return Object.values(vol.chapters || {})
-    .map((c) => ({ n: Number(c.chapter), id: c.id }))
-    .filter((c) => c.id && Number.isFinite(c.n))
-    .sort((a, b) => a.n - b.n);
-}
-/** Télécharge le tome en scans FR et le range comme un CBZ « Série T05.cbz » (suivi dans Téléchargements). */
-async function mangadexScanTome(name, tome, by) {
-  const dir = booksDir();
-  if (!dir) throw new Error('Aucun disque n’est relié au serveur Lumio');
-  const manga = await mdFindManga(name);
-  if (!manga) return false;
-  const chapters = await mdVolumeChapters(manga.id, tome);
-  if (!chapters.length) return false;
-  const pad = String(tome).padStart(2, '0');
-  const job = { id: crypto.randomBytes(5).toString('hex'), link: `mangadex:${manga.id}/${tome}`, links: null, root: dir.root, folder: dir.folder, status: 'downloading', book: true, quiet: true,
-    name: `${name} T${pad} (scans MangaDex)`, size: 0, done: 0, speed: 0, token: null, createdAt: new Date().toISOString(), by };
-  downloads.push(job);
-  (async () => {
-    const tmp = path.join(require('os').tmpdir(), `lumio-md-${job.id}`);
-    try {
-      // Liste des pages de chaque chapitre, puis téléchargement page par page (la progression compte les pages)
-      const plan = [];
-      for (const c of chapters) {
-        const h = await mdJson(`https://api.mangadex.org/at-home/server/${c.id}`);
-        for (const [i, f] of (h.chapter?.data || []).entries()) plan.push({ url: `${h.baseUrl}/data/${h.chapter.hash}/${f}`, name: `c${String(c.n).padStart(6, '0')}-${String(i + 1).padStart(3, '0')}${path.extname(f) || '.jpg'}` });
-        await new Promise((ok) => setTimeout(ok, 400));
-      }
-      if (!plan.length) throw new Error('aucune page');
-      job.size = plan.length;
-      await fs.promises.mkdir(tmp, { recursive: true });
-      for (const pg of plan) {
-        if (job.status === 'cancelled') return;
-        let buf = null;
-        for (let i = 0; i < 3 && !buf; i++) {
-          const r = await fetch(pg.url, { headers: MD_UA, signal: AbortSignal.timeout(30000) }).catch(() => null);
-          if (r && r.ok) buf = Buffer.from(await r.arrayBuffer());
-          else await new Promise((ok) => setTimeout(ok, 1500));
-        }
-        if (!buf) throw new Error('page introuvable sur MangaDex');
-        await fs.promises.writeFile(path.join(tmp, pg.name), buf);
-        job.done++;
-        job.current = `${job.done} / ${plan.length} pages`;
-      }
-      const { full } = safePath(dir.root, dir.folder);
-      const base = fs.existsSync(path.join(full, 'Mangas')) ? path.join(full, 'Mangas') : full;
-      const folder = path.join(base, seriesFolderName(name));
-      await fs.promises.mkdir(folder, { recursive: true });
-      await packCbz(tmp, path.join(folder, `${seriesFolderName(name)} T${pad}.cbz`));
-      job.status = 'done';
-      job.finishedAt = new Date().toISOString();
-      bookAutoLog({ series: name, tome, status: 'started', title: job.name, source: 'MangaDex' });
-      filePosterCache.clear();
-    } catch (e) {
-      if (job.status === 'cancelled') return;
-      job.status = 'error';
-      job.error = String(e.message || e);
-      job.finishedAt = new Date().toISOString();
-      bookAutoLog({ series: name, tome, status: 'error', title: job.name, message: job.error });
-    } finally {
-      fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
-      saveBooksState();
-    }
-  })();
-  return true;
-}
 async function bookFetchTomes(name, kind, tomes, by) {
   const key = bookNorm(name);
   if (!key || bookFetching.has(key)) return;
@@ -6833,9 +6615,7 @@ async function bookFetchTomes(name, kind, tomes, by) {
     for (const n of tomes) {
       const hits = pool.filter((it) => bookVolumes(it.title).tome === n);
       if (!hits.length) {
-        // Mangas : scans en français sur MangaDex s'il y en a
-        const md = kind === 'mangas' ? await mangadexScanTome(name, n, by).catch(() => false) : false;
-        if (!md) bookAutoLog({ series: name, tome: n, status: 'error', message: 'aucune version trouvée (ni scans FR sur MangaDex)' });
+        bookAutoLog({ series: name, tome: n, status: 'error', message: 'aucune version trouvée' });
         continue;
       }
       if (busy.some((b) => b.includes(key) && new RegExp(`(^|\\D)0*${n}(\\D|$)`).test(b))) continue;
@@ -6993,8 +6773,6 @@ async function bookRoutesMore(req, res, p, q, user) {
     await fs.promises.mkdir(BOOK_COVERS_DIR, { recursive: true }).catch(() => {});
     await fs.promises.writeFile(path.join(BOOK_COVERS_DIR, `${id}.v3.img`), buf);
     await fs.promises.rm(path.join(BOOK_COVERS_DIR, `${id}.v3.none`), { force: true });
-    (booksState.customCovers ||= {})[id] = 1;
-    saveBooksState();
     send(res, 200, { ok: true, coverV: bookCoverVersion(file) });
     return true;
   }
@@ -7147,16 +6925,6 @@ async function coverFind(name, media) {
   return url;
 }
 
-/** Le titre trouvé désigne-t-il la même édition ? Les mots avant le numéro du tome doivent tous être dans la recherche :
- *  « Dragon Ball Super - Tome 5 » ou « Dragon Ball SD 5 » ne sont pas « Dragon Ball tome 5 ». */
-function sameEditionPrefix(found, wanted, num) {
-  const words = (t) => String(t || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
-  const want = new Set(words(wanted));
-  const got = words(found);
-  const at = got.findIndex((w) => { const m = w.match(/^(?:t|v|vol|tome|no|n)?(\d+)$/); return m && Number(m[1]) === Number(num); });
-  const head = (at < 0 ? got : got.slice(0, at)).filter((w) => !/^(t|tome|tomes|vol|volume|n|no|le|la|les|l|de|du|des|d|the|a|et|and)$/.test(w));
-  return head.every((w) => want.has(w));
-}
 /** num : numéro de tome exigé dans le titre trouvé (sinon on prendrait la couverture d'un autre tome). */
 async function audioCoverSearch(title, author, media = 'audiobook', num = null) {
   return (await audioCoverSearchOnce(title, author, media, num)) || (author ? await audioCoverSearchOnce(title, null, media, num) : null);
@@ -7167,7 +6935,6 @@ async function audioCoverSearchOnce(title, author, media = 'audiobook', num = nu
   const fits = (name) => {
     const got = coverWords(name || '');
     if (num != null && !new RegExp(`(^|\\D)0*${num}(\\D|$)`).test(String(name || ''))) return false;
-    if (num != null && !sameEditionPrefix(name, title, num)) return false;
     return want.length && want.filter((w) => got.includes(w)).length >= Math.ceil(want.length * 0.6);
   };
   const tries = [
