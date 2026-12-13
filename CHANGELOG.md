@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.237 : Musique → Télécharger cherche sur tous les sites (indexeurs de Lumio Auto, C411, Tr4ker, Wawacity) ; cache AllDebrid puis TorBox d'abord, sinon qBittorrent (ou AllDebrid pour un magnet / Wawacity).
 - Musique façon Finamp : couleurs tirées de la pochette (fond, bouton Lecture, barre de lecture), fiches album / playlist / artiste avec la pochette à gauche et les infos à droite, lecteur avec barre du bas Paroles · Télécharger · À suivre.
 - Musique : paroles synchronisées (Jellyfin 10.9+) — la ligne chantée en couleur, un appui sur une ligne y va.
 - Musique hors ligne : bouton ⬇︎ sur un album ou une playlist (ou un titre), onglet « Téléchargés » dans la Bibliothèque ; les titres téléchargés se lisent depuis le téléphone.
