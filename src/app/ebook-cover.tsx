@@ -1,12 +1,14 @@
 // Lumio Livres (admin) : changer la couverture d'un livre ou d'un tome. Propositions trouvées en ligne (Apple Books FR,
-// Google Books en français, Open Library, recherche modifiable), lien d'une image collé, ou photo du téléphone.
+// Google Books en français, Open Library, recherche modifiable), Google Images (navigateur intégré : on touche une image,
+// puis « Utiliser cette image »), lien d'une image collé, ou photo du téléphone.
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { FocusPressable as Pressable } from '@/components/tv';
 import { Button, ScreenTitle, tap } from '@/components/ui';
@@ -24,6 +26,7 @@ export default function EbookCoverScreen() {
   const [covers, setCovers] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
+  const [google, setGoogle] = useState(false);
   const size = Math.floor((Math.min(width, 700) - 32 - 2 * 12) / 3);
 
   const search = useCallback(
@@ -72,6 +75,7 @@ export default function EbookCoverScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         {book ? <Text style={styles.hint}>{book.title}</Text> : null}
         <View style={{ paddingHorizontal: 16, marginBottom: 14, gap: 10 }}>
+          <Button title="Chercher sur Google Images" icon="logo-google" onPress={() => (tap(), setGoogle(true))} />
           <Button title="Choisir une image du téléphone" icon="images-outline" variant="secondary" loading={saving === 'photo'} onPress={pick} />
           <View style={styles.searchBox}>
             <Ionicons name="link" size={17} color={C.textDim} />
@@ -121,7 +125,73 @@ export default function EbookCoverScreen() {
         </View>
         {covers && !covers.length && !busy ? <Text style={styles.hint}>Aucune image trouvée. Essaie avec juste le titre.</Text> : null}
       </ScrollView>
+      <GoogleImages
+        visible={google}
+        query={book?.title || q}
+        saving={saving === 'google'}
+        onClose={() => setGoogle(false)}
+        onPick={(u) => save('google', { url: u })}
+      />
     </SafeAreaView>
+  );
+}
+
+// Repère l'image ouverte en grand dans Google Images (la vraie image, pas la vignette Google) et l'envoie à l'appli
+const PICK_JS = `
+(function(){
+  var last='';
+  function scan(){
+    var best=null,area=0,vh=window.innerHeight,vw=window.innerWidth;
+    var imgs=document.images;
+    for(var i=0;i<imgs.length;i++){
+      var im=imgs[i],src=im.currentSrc||im.src||'';
+      if(!/^https?:/.test(src)||/gstatic\.com|google\.|googleusercontent|\/favicon/.test(src))continue;
+      if(im.naturalWidth<200||im.naturalHeight<200)continue;
+      var r=im.getBoundingClientRect();
+      if(r.bottom<0||r.top>vh||r.right<0||r.left>vw)continue;
+      var a=r.width*r.height;if(a>area){area=a;best=src;}
+    }
+    if(best&&best!==last){last=best;window.ReactNativeWebView.postMessage(best);}
+  }
+  setInterval(scan,700);
+})();true;`;
+
+function GoogleImages({ visible, query, saving, onClose, onPick }: { visible: boolean; query: string; saving: boolean; onClose: () => void; onPick: (url: string) => void }) {
+  const insets = useSafeAreaInsets();
+  const [found, setFound] = useState<string | null>(null);
+  useEffect(() => {
+    if (visible) setFound(null);
+  }, [visible]);
+  const url = `https://www.google.com/search?tbm=isch&hl=fr&q=${encodeURIComponent(query.trim())}`;
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <View style={[styles.gBar, { paddingTop: 12 }]}>
+          <Text style={styles.gTitle}>Google Images</Text>
+          <Pressable onPress={() => (tap(), onClose())} hitSlop={10} accessibilityLabel="Fermer">
+            <Ionicons name="close" size={26} color={C.text} />
+          </Pressable>
+        </View>
+        <Text style={[styles.hint, { marginTop: 0 }]}>Touche une image pour l'ouvrir en grand, puis « Utiliser cette image ».</Text>
+        {visible ? (
+          <WebView
+            source={{ uri: url }}
+            injectedJavaScript={PICK_JS}
+            onMessage={(e: WebViewMessageEvent) => setFound(e.nativeEvent.data)}
+            setSupportMultipleWindows={false}
+            style={{ flex: 1, backgroundColor: C.bg }}
+          />
+        ) : null}
+        {found ? (
+          <View style={[styles.gPick, { paddingBottom: insets.bottom + 12 }]}>
+            <Image source={{ uri: found }} style={{ width: 52, height: 78, borderRadius: 6 }} contentFit="cover" />
+            <View style={{ flex: 1 }}>
+              <Button title="Utiliser cette image" icon="checkmark" loading={saving} onPress={() => (tap(), onPick(found))} />
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </Modal>
   );
 }
 
@@ -131,4 +201,7 @@ const styles = StyleSheet.create({
   search: { flex: 1, color: C.text, fontSize: 15 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, marginTop: 6 },
   center: { alignItems: 'center', justifyContent: 'center' },
+  gBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
+  gTitle: { color: C.text, fontSize: 20, fontWeight: '800' },
+  gPick: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, backgroundColor: C.surfaceHigh },
 });
