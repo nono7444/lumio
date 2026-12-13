@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.228 : la couverture cherchée en ligne doit être celle de la même édition (« Dragon Ball tome 5 » ne prend plus la couverture de Dragon Ball Super ou SD). Les couvertures déjà touchées sont recherchées à nouveau, sauf celles choisies à la main.
 - Serveur 3.227 : les éditions d'une même série ne se mélangent plus (Dragon Ball, Dragon Ball Super, Dragon Ball en couleurs, Dragon Ball SD…) : le rangement garde l'édition indiquée par le dossier téléchargé.
 
 ## 1.0.284 — 12 décembre 2026

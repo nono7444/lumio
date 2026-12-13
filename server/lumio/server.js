@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.227.0';
+const VERSION = '3.228.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5750,6 +5750,7 @@ async function bookLibrary() {
   await walk('', 0);
   const infos = new Map();
   for (const f of found) infos.set(f.rel, await bookInfo(path.join(full, f.rel), f.name, f.st));
+  await bookCoverEditionFix(found.map((f) => ({ file: path.join(full, f.rel), title: infos.get(f.rel).title, ext: path.extname(f.name).toLowerCase() })));
   bookCoversWarm(found.map((f) => path.join(full, f.rel)));
   return {
     dir,
@@ -5799,6 +5800,31 @@ function bookCoverVersion(file) {
     return Math.round(fs.statSync(path.join(BOOK_COVERS_DIR, `${bookId(file)}.v3.img`)).mtimeMs);
   } catch {
     return 0;
+  }
+}
+/** Une fois (3.228) : les couvertures trouvées en ligne pour une série qui a d'autres éditions dans la bibliothèque
+ *  (« Dragon Ball » à côté de « Dragon Ball Z », « Dragon Ball en couleurs »…) peuvent venir d'une autre édition :
+ *  elles sont recherchées à nouveau avec la règle stricte. Les couvertures choisies à la main sont gardées. */
+async function bookCoverEditionFix(items) {
+  if (booksState.coverEditionFix) return;
+  const comics = items.filter((x) => /^\.(cbz|cbr|zip|pdf)$/.test(x.ext));
+  const names = new Set(comics.map((x) => bookSeries(x.title, true)).filter(Boolean).map((x) => bookNorm(x.name)));
+  let purged = 0;
+  for (const x of comics) {
+    const ser = bookSeries(x.title, true);
+    if (!ser) continue;
+    const k = bookNorm(ser.name);
+    if (![...names].some((n) => n !== k && n.startsWith(k + ' '))) continue;
+    const id = bookId(x.file);
+    if ((booksState.customCovers || {})[id]) continue;
+    for (const e of ['img', 'none']) await fs.promises.rm(path.join(BOOK_COVERS_DIR, `${id}.v3.${e}`), { force: true }).catch(() => {});
+    purged++;
+  }
+  booksState.coverEditionFix = 1;
+  saveBooksState();
+  if (purged) {
+    filePosterCache.clear();
+    console.log(`Livres : ${purged} couverture(s) à revérifier (autres éditions de la même série)`);
   }
 }
 /** Prépare les couvertures en arrière-plan (2 à la fois) : elles sont déjà prêtes quand on ouvre l'onglet. */
@@ -6773,6 +6799,8 @@ async function bookRoutesMore(req, res, p, q, user) {
     await fs.promises.mkdir(BOOK_COVERS_DIR, { recursive: true }).catch(() => {});
     await fs.promises.writeFile(path.join(BOOK_COVERS_DIR, `${id}.v3.img`), buf);
     await fs.promises.rm(path.join(BOOK_COVERS_DIR, `${id}.v3.none`), { force: true });
+    (booksState.customCovers ||= {})[id] = 1;
+    saveBooksState();
     send(res, 200, { ok: true, coverV: bookCoverVersion(file) });
     return true;
   }
@@ -6925,6 +6953,16 @@ async function coverFind(name, media) {
   return url;
 }
 
+/** Le titre trouvé désigne-t-il la même édition ? Les mots avant le numéro du tome doivent tous être dans la recherche :
+ *  « Dragon Ball Super - Tome 5 » ou « Dragon Ball SD 5 » ne sont pas « Dragon Ball tome 5 ». */
+function sameEditionPrefix(found, wanted, num) {
+  const words = (t) => String(t || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+  const want = new Set(words(wanted));
+  const got = words(found);
+  const at = got.findIndex((w) => { const m = w.match(/^(?:t|v|vol|tome|no|n)?(\d+)$/); return m && Number(m[1]) === Number(num); });
+  const head = (at < 0 ? got : got.slice(0, at)).filter((w) => !/^(t|tome|tomes|vol|volume|n|no|le|la|les|l|de|du|des|d|the|a|et|and)$/.test(w));
+  return head.every((w) => want.has(w));
+}
 /** num : numéro de tome exigé dans le titre trouvé (sinon on prendrait la couverture d'un autre tome). */
 async function audioCoverSearch(title, author, media = 'audiobook', num = null) {
   return (await audioCoverSearchOnce(title, author, media, num)) || (author ? await audioCoverSearchOnce(title, null, media, num) : null);
@@ -6935,6 +6973,7 @@ async function audioCoverSearchOnce(title, author, media = 'audiobook', num = nu
   const fits = (name) => {
     const got = coverWords(name || '');
     if (num != null && !new RegExp(`(^|\\D)0*${num}(\\D|$)`).test(String(name || ''))) return false;
+    if (num != null && !sameEditionPrefix(name, title, num)) return false;
     return want.length && want.filter((w) => got.includes(w)).length >= Math.ceil(want.length * 0.6);
   };
   const tries = [
