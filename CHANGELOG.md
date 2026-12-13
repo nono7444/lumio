@@ -6,7 +6,10 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.286 — 13 décembre 2026
+
 - Couverture : un lien d'image copié juste avant est déjà collé (avec un aperçu), il reste à appuyer sur « Utiliser ce lien ».
+
 ## 1.0.285 — 13 décembre 2026
 
 - Couverture d'un tome : bouton « Chercher sur Google Images » ; on touche une image pour l'ouvrir en grand, puis « Utiliser cette image » (rangée avec le tome).
