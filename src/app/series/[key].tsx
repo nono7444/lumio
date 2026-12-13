@@ -13,6 +13,7 @@ import { C } from '@/constants/theme';
 import { Image } from 'expo-image';
 import { toast } from '@/components/toast';
 import { ebookApi, loadEbooks, groupSeries, JOB_ACTIVE, jobForTome, seriesByKey, tomeOf, useEbooks, type BooksAuto, type Ebook, type EbookJob, type SeriesInfo } from '@/lib/ebooks';
+import { CategoryPicker } from '@/components/category-picker';
 import { useSettings } from '@/lib/settings';
 
 export default function SeriesScreen() {
@@ -114,6 +115,7 @@ export default function SeriesScreen() {
               })}
             </View>
           ) : null}
+          <CategoryPicker id={s.key} />
           {lib?.admin ? <Text style={styles.s}>Appui long sur un tome : changer sa couverture</Text> : null}
         </View>
         <View style={styles.grid}>

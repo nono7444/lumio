@@ -6,6 +6,9 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Liseuse BD / mangas : mode défilement vertical (webtoon), appui sur les bords pour tourner la page, page de fin avec « Lire le tome suivant » (enchaînement automatique réglable).
+- Livres : catégories perso (comme Tachimanga) à créer depuis une collection, et à filtrer dans la bibliothèque.
+- Serveur 3.231 : un tome de manga introuvable ailleurs est téléchargé en scans français depuis MangaDex (assemblé en CBZ, suivi dans Téléchargements).
 - Serveur 3.230 : la couverture d'une BD / d'un manga est d'abord celle du fichier lui-même (1re image en couleur au format couverture), donc toujours le bon tome. Recherche en ligne seulement s'il n'y en a pas, et jamais sans le numéro du tome. CBR inclus. Toutes les couvertures sont refaites une fois, sauf celles choisies à la main.
 - Serveur 3.229 : couvertures des mangas prises d'abord sur Manga-News (couverture française du bon tome et de la bonne édition). Toutes les couvertures de BD / mangas sont recherchées à nouveau une fois, sauf celles choisies à la main.
 - Serveur 3.228 : la couverture cherchée en ligne doit être celle de la même édition (« Dragon Ball tome 5 » ne prend plus la couverture de Dragon Ball Super ou SD). Les couvertures déjà touchées sont recherchées à nouveau, sauf celles choisies à la main.

@@ -245,6 +245,14 @@ export function groupSeries(books: Ebook[]): { singles: Ebook[]; series: Series[
   return { singles: books.filter((b) => !grouped.has(b.id)), series };
 }
 export const tomeOf = (b: Ebook) => seriesOf(b)?.index ?? null;
+/** Tome suivant de la même collection (pour enchaîner à la fin d'un tome). */
+export function nextInSeries(b: Ebook): Ebook | null {
+  if (!lib) return null;
+  const sr = groupSeries(lib.books.filter((x) => x.format === b.format)).series.find((x) => x.books.some((y) => y.id === b.id));
+  if (!sr) return null;
+  const i = sr.books.findIndex((y) => y.id === b.id);
+  return sr.books[i + 1] ?? null;
+}
 let seriesCache: Series[] = [];
 export const rememberSeries = (s: Series[]) => (seriesCache = s);
 export const seriesByKey = (k: string) => seriesCache.find((s) => s.key === k) ?? null;

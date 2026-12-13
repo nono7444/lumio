@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.230.0';
+const VERSION = '3.231.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -6712,6 +6712,97 @@ async function bookAutoRun(manual = false) {
 /** Télécharger tout de suite des tomes précis d'une série (bouton « Télécharger les tomes manquants » d'une collection) :
  *  recherche large + recherche ciblée par tome (C411, Tr4ker, Wawacity), version française au même format, en arrière-plan. */
 const bookFetching = new Set();
+// ——— Scans MangaDex : un tome introuvable ailleurs est assemblé à partir de ses chapitres en français, en CBZ ———
+const MD_UA = { 'User-Agent': 'Lumio/1.0 (serveur familial)' };
+async function mdJson(url) {
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(url, { headers: MD_UA, signal: AbortSignal.timeout(15000) });
+    if (r.status === 429) {
+      await new Promise((ok) => setTimeout(ok, 3000 * (i + 1)));
+      continue;
+    }
+    if (!r.ok) throw new Error(`MangaDex ${r.status}`);
+    return r.json();
+  }
+  throw new Error('MangaDex : trop de demandes, réessaie plus tard');
+}
+/** La série exacte sur MangaDex (« One Piece », pas « One Piece Party »). */
+async function mdFindManga(series) {
+  const k = bookNorm(series);
+  const j = await mdJson(`https://api.mangadex.org/manga?title=${encodeURIComponent(series)}&limit=10&order[relevance]=desc`);
+  const titlesOf = (m) => [...Object.values(m.attributes?.title || {}), ...(m.attributes?.altTitles || []).flatMap((x) => Object.values(x))].map(String);
+  return (j.data || []).find((m) => titlesOf(m).some((t) => bookNorm(t) === k)) || null;
+}
+/** Chapitres en français d'un tome (un seul par numéro de chapitre). */
+async function mdVolumeChapters(mangaId, tome) {
+  const j = await mdJson(`https://api.mangadex.org/manga/${mangaId}/aggregate?translatedLanguage[]=fr`);
+  const vol = (j.volumes || {})[String(tome)];
+  if (!vol) return [];
+  return Object.values(vol.chapters || {})
+    .map((c) => ({ n: Number(c.chapter), id: c.id }))
+    .filter((c) => c.id && Number.isFinite(c.n))
+    .sort((a, b) => a.n - b.n);
+}
+/** Télécharge le tome en scans FR et le range comme un CBZ « Série T05.cbz » (suivi dans Téléchargements). */
+async function mangadexScanTome(name, tome, by) {
+  const dir = booksDir();
+  if (!dir) throw new Error('Aucun disque n’est relié au serveur Lumio');
+  const manga = await mdFindManga(name);
+  if (!manga) return false;
+  const chapters = await mdVolumeChapters(manga.id, tome);
+  if (!chapters.length) return false;
+  const pad = String(tome).padStart(2, '0');
+  const job = { id: crypto.randomBytes(5).toString('hex'), link: `mangadex:${manga.id}/${tome}`, links: null, root: dir.root, folder: dir.folder, status: 'downloading', book: true, quiet: true,
+    name: `${name} T${pad} (scans MangaDex)`, size: 0, done: 0, speed: 0, token: null, createdAt: new Date().toISOString(), by };
+  downloads.push(job);
+  (async () => {
+    const tmp = path.join(require('os').tmpdir(), `lumio-md-${job.id}`);
+    try {
+      // Liste des pages de chaque chapitre, puis téléchargement page par page (la progression compte les pages)
+      const plan = [];
+      for (const c of chapters) {
+        const h = await mdJson(`https://api.mangadex.org/at-home/server/${c.id}`);
+        for (const [i, f] of (h.chapter?.data || []).entries()) plan.push({ url: `${h.baseUrl}/data/${h.chapter.hash}/${f}`, name: `c${String(c.n).padStart(6, '0')}-${String(i + 1).padStart(3, '0')}${path.extname(f) || '.jpg'}` });
+        await new Promise((ok) => setTimeout(ok, 400));
+      }
+      if (!plan.length) throw new Error('aucune page');
+      job.size = plan.length;
+      await fs.promises.mkdir(tmp, { recursive: true });
+      for (const pg of plan) {
+        if (job.status === 'cancelled') return;
+        let buf = null;
+        for (let i = 0; i < 3 && !buf; i++) {
+          const r = await fetch(pg.url, { headers: MD_UA, signal: AbortSignal.timeout(30000) }).catch(() => null);
+          if (r && r.ok) buf = Buffer.from(await r.arrayBuffer());
+          else await new Promise((ok) => setTimeout(ok, 1500));
+        }
+        if (!buf) throw new Error('page introuvable sur MangaDex');
+        await fs.promises.writeFile(path.join(tmp, pg.name), buf);
+        job.done++;
+        job.current = `${job.done} / ${plan.length} pages`;
+      }
+      const { full } = safePath(dir.root, dir.folder);
+      const base = fs.existsSync(path.join(full, 'Mangas')) ? path.join(full, 'Mangas') : full;
+      const folder = path.join(base, seriesFolderName(name));
+      await fs.promises.mkdir(folder, { recursive: true });
+      await packCbz(tmp, path.join(folder, `${seriesFolderName(name)} T${pad}.cbz`));
+      job.status = 'done';
+      job.finishedAt = new Date().toISOString();
+      bookAutoLog({ series: name, tome, status: 'started', title: job.name, source: 'MangaDex' });
+      filePosterCache.clear();
+    } catch (e) {
+      if (job.status === 'cancelled') return;
+      job.status = 'error';
+      job.error = String(e.message || e);
+      job.finishedAt = new Date().toISOString();
+      bookAutoLog({ series: name, tome, status: 'error', title: job.name, message: job.error });
+    } finally {
+      fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => {});
+      saveBooksState();
+    }
+  })();
+  return true;
+}
 async function bookFetchTomes(name, kind, tomes, by) {
   const key = bookNorm(name);
   if (!key || bookFetching.has(key)) return;
@@ -6742,7 +6833,9 @@ async function bookFetchTomes(name, kind, tomes, by) {
     for (const n of tomes) {
       const hits = pool.filter((it) => bookVolumes(it.title).tome === n);
       if (!hits.length) {
-        bookAutoLog({ series: name, tome: n, status: 'error', message: 'aucune version trouvée' });
+        // Mangas : scans en français sur MangaDex s'il y en a
+        const md = kind === 'mangas' ? await mangadexScanTome(name, n, by).catch(() => false) : false;
+        if (!md) bookAutoLog({ series: name, tome: n, status: 'error', message: 'aucune version trouvée (ni scans FR sur MangaDex)' });
         continue;
       }
       if (busy.some((b) => b.includes(key) && new RegExp(`(^|\\D)0*${n}(\\D|$)`).test(b))) continue;

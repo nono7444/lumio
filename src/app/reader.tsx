@@ -27,11 +27,12 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { tap } from '@/components/ui';
 import { C } from '@/constants/theme';
-import { ebookApi, ebookById, fileUrl, saveProgress, type Ebook } from '@/lib/ebooks';
+import { ebookApi, ebookById, fileUrl, nextInSeries, saveProgress, type Ebook } from '@/lib/ebooks';
 import { useSettings } from '@/lib/settings';
 
 type Theme = 'sombre' | 'clair' | 'sepia';
-type Prefs = { theme: Theme; size: number; rtl: boolean };
+type ComicMode = 'page' | 'webtoon';
+type Prefs = { theme: Theme; size: number; rtl: boolean; mode: ComicMode; zones: boolean; autoNext: boolean };
 const PREFS_KEY = 'lumio-livres:liseuse';
 const THEMES: Record<Theme, { bg: string; fg: string; label: string; server: string }> = {
   sombre: { bg: '#000', fg: '#e8e6e3', label: 'Sombre', server: 'sombre' },
@@ -42,7 +43,7 @@ const THEMES: Record<Theme, { bg: string; fg: string; label: string; server: str
 export default function ReaderScreen() {
   const { id, chapter } = useLocalSearchParams<{ id: string; chapter?: string }>();
   const book = ebookById(String(id));
-  const [prefs, setPrefs] = useState<Prefs>({ theme: 'sombre', size: 19, rtl: false });
+  const [prefs, setPrefs] = useState<Prefs>({ theme: 'sombre', size: 19, rtl: false, mode: 'page', zones: true, autoNext: true });
   useEffect(() => {
     AsyncStorage.getItem(PREFS_KEY)
       .then((r) => r && setPrefs((p) => ({ ...p, ...JSON.parse(r) })))
@@ -141,12 +142,30 @@ function Settings2({ prefs, change, comic }: { prefs: Prefs; change: (p: Partial
   return (
     <View style={{ gap: 16, paddingBottom: 8 }}>
       {comic ? (
-        <View style={styles.row}>
-          <Text style={styles.optText}>Sens de lecture manga (droite → gauche)</Text>
-          <Pressable onPress={() => (tap(), change({ rtl: !prefs.rtl }))} style={[styles.toggle, prefs.rtl && { backgroundColor: C.success }]}>
-            <View style={[styles.knob, prefs.rtl && { alignSelf: 'flex-end' }]} />
-          </Pressable>
-        </View>
+        <>
+          <View style={styles.row}>
+            {(
+              [
+                ['page', 'Page par page'],
+                ['webtoon', 'Défilement (webtoon)'],
+              ] as [ComicMode, string][]
+            ).map(([m, label]) => (
+              <Pressable
+                key={m}
+                onPress={() => (tap(), change({ mode: m }))}
+                style={[styles.themeBtn, { backgroundColor: prefs.mode === m ? '#fff' : 'rgba(255,255,255,0.08)', borderColor: 'transparent' }]}>
+                <Text style={{ color: prefs.mode === m ? '#000' : C.text, fontWeight: '700' }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {prefs.mode === 'page' ? (
+            <>
+              <Toggle label="Sens de lecture manga (droite → gauche)" on={prefs.rtl} onPress={() => change({ rtl: !prefs.rtl })} />
+              <Toggle label="Appui sur les bords pour tourner la page" on={prefs.zones} onPress={() => change({ zones: !prefs.zones })} />
+            </>
+          ) : null}
+          <Toggle label="Enchaîner sur le tome suivant" on={prefs.autoNext} onPress={() => change({ autoNext: !prefs.autoNext })} />
+        </>
       ) : (
         <>
           <View style={styles.row}>
@@ -170,6 +189,17 @@ function Settings2({ prefs, change, comic }: { prefs: Prefs; change: (p: Partial
           </View>
         </>
       )}
+    </View>
+  );
+}
+
+function Toggle({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.optText}>{label}</Text>
+      <Pressable onPress={() => (tap(), onPress())} style={[styles.toggle, on && { backgroundColor: C.success }]} accessibilityRole="switch" accessibilityState={{ checked: on }}>
+        <View style={[styles.knob, on && { alignSelf: 'flex-end' }]} />
+      </Pressable>
     </View>
   );
 }
@@ -323,6 +353,9 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
   const [sheet, setSheet] = useState(false);
   const list = useRef<FlatList<number>>(null);
   const lastSave = useRef(0);
+  const next = useMemo(() => nextInSeries(book), [book]);
+  // Webtoon : hauteur de chaque page d'après son format (connu au chargement de l'image)
+  const [ratios, setRatios] = useState<Record<number, number>>({});
 
   useEffect(() => {
     ebookApi
@@ -347,19 +380,77 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
   saveRef.current = save;
   useEffect(() => () => saveRef.current(pageRef.current, true), []);
 
-  const pages = useMemo(() => Array.from({ length: count ?? 0 }, (_, i) => i), [count]);
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (i !== pageRef.current && i >= 0 && i < (count ?? 0)) {
+  const openNext = useCallback(() => {
+    if (!next) return;
+    saveRef.current(Math.max(0, (count ?? 1) - 1), true);
+    router.replace({ pathname: '/reader', params: { id: next.id } });
+  }, [next, count]);
+
+  // Pages, puis une page de fin (tome suivant)
+  const items = useMemo(() => Array.from({ length: count ? count + 1 : 0 }, (_, i) => i), [count]);
+  const reach = (i: number) => {
+    if (!count) return;
+    if (i >= count) {
+      // Page de fin atteinte : tome lu ; on enchaîne si c'est réglé ainsi
+      save(count - 1, true);
+      if (prefs.autoNext && next) openNext();
+      return;
+    }
+    if (i !== pageRef.current && i >= 0) {
       setPage(i);
       save(i);
     }
   };
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => reach(Math.round(e.nativeEvent.contentOffset.x / width));
   const goPage = (i: number) => {
     if (!count) return;
-    const p = Math.max(0, Math.min(count - 1, i));
-    list.current?.scrollToIndex({ index: p, animated: true });
+    const p = Math.max(0, Math.min(count, i));
+    if (prefs.mode === 'webtoon') list.current?.scrollToIndex({ index: Math.min(p, count - 1), animated: true });
+    else list.current?.scrollToIndex({ index: p, animated: true });
   };
+  // Appui : bords = page précédente / suivante (sens manga respecté), milieu = barres
+  const onTap = (x: number) => {
+    if (prefs.mode === 'page' && prefs.zones) {
+      if (x < width * 0.3) return goPage(prefs.rtl ? page + 1 : page - 1);
+      if (x > width * 0.7) return goPage(prefs.rtl ? page - 1 : page + 1);
+    }
+    setUi((v) => !v);
+  };
+  const viewable = useRef(({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
+    const first = viewableItems.find((v) => v.index != null);
+    if (first && first.index != null) reachRef.current(first.index);
+  }).current;
+  const reachRef = useRef(reach);
+  reachRef.current = reach;
+
+  const endCard = (
+    <View style={{ width, height: prefs.mode === 'webtoon' ? height * 0.6 : height, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 14 }}>
+      <Ionicons name="checkmark-circle" size={44} color="#fff" />
+      <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Fin de {book.title}</Text>
+      {next ? (
+        <>
+          <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 15, textAlign: 'center' }}>Suivant : {next.title}</Text>
+          <Pressable onPress={() => (tap(), openNext())} style={styles.nextBtn} accessibilityRole="button">
+            <Ionicons name="play" size={18} color="#000" />
+            <Text style={{ color: '#000', fontWeight: '800', fontSize: 16 }}>Lire le tome suivant</Text>
+          </Pressable>
+        </>
+      ) : (
+        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 15, textAlign: 'center' }}>C'est le dernier tome de ta collection.</Text>
+      )}
+    </View>
+  );
+
+  const pageImage = (item: number, w: number, h: number, onLoad?: (r: number) => void) => (
+    <Image
+      source={{ uri: fileUrl(settings, book, `page/${item}`) ?? undefined }}
+      style={{ width: w, height: h }}
+      contentFit="contain"
+      cachePolicy="disk"
+      recyclingKey={`${book.id}-${item}`}
+      onLoad={onLoad ? (e) => e.source.width && onLoad(e.source.height / e.source.width) : undefined}
+    />
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
@@ -372,10 +463,34 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
         <View style={styles.center}>
           <ActivityIndicator color="#fff" />
         </View>
+      ) : prefs.mode === 'webtoon' ? (
+        <FlatList
+          key="webtoon"
+          ref={list}
+          data={items}
+          initialScrollIndex={start > 0 ? Math.min(start, count - 1) : undefined}
+          onScrollToIndexFailed={(e) => setTimeout(() => list.current?.scrollToIndex({ index: e.index, animated: false }), 300)}
+          onViewableItemsChanged={viewable}
+          viewabilityConfig={{ itemVisiblePercentThreshold: 40 }}
+          windowSize={7}
+          initialNumToRender={3}
+          maxToRenderPerBatch={3}
+          keyExtractor={(i) => String(i)}
+          renderItem={({ item }) =>
+            item >= count ? (
+              endCard
+            ) : (
+              <Pressable onPress={(e) => onTap(e.nativeEvent.locationX)}>
+                {pageImage(item, width, width * (ratios[item] ?? 1.45), (r) => setRatios((cur) => (cur[item] === r ? cur : { ...cur, [item]: r })))}
+              </Pressable>
+            )
+          }
+        />
       ) : (
         <FlatList
+          key="page"
           ref={list}
-          data={pages}
+          data={items}
           horizontal
           pagingEnabled
           inverted={prefs.rtl}
@@ -386,43 +501,36 @@ function ComicReader({ book, prefs, change, restart }: { book: Ebook; prefs: Pre
           windowSize={5}
           initialNumToRender={3}
           keyExtractor={(i) => String(i)}
-          renderItem={({ item }) => (
-            <ScrollView
-              style={{ width, height }}
-              contentContainerStyle={{ width, height }}
-              maximumZoomScale={3}
-              minimumZoomScale={1}
-              centerContent
-              showsHorizontalScrollIndicator={false}
-              showsVerticalScrollIndicator={false}>
-              <Pressable
-                onPress={() => {
-                  // Bords : page précédente / suivante ; milieu : barres
-                  setUi((v) => !v);
-                }}
-                style={{ width, height }}>
-                <Image
-                  source={{ uri: fileUrl(settings, book, `page/${item}`) ?? undefined }}
-                  style={{ width, height }}
-                  contentFit="contain"
-                  cachePolicy="disk"
-                  recyclingKey={`${book.id}-${item}`}
-                />
-              </Pressable>
-            </ScrollView>
-          )}
+          renderItem={({ item }) =>
+            item >= count ? (
+              endCard
+            ) : (
+              <ScrollView
+                style={{ width, height }}
+                contentContainerStyle={{ width, height }}
+                maximumZoomScale={3}
+                minimumZoomScale={1}
+                centerContent
+                showsHorizontalScrollIndicator={false}
+                showsVerticalScrollIndicator={false}>
+                <Pressable onPress={(e) => onTap(e.nativeEvent.locationX)} style={{ width, height }}>
+                  {pageImage(item, width, height)}
+                </Pressable>
+              </ScrollView>
+            )
+          }
         />
       )}
-      <Chrome show={ui} dark title={book.title} sub={count ? `Page ${page + 1} / ${count}` : undefined} onSettings={() => setSheet(true)}>
+      <Chrome show={ui} dark title={book.title} sub={count ? `Page ${Math.min(page + 1, count)} / ${count}` : undefined} onSettings={() => setSheet(true)}>
         {count ? (
           <View style={styles.bottomRow}>
-            <Pressable onPress={() => (tap(), goPage(prefs.rtl ? page + 1 : page - 1))} style={styles.navBtn}>
+            <Pressable onPress={() => (tap(), goPage(prefs.rtl && prefs.mode === 'page' ? page + 1 : page - 1))} style={styles.navBtn} accessibilityLabel="Page précédente">
               <Ionicons name="chevron-back" size={20} color="#fff" />
             </Pressable>
             <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', marginHorizontal: 8, overflow: 'hidden' }}>
-              <View style={{ width: `${((page + 1) / count) * 100}%`, height: '100%', backgroundColor: '#fff', alignSelf: prefs.rtl ? 'flex-end' : 'flex-start' }} />
+              <View style={{ width: `${((page + 1) / count) * 100}%`, height: '100%', backgroundColor: '#fff', alignSelf: prefs.rtl && prefs.mode === 'page' ? 'flex-end' : 'flex-start' }} />
             </View>
-            <Pressable onPress={() => (tap(), goPage(prefs.rtl ? page - 1 : page + 1))} style={styles.navBtn}>
+            <Pressable onPress={() => (tap(), goPage(prefs.rtl && prefs.mode === 'page' ? page - 1 : page + 1))} style={styles.navBtn} accessibilityLabel="Page suivante">
               <Ionicons name="chevron-forward" size={20} color="#fff" />
             </Pressable>
           </View>
@@ -484,6 +592,7 @@ const styles = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingVertical: 8 },
   barTitle: { fontSize: 15, fontWeight: '700' },
   barSub: { fontSize: 12, opacity: 0.65, marginTop: 1 },
+  nextBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 22, minHeight: 48, marginTop: 6 },
   bottomRow: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   navBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 6 },
   navText: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
