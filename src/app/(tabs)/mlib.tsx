@@ -1,17 +1,19 @@
 // Lumio Musique → Bibliothèque : Albums, Artistes, Playlists, Favoris (onglets en haut), tri des albums, filtre.
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AlbumTile, ArtistTile, MUSIC_BG, MusicEmpty, TrackRow } from '@/components/music-ui';
 import { ScreenTitle, SegChip } from '@/components/ui';
 import { C, TAB_SPACE } from '@/constants/theme';
+import { SECONDARY } from '@/constants/type';
 import { musicApi, type MusicItem } from '@/lib/music';
 import { currentTrack, playTracks, useMusic } from '@/lib/music-player';
+import { offlineSize, offlineTracks, useOffline } from '@/lib/music-offline';
 import { useSettings } from '@/lib/settings';
 
-type Tab = 'albums' | 'artists' | 'playlists' | 'favorites';
+type Tab = 'albums' | 'artists' | 'playlists' | 'favorites' | 'offline';
 type Sort = 'SortName' | 'DateCreated' | 'ProductionYear';
 const norm = (v: string) => v.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
@@ -25,6 +27,7 @@ export default function MusicLibrary() {
   const [data, setData] = useState<Partial<Record<Tab, MusicItem[]>>>({});
   const [err, setErr] = useState<string | null>(null);
   const [, bump] = useState(0);
+  const off = useOffline();
   const { width } = useWindowDimensions();
   const cols = width > 700 ? 5 : width > 500 ? 4 : 2;
   const size = Math.floor((Math.min(width, 1100) - 32 - (cols - 1) * 14) / cols);
@@ -34,7 +37,7 @@ export default function MusicLibrary() {
   }, [params.tab]);
 
   const load = (t: Tab, force = false) => {
-    if (!s.jellyfin || (!force && data[t] && t !== 'albums')) return;
+    if (t === 'offline' || !s.jellyfin || (!force && data[t] && t !== 'albums')) return;
     setErr(null);
     const p = t === 'albums' ? musicApi.albums(s, sort) : t === 'artists' ? musicApi.artists(s) : t === 'playlists' ? musicApi.playlists(s) : musicApi.favorites(s);
     p.then((l) => setData((d) => ({ ...d, [t]: l }))).catch((e) => setErr(String(e?.message ?? e)));
@@ -43,11 +46,13 @@ export default function MusicLibrary() {
   useEffect(() => load(tab), [tab, sort, s.jellyfin?.token]);
 
   const list = useMemo(() => {
-    const l = data[tab] ?? [];
+    const l = tab === 'offline' ? offlineTracks() : (data[tab] ?? []);
     if (!q.trim()) return l;
     const w = norm(q.trim());
     return l.filter((x) => norm(`${x.Name} ${x.AlbumArtist ?? ''} ${x.Artists?.join(' ') ?? ''}`).includes(w));
-  }, [data, tab, q]);
+    // off : la liste des titres téléchargés change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, tab, q, off.files]);
 
   const header = (
     <View>
@@ -57,6 +62,7 @@ export default function MusicLibrary() {
         <SegChip label="Artistes" on={tab === 'artists'} onPress={() => setTab('artists')} />
         <SegChip label="Playlists" on={tab === 'playlists'} onPress={() => setTab('playlists')} />
         <SegChip label="Favoris" icon="heart" on={tab === 'favorites'} onPress={() => setTab('favorites')} />
+        <SegChip label="Téléchargés" icon="arrow-down-circle" on={tab === 'offline'} onPress={() => setTab('offline')} />
       </ScrollView>
       <View style={styles.searchRow}>
         <TextInput
@@ -82,7 +88,9 @@ export default function MusicLibrary() {
   );
 
   const bottom = TAB_SPACE + (currentTrack(m) ? 70 : 0);
-  const empty = err ? (
+  const empty = tab === 'offline' ? (
+    <MusicEmpty icon="arrow-down-circle-outline" text="Rien de téléchargé. Sur un album ou une playlist, appuie sur ⬇︎ pour l'écouter hors ligne." />
+  ) : err ? (
     <MusicEmpty icon="alert-circle-outline" text={err} />
   ) : !data[tab] ? (
     <MusicEmpty icon="hourglass-outline" text="Chargement…" />
@@ -92,17 +100,26 @@ export default function MusicLibrary() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: MUSIC_BG }} edges={['top']}>
-      {tab === 'favorites' ? (
+      {tab === 'favorites' || tab === 'offline' ? (
         <FlatList
           key="tracks"
           data={list}
           keyExtractor={(t) => t.Id}
-          ListHeaderComponent={header}
+          ListHeaderComponent={
+            <>
+              {header}
+              {tab === 'offline' && list.length ? (
+                <Text style={{ color: SECONDARY, paddingHorizontal: 16, marginBottom: 8 }}>
+                  {list.length} titres sur le téléphone · {Math.round(offlineSize() / 1e6)} Mo
+                </Text>
+              ) : null}
+            </>
+          }
           ListEmptyComponent={empty}
           contentContainerStyle={{ paddingBottom: bottom }}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => load(tab, true)} tintColor={C.text} />}
           renderItem={({ item, index }) => (
-            <TrackRow s={s} t={item} showArt onChange={() => bump((n) => n + 1)} onPress={() => playTracks(s, list, index, { shuffle: false, from: 'Favoris' })} />
+            <TrackRow s={s} t={item} showArt onChange={() => bump((n) => n + 1)} onPress={() => playTracks(s, list, index, { shuffle: false, from: tab === 'offline' ? 'Téléchargés' : 'Favoris' })} />
           )}
         />
       ) : (

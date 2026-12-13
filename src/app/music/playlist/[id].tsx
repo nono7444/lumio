@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 
 import { DetailHead, DetailShell } from '@/components/music-detail';
 import { MusicEmpty, PlayButtons, TrackRow } from '@/components/music-ui';
-import { fmtDur, musicApi, type MusicItem } from '@/lib/music';
+import { artColors, fmtDur, musicApi, type MusicItem } from '@/lib/music';
 import { currentTrack, playTracks, useMusic } from '@/lib/music-player';
 import { useSettings } from '@/lib/settings';
 
@@ -37,8 +37,14 @@ export default function Playlist() {
           <ActivityIndicator color="#fff" style={{ marginTop: 160 }} />
         ) : (
           <>
-            <DetailHead s={s} item={pl} kicker="Playlist" sub={`${tracks.length} titres${total ? ` · ${fmtDur(total)}` : ''}`} />
-            <PlayButtons onPlay={() => playTracks(s, tracks, 0, { shuffle: false, from })} onShuffle={() => playTracks(s, tracks, 0, { shuffle: true, from })} />
+            <DetailHead s={s} item={pl} kicker="Playlist" meta={`${tracks.length} titres${total ? ` · ${fmtDur(total)}` : ''}`} />
+            <PlayButtons
+              s={s}
+              tracks={tracks}
+              accent={artColors(pl)?.accent}
+              onPlay={() => playTracks(s, tracks, 0, { shuffle: false, from })}
+              onShuffle={() => playTracks(s, tracks, 0, { shuffle: true, from })}
+            />
             <View style={{ marginTop: 14 }}>
               {tracks.map((t, i) => (
                 <TrackRow key={`${t.Id}-${i}`} s={s} t={t} showArt onChange={() => bump((n) => n + 1)} onPress={() => playTracks(s, tracks, i, { shuffle: false, from })} />

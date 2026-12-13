@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-
 
 import { DetailHead, DetailShell } from '@/components/music-detail';
 import { AlbumTile, MusicEmpty, MusicRow, PlayButtons, TrackRow } from '@/components/music-ui';
-import { musicApi, type MusicItem } from '@/lib/music';
+import { artColors, musicApi, type MusicItem } from '@/lib/music';
 import { currentTrack, playTracks, useMusic } from '@/lib/music-player';
 import { useSettings } from '@/lib/settings';
 
@@ -44,8 +44,8 @@ export default function Artist() {
           <ActivityIndicator color="#fff" style={{ marginTop: 160 }} />
         ) : (
           <>
-            <DetailHead s={s} item={{ ...artist, Type: 'MusicArtist' }} kicker="Artiste" sub={`${albums.length} album${albums.length > 1 ? 's' : ''}`} round />
-            <PlayButtons onPlay={radio} onShuffle={shuffleAll} playLabel="Radio" playIcon="radio" />
+            <DetailHead s={s} item={{ ...artist, Type: 'MusicArtist' }} kicker="Artiste" meta={`${albums.length} album${albums.length > 1 ? 's' : ''}`} round />
+            <PlayButtons onPlay={radio} onShuffle={shuffleAll} playLabel="Radio" playIcon="radio" accent={artColors(artist)?.accent} />
             {top.length ? (
               <MusicRow title="Titres populaires">
                 {top.slice(0, 5).map((t, i) => (

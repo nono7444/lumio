@@ -12,6 +12,7 @@ import { C } from '@/constants/theme';
 import { SECONDARY, T } from '@/constants/type';
 import { artistsOf, fmtDur, musicApi, musicImage, type MusicItem } from '@/lib/music';
 import { currentTrack, enqueue, musicState, next, playTracks, toggle, useMusic } from '@/lib/music-player';
+import { downloadTracks, isOffline as musicStateOffline, removeOffline, useOffline } from '@/lib/music-offline';
 import type { Settings } from '@/lib/settings';
 
 export const MUSIC_BG = '#0f0f13';
@@ -102,6 +103,9 @@ export function trackMenu(s: Settings, t: MusicItem, onChange?: () => void) {
         onChange?.();
       }),
     },
+    musicStateOffline(t.Id)
+      ? { label: 'Supprimer du téléphone', run: () => void removeOffline([t.Id]) }
+      : { label: 'Télécharger (hors ligne)', run: () => void downloadTracks(s, [t]) },
     { label: 'Radio de ce titre', run: () => musicApi.instantMix(s, t.Id).then((l) => playTracks(s, [t, ...l.filter((x) => x.Id !== t.Id)], 0, { shuffle: false, from: `Radio · ${t.Name}` })) },
     ...(t.AlbumId ? [{ label: "Voir l'album", run: () => router.push({ pathname: '/music/album/[id]', params: { id: t.AlbumId! } }) }] : []),
     ...(artist ? [{ label: "Voir l'artiste", run: () => router.push({ pathname: '/music/artist/[id]', params: { id: artist.Id } }) }] : []),
@@ -133,7 +137,10 @@ export function TrackRow({
   onChange?: () => void;
 }) {
   const m = useMusic();
+  const off = useOffline();
   const cur = currentTrack(m)?.Id === t.Id;
+  const saved = Boolean(off.files[t.Id]);
+  const loading = off.current === t.Id;
   return (
     <Pressable onPress={() => (tap(), onPress())} onLongPress={() => (tap(), trackMenu(s, t, onChange))} style={styles.track} accessibilityRole="button" accessibilityLabel={`${t.Name}, ${artistsOf(t)}`}>
       {showArt ? (
@@ -152,6 +159,7 @@ export function TrackRow({
           {artistsOf(t)}
         </Text>
       </View>
+      {loading ? <ActivityIndicator size="small" color={SECONDARY} /> : saved ? <Ionicons name="arrow-down-circle" size={16} color={MUSIC_ACCENT} accessibilityLabel="Téléchargé" /> : null}
       <Text style={{ color: SECONDARY, fontSize: 13 }}>{fmtDur(t.RunTimeTicks)}</Text>
       <Pressable onPress={() => (tap(), trackMenu(s, t, onChange))} hitSlop={10} accessibilityLabel={`Options de ${t.Name}`} style={{ paddingLeft: 4, minHeight: 44, justifyContent: 'center' }}>
         <Ionicons name="ellipsis-horizontal" size={18} color={SECONDARY} />
@@ -160,18 +168,60 @@ export function TrackRow({
   );
 }
 
-/** Boutons « Lecture » et « Aléatoire » en haut d'un album, d'une playlist, d'un artiste. */
-export function PlayButtons({ onPlay, onShuffle, playLabel = 'Lecture', playIcon = 'play' }: { onPlay: () => void; onShuffle: () => void; playLabel?: string; playIcon?: keyof typeof Ionicons.glyphMap }) {
+/** Boutons façon Finamp : Lecture (couleur de la pochette), Aléatoire, et Télécharger tout (hors ligne). */
+export function PlayButtons({
+  onPlay,
+  onShuffle,
+  playLabel = 'Lecture',
+  playIcon = 'play',
+  accent = MUSIC_ACCENT,
+  s,
+  tracks,
+}: {
+  onPlay: () => void;
+  onShuffle: () => void;
+  playLabel?: string;
+  playIcon?: keyof typeof Ionicons.glyphMap;
+  accent?: string;
+  s?: Settings;
+  tracks?: MusicItem[] | null;
+}) {
+  const off = useOffline();
+  const all = tracks?.length ? tracks.every((t) => off.files[t.Id]) : false;
+  const busy = tracks?.some((t) => off.current === t.Id || off.queue.includes(t.Id));
+  const done = tracks?.filter((t) => off.files[t.Id]).length ?? 0;
+  const dl = () => {
+    if (!s || !tracks?.length) return;
+    if (all)
+      Alert.alert('Supprimer du téléphone ?', `${tracks.length} titres ne seront plus disponibles hors ligne.`, [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Supprimer', style: 'destructive', onPress: () => void removeOffline(tracks.map((t) => t.Id)) },
+      ]);
+    else downloadTracks(s, tracks);
+  };
   return (
-    <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, marginTop: 16 }}>
-      <Pressable onPress={() => (tap(), onPlay())} style={[styles.bigBtn, { backgroundColor: MUSIC_ACCENT }]} accessibilityRole="button">
-        <Ionicons name={playIcon} size={18} color="#fff" />
-        <Text style={styles.bigBtnText}>{playLabel}</Text>
+    <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginTop: 16 }}>
+      <Pressable onPress={() => (tap(), onPlay())} style={[styles.bigBtn, { backgroundColor: accent }]} accessibilityRole="button">
+        <Ionicons name={playIcon} size={18} color="#000" />
+        <Text style={[styles.bigBtnText, { color: '#000' }]}>{playLabel}</Text>
       </Pressable>
       <Pressable onPress={() => (tap(), onShuffle())} style={[styles.bigBtn, { backgroundColor: 'rgba(255,255,255,0.12)' }]} accessibilityRole="button">
         <Ionicons name="shuffle" size={18} color="#fff" />
         <Text style={styles.bigBtnText}>Aléatoire</Text>
       </Pressable>
+      {s && tracks?.length ? (
+        <Pressable
+          onPress={() => (tap(), dl())}
+          style={[styles.roundBtn, all && { backgroundColor: accent }]}
+          accessibilityRole="button"
+          accessibilityLabel={all ? 'Supprimer du téléphone' : 'Télécharger pour écouter hors ligne'}>
+          {busy ? (
+            <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{done}/{tracks.length}</Text>
+          ) : (
+            <Ionicons name={all ? 'checkmark' : 'arrow-down'} size={20} color={all ? '#000' : '#fff'} />
+          )}
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -220,6 +270,7 @@ const styles = StyleSheet.create({
   track: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 58 },
   bigBtn: { flex: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', minHeight: 46, borderRadius: 12 },
   bigBtnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  roundBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   miniWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 14 },
   mini: {
     width: '100%',

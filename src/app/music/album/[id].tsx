@@ -6,7 +6,7 @@ import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { DetailHead, DetailShell } from '@/components/music-detail';
 import { MusicEmpty, PlayButtons, TrackRow } from '@/components/music-ui';
 import { SECONDARY } from '@/constants/type';
-import { artistsOf, fmtDur, musicApi, type MusicItem } from '@/lib/music';
+import { artColors, artistsOf, fmtDur, musicApi, type MusicItem } from '@/lib/music';
 import { currentTrack, playTracks, useMusic } from '@/lib/music-player';
 import { useSettings } from '@/lib/settings';
 
@@ -39,8 +39,20 @@ export default function Album() {
           <ActivityIndicator color="#fff" style={{ marginTop: 160 }} />
         ) : (
           <>
-            <DetailHead s={s} item={album} kicker="Album" sub={[artistsOf(album), album.ProductionYear].filter(Boolean).join(' · ')} />
-            <PlayButtons onPlay={() => playTracks(s, tracks, 0, { shuffle: false, from })} onShuffle={() => playTracks(s, tracks, 0, { shuffle: true, from })} />
+            <DetailHead
+              s={s}
+              item={album}
+              kicker="Album"
+              sub={artistsOf(album)}
+              meta={[album.ProductionYear, `${tracks.length} titres`, total ? fmtDur(total) : null].filter(Boolean).join(' · ')}
+            />
+            <PlayButtons
+              s={s}
+              tracks={tracks}
+              accent={artColors(album)?.accent}
+              onPlay={() => playTracks(s, tracks, 0, { shuffle: false, from })}
+              onShuffle={() => playTracks(s, tracks, 0, { shuffle: true, from })}
+            />
             <View style={{ marginTop: 14 }}>
               {tracks.map((t, i) => {
                 const disc = t.ParentIndexNumber ?? 1;
@@ -53,9 +65,6 @@ export default function Album() {
                 );
               })}
             </View>
-            <Text style={{ color: SECONDARY, fontSize: 13, paddingHorizontal: 16, marginTop: 16 }}>
-              {tracks.length} titres{total ? ` · ${fmtDur(total)}` : ''}
-            </Text>
           </>
         )}
       </ScrollView>

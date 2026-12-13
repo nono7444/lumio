@@ -23,6 +23,7 @@ export type MusicItem = {
   ChildCount?: number;
   ImageTags?: { Primary?: string };
   AlbumPrimaryImageTag?: string;
+  ImageBlurHashes?: { Primary?: Record<string, string> };
   UserData?: { IsFavorite?: boolean; PlayCount?: number; LastPlayedDate?: string };
 };
 
@@ -54,6 +55,41 @@ export function musicStreamUrl(s: Settings, id: string) {
   });
   return `${j.url}/Audio/${id}/universal?${q.toString()}`;
 }
+
+// ——— Couleur de la pochette (comme Finamp) : la couleur moyenne du BlurHash que donne Jellyfin ———
+const B83 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~';
+function avgColor(hash: string): [number, number, number] | null {
+  if (!hash || hash.length < 6) return null;
+  let v = 0;
+  for (const c of hash.slice(2, 6)) {
+    const i = B83.indexOf(c);
+    if (i < 0) return null;
+    v = v * 83 + i;
+  }
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+function hsl([r, g, b]: [number, number, number]) {
+  const R = r / 255, G = g / 255, Bb = b / 255;
+  const mx = Math.max(R, G, Bb), mn = Math.min(R, G, Bb);
+  const l = (mx + mn) / 2;
+  const d = mx - mn;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d) h = mx === R ? ((G - Bb) / d) % 6 : mx === G ? (Bb - R) / d + 2 : (R - G) / d + 4;
+  return [(h * 60 + 360) % 360, sat, l] as const;
+}
+/** Teinte de la pochette : vive pour les boutons, sombre pour le fond. Null si Jellyfin n'a pas de BlurHash. */
+export function artColors(it: MusicItem | null | undefined) {
+  const hashes = it?.ImageBlurHashes?.Primary;
+  const hash = hashes && (Object.values(hashes)[0] as string | undefined);
+  const c = hash ? avgColor(hash) : null;
+  if (!c) return null;
+  const [h, sat] = hsl(c);
+  const s2 = Math.round(Math.max(0.5, Math.min(0.85, sat + 0.25)) * 100);
+  return { accent: `hsl(${Math.round(h)}, ${s2}%, 62%)`, deep: `hsl(${Math.round(h)}, ${Math.round(s2 * 0.6)}%, 16%)`, mid: `hsl(${Math.round(h)}, ${Math.round(s2 * 0.6)}%, 28%)` };
+}
+
+export type LyricLine = { Text: string; Start?: number };
 
 export const artistsOf = (it: MusicItem) => it.AlbumArtist || it.Artists?.join(', ') || it.ArtistItems?.map((a) => a.Name).join(', ') || '';
 export const fmtDur = (ticks?: number) => {
@@ -180,6 +216,15 @@ export const musicApi = {
   setFavorite: (s: Settings, id: string, on: boolean) => {
     const { j, post, del } = api(s);
     return on ? post(`/Users/${j.userId}/FavoriteItems/${id}`) : del(`/Users/${j.userId}/FavoriteItems/${id}`);
+  },
+  /** Paroles (Jellyfin 10.9+) : synchronisées (Start en ticks) ou simples. Null s'il n'y en a pas. */
+  lyrics: async (s: Settings, id: string) => {
+    try {
+      const r = await api(s).get<{ Lyrics?: LyricLine[] }>(`/Audio/${id}/Lyrics`);
+      return r?.Lyrics?.length ? r.Lyrics : null;
+    } catch {
+      return null;
+    }
   },
   /** Lecture signalée à Jellyfin (historique, « écouté récemment », compteur) */
   reportStart: (s: Settings, id: string) => api(s).post('/Sessions/Playing', { ItemId: id, CanSeek: true, PlayMethod: 'DirectStream' }).catch(() => {}),
