@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
@@ -139,26 +139,36 @@ export default function EbookCoverScreen() {
 // Repère l'image ouverte en grand dans Google Images (la vraie image, pas la vignette Google) et l'envoie à l'appli
 const PICK_JS = `
 (function(){
+  if(window.__lumioPick)return;window.__lumioPick=1;
   var last='';
+  function vis(r){var vh=window.innerHeight,vw=window.innerWidth;return r.width>60&&r.bottom>0&&r.top<vh&&r.right>0&&r.left<vw;}
   function scan(){
-    var best=null,area=0,vh=window.innerHeight,vw=window.innerWidth;
-    var imgs=document.images;
+    // 1) la vraie image ouverte en grand (site d'origine)
+    var best=null,area=0,thumb=null,tArea=0,imgs=document.images;
     for(var i=0;i<imgs.length;i++){
       var im=imgs[i],src=im.currentSrc||im.src||'';
-      if(!/^https?:/.test(src)||/gstatic\.com|google\.|googleusercontent|\/favicon/.test(src))continue;
-      if(im.naturalWidth<200||im.naturalHeight<200)continue;
-      var r=im.getBoundingClientRect();
-      if(r.bottom<0||r.top>vh||r.right<0||r.left>vw)continue;
-      var a=r.width*r.height;if(a>area){area=a;best=src;}
+      if(!/^https?:/.test(src))continue;
+      var r=im.getBoundingClientRect();if(!vis(r))continue;
+      var a=r.width*r.height;
+      if(/encrypted-tbn|gstatic\\.com\\/images\\?/.test(src)){if(a>tArea&&r.width>window.innerWidth*0.5){tArea=a;thumb=src;}continue;}
+      if(/google\\.|gstatic\\.com|\\/favicon|logo/.test(src))continue;
+      if(im.naturalWidth&&im.naturalWidth<150)continue;
+      if(a>area){area=a;best=src;}
     }
-    if(best&&best!==last){last=best;window.ReactNativeWebView.postMessage(best);}
+    // 2) lien « imgurl= » de l'aperçu (ancienne page Google)
+    if(!best){var as=document.querySelectorAll('a[href*="imgurl="]');for(var k=0;k<as.length;k++){var m=as[k].href.match(/[?&]imgurl=([^&]+)/);if(m&&vis(as[k].getBoundingClientRect())){best=decodeURIComponent(m[1]);break;}}}
+    // 3) sinon la vignette Google en grand (moins nette, mais c'est la bonne image)
+    var pick=best||thumb;
+    if(pick&&pick!==last){last=pick;window.ReactNativeWebView.postMessage(JSON.stringify({u:pick,hd:!!best}));}
   }
-  setInterval(scan,700);
+  setInterval(scan,600);
+  document.addEventListener('touchend',function(){setTimeout(scan,400);setTimeout(scan,1200);},true);
 })();true;`;
 
 function GoogleImages({ visible, query, saving, onClose, onPick }: { visible: boolean; query: string; saving: boolean; onClose: () => void; onPick: (url: string) => void }) {
   const insets = useSafeAreaInsets();
-  const [found, setFound] = useState<string | null>(null);
+  const [found, setFound] = useState<{ u: string; hd: boolean } | null>(null);
+  const web = useRef<WebView>(null);
   useEffect(() => {
     if (visible) setFound(null);
   }, [visible]);
@@ -176,17 +186,24 @@ function GoogleImages({ visible, query, saving, onClose, onPick }: { visible: bo
         {visible ? (
           <WebView
             source={{ uri: url }}
+            ref={web}
             injectedJavaScript={PICK_JS}
-            onMessage={(e: WebViewMessageEvent) => setFound(e.nativeEvent.data)}
+            onLoadEnd={() => web.current?.injectJavaScript(PICK_JS)}
+            onMessage={(e: WebViewMessageEvent) => {
+              try {
+                setFound(JSON.parse(e.nativeEvent.data));
+              } catch {}
+            }}
             setSupportMultipleWindows={false}
             style={{ flex: 1, backgroundColor: C.bg }}
           />
         ) : null}
         {found ? (
           <View style={[styles.gPick, { paddingBottom: insets.bottom + 12 }]}>
-            <Image source={{ uri: found }} style={{ width: 52, height: 78, borderRadius: 6 }} contentFit="cover" />
-            <View style={{ flex: 1 }}>
-              <Button title="Utiliser cette image" icon="checkmark" loading={saving} onPress={() => (tap(), onPick(found))} />
+            <Image source={{ uri: found.u }} style={{ width: 52, height: 78, borderRadius: 6 }} contentFit="cover" />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Button title="Utiliser cette image" icon="checkmark" loading={saving} onPress={() => (tap(), onPick(found.u))} />
+              {!found.hd ? <Text style={[styles.hint, { marginVertical: 0, paddingHorizontal: 0 }]}>Aperçu Google (un peu moins net)</Text> : null}
             </View>
           </View>
         ) : null}
