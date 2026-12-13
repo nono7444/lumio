@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.226.0';
+const VERSION = '3.227.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5599,8 +5599,22 @@ function bookTitleInFolder(title, rel, kind) {
   const folder = segs[0];
   if (!folder) return title;
   const ser = bookSeries(title, true);
-  if (!ser || bookNorm(ser.name) === bookNorm(folder) || !sameSeries(folder, ser.name)) return title;
+  if (!ser || bookNorm(ser.name) === bookNorm(folder) || !(sameSeries(folder, ser.name) || moreSpecificSeries(folder, ser.name))) return title;
   return `${folder} T${String(ser.index).padStart(2, '0')}`;
+}
+/** Nom de série d'un dossier de téléchargement (« Dragon Ball SD - Tomes 1-6 [Team] » → « Dragon Ball SD »). */
+function downloadSeriesName(dir) {
+  const t = bookTitle(dir);
+  const ser = bookSeries(t, true);
+  const n = (ser ? ser.name : t.replace(/\s*\b(T\d{1,4}\b.*|tomes?\b.*|int[ée]grale?\b.*)$/i, '')).replace(/[\s,:-]+$/, '').trim();
+  return n.length >= 2 ? n : null;
+}
+/** « Dragon Ball en couleurs » est une édition plus précise de « Dragon Ball » (mais pas « Dragon Ball - Tome »). */
+function moreSpecificSeries(specific, general) {
+  const a = bookNorm(specific);
+  const b = bookNorm(general);
+  if (!a || !b || a === b || !a.startsWith(b + ' ')) return false;
+  return !/^(t(ome)?s?|vol(ume)?s?|int[ée]grale?|integral|cbz|cbr|fr|french|vf)\b/.test(a.slice(b.length + 1));
 }
 /** Joli nom de dossier pour une série */
 function seriesFolderName(name) {
@@ -5646,12 +5660,12 @@ async function bookFolderize(full) {
       if (!kind || kind === 'audio' || file.endsWith('.part')) continue;
       const nm = path.basename(file);
       // Série d'après le nom du fichier, sinon d'après le dossier de téléchargement
-      const ser = bookSeries(bookTitle(nm), kind === 'bd') || (from ? bookSeries(bookTitle(path.basename(from)), true) : null);
-      let seriesName = ser && ser.name;
-      if (!seriesName && from) {
-        const cleaned = bookTitle(path.basename(from)).replace(/\s*\b(T\d{1,4}|tomes?\b.*)$/i, '').trim();
-        if (cleaned.length >= 2) seriesName = cleaned;
-      }
+      const ser = bookSeries(bookTitle(nm), kind === 'bd');
+      const fromName = from ? downloadSeriesName(path.basename(from)) : null;
+      let seriesName = (ser && ser.name) || fromName;
+      // Édition précise d'après le dossier de téléchargement : « Dragon Ball en couleurs », « Dragon Ball Super »…
+      // (des tomes nommés « Dragon Ball T03 » ne doivent pas rejoindre la série classique)
+      if (ser && fromName && moreSpecificSeries(fromName, ser.name)) seriesName = fromName;
       if (!seriesName || bookNorm(seriesName).length < 2) continue;
       let folder = findFolder(seriesName);
       if (!folder) {

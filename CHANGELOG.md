@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.227 : les éditions d'une même série ne se mélangent plus (Dragon Ball, Dragon Ball Super, Dragon Ball en couleurs, Dragon Ball SD…) : le rangement garde l'édition indiquée par le dossier téléchargé.
+
 ## 1.0.284 — 12 décembre 2026
 
 - Livres et Livres audio : la bibliothèque est gardée sur le téléphone — l'onglet s'affiche tout de suite avec la dernière liste connue, puis se met à jour en arrière-plan, sans écran de chargement.
