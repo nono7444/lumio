@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.235.0';
+const VERSION = '3.236.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7350,13 +7350,44 @@ setInterval(() => audioPendingTick().catch(() => {}), 60_000);
 // ——— Lumio Musique : chercher un album et le télécharger dans le dossier Musique de Jellyfin (admin) ———
 const musicTokens = new Map(); // job → jeton Jellyfin de l'admin (pour relire la bibliothèque à la fin), en mémoire seulement
 const musicJobs = [];
+/** Disque de la musique : celui réglé, sinon jellyfin3 (le plus grand), sinon le premier. */
 function musicDir() {
   const m = config.music || {};
   const d = disks();
   if (!d.length) return null;
-  const root = m.root && d.some((x) => x.name === m.root) ? m.root : d[0].name;
+  const j3 = d.find((x) => /jellyfin3/i.test(x.name) || /jellyfin3/i.test(x.dir));
+  const root = m.root && d.some((x) => x.name === m.root) ? m.root : (j3 || d[0]).name;
   return { root, folder: m.root ? m.folder || 'Musique' : 'Musique' };
 }
+/** Une fois : un dossier « Musique » déjà rangé sur un autre disque est déplacé sur celui de la musique (jellyfin3). */
+async function musicMoveOnce() {
+  if ((config.music || {}).moved) return;
+  const dir = musicDir();
+  if (!dir) return;
+  const dest = safePath(dir.root, dir.folder).full;
+  let moved = 0;
+  for (const d of disks()) {
+    if (d.name === dir.root) continue;
+    const src = path.join(d.dir, 'Musique');
+    if (!fs.existsSync(src)) continue;
+    const walk = async (from, rel) => {
+      for (const e of await fs.promises.readdir(from, { withFileTypes: true }).catch(() => [])) {
+        const f = path.join(from, e.name);
+        if (e.isDirectory()) await walk(f, path.join(rel, e.name));
+        else if (e.isFile()) {
+          await moveFile(f, path.join(dest, rel, e.name));
+          moved++;
+        }
+      }
+    };
+    await walk(src, '');
+    await fs.promises.rm(src, { recursive: true, force: true }).catch(() => {});
+  }
+  config.music = { ...(config.music || {}), moved: true };
+  saveConfig();
+  if (moved) console.log(`Musique : ${moved} fichier(s) déplacé(s) vers ${dir.root}/${dir.folder}`);
+}
+setTimeout(() => musicMoveOnce().catch((e) => console.log(`Musique : déplacement impossible (${e.message})`)), 60_000);
 const MUSIC_FORMAT = (t) => (/\bflac\b|lossless|24.?bit|hi.?res/i.test(t) ? 'FLAC' : /\b320\b/.test(t) ? 'MP3 320' : /\bmp3\b/i.test(t) ? 'MP3' : /\baac\b|m4a/i.test(t) ? 'AAC' : '');
 async function musicRoutes(req, res, p, q, user) {
   if (!p.startsWith('/api/music')) return false;
