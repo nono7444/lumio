@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Musique : seulement le contenu des bibliothèques « Musique » de Jellyfin (plus d'artistes venus des autres bibliothèques) ; Artistes = artistes d'album.
 - Serveur 3.236 : la musique est rangée sur le disque jellyfin3 (dossier « Musique ») ; un dossier Musique déjà présent sur un autre disque y est déplacé une fois.
 ## 1.0.289 — 13 décembre 2026
 

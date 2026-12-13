@@ -64,6 +64,30 @@ export const fmtDur = (ticks?: number) => {
   return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`;
 };
 
+// Seulement les bibliothèques « Musique » (sinon Jellyfin mélange les artistes des autres bibliothèques)
+let libsCache: { key: string; ids: Promise<string[]> } | null = null;
+function musicLibIds(s: Settings) {
+  const key = `${s.jellyfin?.url}|${s.jellyfin?.userId}`;
+  if (!libsCache || libsCache.key !== key) {
+    const { j, get } = api(s);
+    const ids = get<{ Items: { Id: string; CollectionType?: string }[] }>(`/Users/${j.userId}/Views`).then((r) =>
+      r.Items.filter((v) => v.CollectionType === 'music').map((v) => v.Id)
+    );
+    ids.catch(() => (libsCache = null));
+    libsCache = { key, ids };
+  }
+  return libsCache.ids;
+}
+/** Même requête dans chaque bibliothèque Musique, résultats réunis (sans doublon). */
+async function inMusic(s: Settings, path: (parent: string) => string) {
+  const { get } = api(s);
+  const ids = await musicLibIds(s);
+  if (!ids.length) return [] as MusicItem[];
+  const lists = await Promise.all(ids.map((id) => get<List>(path(id)).then((r) => r.Items)));
+  const seen = new Set<string>();
+  return lists.flat().filter((x) => (seen.has(x.Id) ? false : (seen.add(x.Id), true)));
+}
+
 export const musicApi = {
   /** Bibliothèques « Musique » de Jellyfin */
   libraries: async (s: Settings) => {
@@ -73,35 +97,29 @@ export const musicApi = {
   },
   /** Titres écoutés récemment */
   recentTracks: (s: Settings, limit = 20) => {
-    const { j, get } = api(s);
-    return get<List>(
-      `/Users/${j.userId}/Items?IncludeItemTypes=Audio&Recursive=true&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Limit=${limit}&Fields=${FIELDS}&EnableImageTypes=Primary`
-    ).then((r) => r.Items);
+    const { j } = api(s);
+    return inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=Audio&Recursive=true&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Limit=${limit}&Fields=${FIELDS}&EnableImageTypes=Primary`);
   },
   /** Albums ajoutés récemment */
   latestAlbums: (s: Settings, limit = 24) => {
-    const { j, get } = api(s);
-    return get<List>(
-      `/Users/${j.userId}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=${limit}&Fields=${FIELDS}`
-    ).then((r) => r.Items);
+    const { j } = api(s);
+    return inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=${limit}&Fields=${FIELDS}`);
   },
   /** Les plus écoutés */
   mostPlayed: (s: Settings, limit = 20) => {
-    const { j, get } = api(s);
-    return get<List>(
-      `/Users/${j.userId}/Items?IncludeItemTypes=Audio&Recursive=true&Filters=IsPlayed&SortBy=PlayCount&SortOrder=Descending&Limit=${limit}&Fields=${FIELDS}`
-    ).then((r) => r.Items);
+    const { j } = api(s);
+    return inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=Audio&Recursive=true&Filters=IsPlayed&SortBy=PlayCount&SortOrder=Descending&Limit=${limit}&Fields=${FIELDS}`);
   },
   albums: (s: Settings, sort: 'SortName' | 'DateCreated' | 'ProductionYear' = 'SortName') => {
-    const { j, get } = api(s);
+    const { j } = api(s);
     const order = sort === 'SortName' ? 'Ascending' : 'Descending';
-    return get<List>(`/Users/${j.userId}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=${sort},SortName&SortOrder=${order}&Fields=${FIELDS}`).then(
-      (r) => r.Items
-    );
+    return inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=${sort},SortName&SortOrder=${order}&Fields=${FIELDS}`);
   },
-  artists: (s: Settings) => {
-    const { j, get } = api(s);
-    return get<List>(`/Artists/AlbumArtists?UserId=${j.userId}&SortBy=SortName&SortOrder=Ascending&Fields=${FIELDS}`).then((r) => r.Items);
+  /** Artistes d'album de la bibliothèque Musique (pas les invités d'un titre, ni ceux des autres bibliothèques) */
+  artists: async (s: Settings) => {
+    const { j } = api(s);
+    const l = await inMusic(s, (pid) => `/Artists/AlbumArtists?UserId=${j.userId}&ParentId=${pid}&SortBy=SortName&SortOrder=Ascending&Fields=${FIELDS}`);
+    return l.sort((a, b) => a.Name.localeCompare(b.Name, 'fr', { sensitivity: 'base' }));
   },
   playlists: (s: Settings) => {
     const { j, get } = api(s);
@@ -110,8 +128,8 @@ export const musicApi = {
     );
   },
   favorites: (s: Settings) => {
-    const { j, get } = api(s);
-    return get<List>(`/Users/${j.userId}/Items?IncludeItemTypes=Audio&Recursive=true&Filters=IsFavorite&SortBy=SortName&Fields=${FIELDS}`).then((r) => r.Items);
+    const { j } = api(s);
+    return inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=Audio&Recursive=true&Filters=IsFavorite&SortBy=SortName&Fields=${FIELDS}`);
   },
   item: (s: Settings, id: string) => {
     const { j, get } = api(s);
@@ -146,16 +164,16 @@ export const musicApi = {
     return get<List>(`/Items/${id}/InstantMix?UserId=${j.userId}&Limit=50&Fields=${FIELDS}`).then((r) => r.Items);
   },
   shuffleAll: (s: Settings, limit = 100) => {
-    const { j, get } = api(s);
-    return get<List>(`/Users/${j.userId}/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=Random&Limit=${limit}&Fields=${FIELDS}`).then((r) => r.Items);
+    const { j } = api(s);
+    return inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=Audio&Recursive=true&SortBy=Random&Limit=${limit}&Fields=${FIELDS}`);
   },
   search: async (s: Settings, q: string) => {
-    const { j, get } = api(s);
+    const { j } = api(s);
     const t = encodeURIComponent(q.trim());
     const [artists, albums, tracks] = await Promise.all([
-      get<List>(`/Artists?UserId=${j.userId}&SearchTerm=${t}&Limit=10&Fields=${FIELDS}`).then((r) => r.Items),
-      get<List>(`/Users/${j.userId}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&SearchTerm=${t}&Limit=20&Fields=${FIELDS}`).then((r) => r.Items),
-      get<List>(`/Users/${j.userId}/Items?IncludeItemTypes=Audio&Recursive=true&SearchTerm=${t}&Limit=30&Fields=${FIELDS}`).then((r) => r.Items),
+      inMusic(s, (pid) => `/Artists/AlbumArtists?UserId=${j.userId}&ParentId=${pid}&SearchTerm=${t}&Limit=10&Fields=${FIELDS}`),
+      inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=MusicAlbum&Recursive=true&SearchTerm=${t}&Limit=20&Fields=${FIELDS}`),
+      inMusic(s, (pid) => `/Users/${j.userId}/Items?ParentId=${pid}&IncludeItemTypes=Audio&Recursive=true&SearchTerm=${t}&Limit=30&Fields=${FIELDS}`),
     ]);
     return { artists, albums, tracks };
   },
