@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.290 — 14 décembre 2026
+
 - Serveur 3.237 : Musique → Télécharger cherche sur tous les sites (indexeurs de Lumio Auto, C411, Tr4ker, Wawacity) ; cache AllDebrid puis TorBox d'abord, sinon qBittorrent (ou AllDebrid pour un magnet / Wawacity).
 - Musique façon Finamp : couleurs tirées de la pochette (fond, bouton Lecture, barre de lecture), fiches album / playlist / artiste avec la pochette à gauche et les infos à droite, lecteur avec barre du bas Paroles · Télécharger · À suivre.
 - Musique : paroles synchronisées (Jellyfin 10.9+) — la ligne chantée en couleur, un appui sur une ligne y va.
@@ -13,6 +15,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 - Musique : enchaînement sans blanc entre deux titres (le suivant est préparé à l'avance).
 - Musique : seulement le contenu des bibliothèques « Musique » de Jellyfin (plus d'artistes venus des autres bibliothèques) ; Artistes = artistes d'album.
 - Serveur 3.236 : la musique est rangée sur le disque jellyfin3 (dossier « Musique ») ; un dossier Musique déjà présent sur un autre disque y est déplacé une fois.
+
 ## 1.0.289 — 13 décembre 2026
 
 - Nouvel univers **Musique** (menu des univers) : ta musique Jellyfin façon appli de streaming — Accueil (Mix aléatoire, Favoris, Écouté récemment, Ajouté récemment, Playlists, Tes plus écoutés), Bibliothèque (Albums triables, Artistes, Playlists, Favoris), Recherche ; fiches album / artiste (Radio, titres populaires) / playlist ; lecteur plein écran aux couleurs de la pochette avec aléatoire, répétition, favori et file « À suivre » ; mini-lecteur, lecture en arrière-plan et écran verrouillé. La musique et les livres audio ne jouent jamais en même temps.
