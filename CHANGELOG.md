@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.285 — 13 décembre 2026
+
 - Couverture d'un tome : bouton « Chercher sur Google Images » ; on touche une image pour l'ouvrir en grand, puis « Utiliser cette image » (rangée avec le tome).
 - Serveur 3.234 : les séries en parties (Dragon Ball Z - 1re partie … 8ème partie) forment une seule collection, tomes numérotés à la suite.
 - Serveur 3.233 : une couverture choisie à la main est rangée avec le tome, dans son dossier (« Dragon Ball T05.jpg » à côté de « Dragon Ball T05.cbz ») ; elle suit le tome quand il est déplacé.
