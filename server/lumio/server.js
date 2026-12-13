@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.233.0';
+const VERSION = '3.234.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5595,6 +5595,8 @@ function sameSeries(a, b) {
  *  du dossier : tous les tomes d'une série se regroupent en une seule collection dans l'appli. */
 function bookTitleInFolder(title, rel, kind) {
   if (kind !== 'bd') return title;
+  // Série en parties (« Dragon Ball Z - 1re partie T01 ») : numérotée à la suite plus loin (bookMergeParts)
+  if (PART_RE.test(String(title))) return title;
   const segs = String(rel).split('/').slice(0, -1).filter((x) => !BOOK_CATEGORY_DIR.test(x));
   const folder = segs[0];
   if (!folder) return title;
@@ -5777,8 +5779,39 @@ async function bookLibrary() {
           // BD / CBZ : « manga » ou « bd » (dossier, sinon série trouvée sur MangaDex)
           comic: BOOK_EXT[path.extname(f.name).toLowerCase()] === 'bd' ? comicKind(f.rel, info.title) : undefined,
         };
-      }),
+      })
+      .map((b, _, all) => bookMergeParts(b, all)),
   };
+}
+/** Séries en « parties » (Dragon Ball Z - 1re partie T01 … 8ème partie T06) : une seule collection, tomes numérotés à la suite.
+ *  Le décalage de chaque partie = nombre de tomes des parties d'avant (le plus grand numéro trouvé dans chacune). */
+const PART_RE = /^(.+?)\s*[-–:]\s*(\d{1,2})\s*(?:re|er|ère|e|ème|eme|nd|nde)?\s+partie\b.*?\bT(\d{1,3})\b/i;
+let partsMemo = { list: null, offsets: null };
+function bookMergeParts(b, all) {
+  if (b.format !== 'bd') return b;
+  const m = String(b.title).match(PART_RE);
+  if (!m) return b;
+  if (partsMemo.list !== all) {
+    // Plus grand tome de chaque partie, par série
+    const max = new Map();
+    for (const x of all) {
+      const k = x.format === 'bd' && String(x.title).match(PART_RE);
+      if (!k) continue;
+      const key = `${bookNorm(k[1])}|${Number(k[2])}`;
+      max.set(key, Math.max(max.get(key) || 0, Number(k[3])));
+    }
+    const offsets = new Map();
+    for (const key of max.keys()) {
+      const [ser, part] = key.split('|');
+      let off = 0;
+      for (let p = 1; p < Number(part); p++) off += max.get(`${ser}|${p}`) || 0;
+      offsets.set(key, off);
+    }
+    partsMemo = { list: all, offsets };
+  }
+  const off = partsMemo.offsets.get(`${bookNorm(m[1])}|${Number(m[2])}`) || 0;
+  const n = off + Number(m[3]);
+  return { ...b, title: `${m[1].trim()} T${String(n).padStart(2, '0')}` };
 }
 
 /** Couverture d'un livre : celle de l'EPUB, 1re planche d'un CBZ, sinon cherchée en ligne (gardée sur le serveur). */

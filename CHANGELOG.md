@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.234 : les séries en parties (Dragon Ball Z - 1re partie … 8ème partie) forment une seule collection, tomes numérotés à la suite.
 - Serveur 3.233 : une couverture choisie à la main est rangée avec le tome, dans son dossier (« Dragon Ball T05.jpg » à côté de « Dragon Ball T05.cbz ») ; elle suit le tome quand il est déplacé.
 - iPad : les pages des BD et mangas se tournent comme dans un livre (glisser ou appui sur les bords), avec la double page à l'horizontale (couverture seule, sens manga respecté).
 - Liseuse BD / mangas : mode défilement vertical (webtoon), appui sur les bords pour tourner la page, page de fin avec « Lire le tome suivant » (enchaînement automatique réglable).
