@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.238.0';
+const VERSION = '3.239.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5188,7 +5188,9 @@ function bookTitle(name) {
     .replace(/\.[a-z0-9]{2,4}$/i, '')
     .replace(/[._]+/g, ' ')
     // « V001 », « v12 » (scans) → « T01 », « T12 »
-    .replace(/(^|[\s\-[(])v(\d{1,4})\b/gi, (_, a, n) => `${a}T${String(Number(n)).padStart(2, '0')}`);
+    .replace(/(^|[\s\-[(])v(\d{1,4})\b/gi, (_, a, n) => `${a}T${String(Number(n)).padStart(2, '0')}`)
+    // « InstinctT01 » (numéro collé au titre) → « Instinct T01 »
+    .replace(/([a-zà-ÿ])(T\d{1,4})\b/g, '$1 $2');
   // Numéro du tome où qu'il soit dans le nom (« Black Clover 2016 FRENCH T33 … »)
   const tm = base.match(/\b(?:t(?:ome)?|vol(?:ume)?)\s*-?\s*(\d{1,4})\b/i);
   let t = base
@@ -5247,7 +5249,7 @@ function bookId(file) {
 /** Titre et auteur : ceux de l'EPUB, sinon « Auteur - Titre » du nom de fichier. */
 async function bookInfo(file, name, st) {
   const id = bookId(file);
-  const sig = `${st.size}-${Math.round(st.mtimeMs)}-v5`; // v5 : sans l'auteur / l'uploader entre parenthèses
+  const sig = `${st.size}-${Math.round(st.mtimeMs)}-v6`; // v6 : « InstinctT01 » séparé en « Instinct T01 »
   const c = booksState.meta[id];
   if (c && c.sig === sig) return c;
   let title = bookTitle(name);
