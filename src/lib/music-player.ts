@@ -45,7 +45,7 @@ let settingsRef: Settings | null = null;
 let lastReport = 0;
 let reported: string | null = null;
 
-const srcOf = (t: MusicItem) => localUri(t.Id) ?? (settingsRef ? musicStreamUrl(settingsRef, t.Id) : null);
+const srcOf = async (t: MusicItem) => localUri(t.Id) ?? (settingsRef ? await musicStreamUrl(settingsRef, t) : null);
 
 async function ensure() {
   if (player) return player;
@@ -86,6 +86,7 @@ function upcoming() {
   return state.repeat === 'all' && state.order.length ? 0 : null;
 }
 function dropNext() {
+  preloading = null;
   if (!nextP) return;
   try {
     nextP.p.remove();
@@ -97,16 +98,19 @@ function preload() {
   const u = upcoming();
   const t = u == null ? null : state.queue[state.order[u]];
   if (!t) return dropNext();
-  if (nextP?.id === t.Id) return;
+  if (nextP?.id === t.Id || preloading === t.Id) return;
   dropNext();
-  const uri = srcOf(t);
-  if (!uri) return;
-  try {
-    nextP = { p: createAudioPlayer({ uri }, { updateInterval: 500 }), id: t.Id };
-  } catch {
-    nextP = null;
-  }
+  preloading = t.Id;
+  srcOf(t).then((uri) => {
+    if (!uri || preloading !== t.Id || nextP) return;
+    try {
+      nextP = { p: createAudioPlayer({ uri }, { updateInterval: 500 }), id: t.Id };
+    } catch {
+      nextP = null;
+    }
+  });
 }
+let preloading: string | null = null;
 
 function onStatus(st: AudioStatus) {
   set({ pos: st.currentTime, dur: st.duration || state.dur, playing: st.playing, buffering: st.isBuffering });
@@ -150,10 +154,14 @@ function loadAt(at: number, autoplay: boolean) {
       old.remove();
     } catch {}
   } else {
-    const uri = srcOf(t);
-    if (!uri) return;
-    player.replace({ uri });
-    if (autoplay) player.play();
+    const p = player;
+    set({ buffering: true });
+    srcOf(t).then((uri) => {
+      // Un autre titre a été demandé entre-temps : on ne charge pas celui-ci
+      if (!uri || currentTrack()?.Id !== t.Id || player !== p) return;
+      p.replace({ uri });
+      if (autoplay) p.play();
+    });
   }
   lockScreen(t);
   reported = t.Id;

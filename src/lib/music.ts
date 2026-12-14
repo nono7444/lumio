@@ -24,6 +24,8 @@ export type MusicItem = {
   ImageTags?: { Primary?: string };
   AlbumPrimaryImageTag?: string;
   ImageBlurHashes?: { Primary?: Record<string, string> };
+  Container?: string;
+  MediaSources?: { Container?: string }[];
   UserData?: { IsFavorite?: boolean; PlayCount?: number; LastPlayedDate?: string };
 };
 
@@ -39,23 +41,25 @@ export function musicImage(s: Settings, it: Pick<MusicItem, 'Id' | 'ImageTags' |
   return undefined;
 }
 
-/** Adresse de lecture : le fichier tel quel si le téléphone le lit, sinon converti en MP3 par Jellyfin. */
-export function musicStreamUrl(s: Settings, id: string) {
+/** Formats que l'iPhone et Android lisent tels quels. */
+const DIRECT = new Set(['mp3', 'm4a', 'aac', 'flac', 'alac', 'wav', 'm4b', 'mp4']);
+const containerCache = new Map<string, string>();
+/** Adresse de lecture, avec l'extension dans l'adresse (sans elle, le lecteur de l'iPhone ne sait pas quoi faire et
+ *  reste à charger) : le fichier tel quel s'il est lisible, sinon converti en MP3 par Jellyfin. */
+export async function musicStreamUrl(s: Settings, it: MusicItem) {
   const j = s.jellyfin;
   if (!j) return null;
-  const q = new URLSearchParams({
-    UserId: j.userId,
-    DeviceId: devId(s) || 'lumio',
-    // FLAC et MP3 lus tels quels (débit large : un FLAC dépasse 320 kb/s) ; le reste converti en MP3 par simple
-    // téléchargement HTTP (pas de HLS : sa redirection perdait la clé et la lecture ne démarrait pas)
-    MaxStreamingBitrate: '10000000',
-    Container: 'mp3,aac,m4a|aac,m4b|aac,flac,alac,wav',
-    TranscodingContainer: 'mp3',
-    TranscodingProtocol: 'http',
-    AudioCodec: 'mp3',
-    api_key: j.token,
-  });
-  return `${j.url}/Audio/${id}/universal?${q.toString()}`;
+  let c = (it.Container ?? containerCache.get(it.Id) ?? '').split(',')[0].toLowerCase();
+  if (!c) {
+    try {
+      const full = await api(s).get<MusicItem>(`/Users/${j.userId}/Items/${it.Id}`);
+      c = (full.Container ?? full.MediaSources?.[0]?.Container ?? '').split(',')[0].toLowerCase();
+      if (c) containerCache.set(it.Id, c);
+    } catch {}
+  }
+  const dev = encodeURIComponent(devId(s) || 'lumio');
+  if (DIRECT.has(c)) return `${j.url}/Audio/${it.Id}/stream.${c === 'alac' ? 'm4a' : c}?static=true&DeviceId=${dev}&api_key=${j.token}`;
+  return `${j.url}/Audio/${it.Id}/stream.mp3?AudioCodec=mp3&AudioBitrate=320000&DeviceId=${dev}&api_key=${j.token}`;
 }
 
 // ——— Couleur de la pochette (comme Finamp) : la couleur moyenne du BlurHash que donne Jellyfin ———
