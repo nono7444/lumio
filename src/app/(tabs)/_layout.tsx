@@ -9,8 +9,6 @@ import { useSettings } from '@/lib/settings';
 import { IS_AUDIO, IS_AUTO, IS_BOOKS } from '@/lib/variant';
 import { AutoAdminOnly } from '@/components/auto-server';
 import { MiniPlayer } from '@/components/audio-ui';
-import { MusicMini } from '@/components/music-ui';
-import { useAudio } from '@/lib/audio-player';
 import { UNIVERSE_TABS, useUniverse } from '@/lib/universe';
 import { useQuickActionsRouting } from '@/lib/quick-actions';
 
@@ -20,8 +18,6 @@ let askedThisLaunch = false;
 export default function TabsLayout() {
   const { settings, update } = useSettings();
   const rawUniverse = useUniverse();
-  // Mini-lecteur : la musique dans l'univers Musique (ou s'il n'y a pas de livre audio en cours), sinon le livre
-  const book = useAudio().book;
   // Lumio Auto (avec Twitch) est réservé à l'admin : un membre retombe sur Films & séries
   const universe = rawUniverse === 'auto' && !settings.jellyfin?.isAdmin ? 'media' : rawUniverse;
   // Raccourcis de l'icône (Reprendre, Rechercher)
@@ -99,9 +95,6 @@ export default function TabsLayout() {
         <Tabs.Screen name="proposals" options={{ href: null }} />
         <Tabs.Screen name="iptv-admin" options={{ href: null }} />
         <Tabs.Screen name="demandes" options={{ href: null }} />
-        <Tabs.Screen name="mhome" options={{ href: null }} />
-        <Tabs.Screen name="mlib" options={{ href: null }} />
-        <Tabs.Screen name="msearch" options={{ href: null }} />
       </Tabs>
     );
   }
@@ -148,9 +141,6 @@ export default function TabsLayout() {
         <Tabs.Screen name="proposals" options={{ href: null }} />
         <Tabs.Screen name="iptv-admin" options={{ href: null }} />
         <Tabs.Screen name="demandes" options={{ href: null }} />
-        <Tabs.Screen name="mhome" options={{ href: null }} />
-        <Tabs.Screen name="mlib" options={{ href: null }} />
-        <Tabs.Screen name="msearch" options={{ href: null }} />
       </Tabs>
     );
   }
@@ -206,7 +196,7 @@ export default function TabsLayout() {
     <Tabs
       tabBar={(props) => (
         <>
-          {Platform.isTV ? null : universe === 'music' || !book ? <MusicMini s={settings} /> : <MiniPlayer />}
+          {Platform.isTV ? null : <MiniPlayer />}
           <FloatingTabBar {...props} />
         </>
       )}
@@ -247,9 +237,6 @@ export default function TabsLayout() {
       <Tabs.Screen name="tbrowse" options={{ title: 'Parcourir', href: tab('tbrowse', isAdmin ? undefined : null) }} />
       <Tabs.Screen name="twitch" options={{ title: 'Rediffs', href: tab('twitch', isAdmin ? undefined : null) }} />
       <Tabs.Screen name="find" options={{ title: 'Trouver', href: tab('find', settings.jellyfin?.isAdmin ? undefined : null) }} />
-      <Tabs.Screen name="mhome" options={{ title: 'Accueil', href: tab('mhome', undefined) }} />
-      <Tabs.Screen name="mlib" options={{ title: 'Bibliothèque', href: tab('mlib', undefined) }} />
-      <Tabs.Screen name="msearch" options={{ title: 'Recherche', href: tab('msearch', undefined) }} />
       <Tabs.Screen name="me" options={{ href: null }} />
     </Tabs>
   );

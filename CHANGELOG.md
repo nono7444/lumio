@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Univers Musique retiré (et sa recherche / son téléchargement côté serveur, 3.238).
 ## 1.0.292 — 14 décembre 2026
 
 - Musique : la lecture démarre bien (adresse du fichier avec son format, comme pour les films : FLAC / MP3 / M4A lus tels quels, le reste converti en MP3).

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.237.0';
+const VERSION = '3.238.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7292,14 +7292,6 @@ async function audioAfterDownload(job) {
       job.error = `Décompression impossible (${path.basename(a)}) : ${e.message}`;
     }
   }
-  if (job.music) {
-    // Musique : Jellyfin relit sa bibliothèque pour afficher l'album
-    const token = musicTokens.get(job.id) || job.token;
-    musicTokens.delete(job.id);
-    if (token) fetch(`${JELLYFIN_URL}/Library/Refresh`, { method: 'POST', headers: jfHeaders(token) }).catch(() => {});
-    notify({ title: '🎵 Musique prête', message: job.name, tags: ['musical_note'] }).catch(() => {});
-    return;
-  }
   audioLibCache = null;
   notify({ title: '🎧 Livre audio prêt', message: job.name, tags: ['headphones'] }).catch(() => {});
 }
@@ -7349,175 +7341,6 @@ async function audioPendingTick() {
 }
 setInterval(() => audioPendingTick().catch(() => {}), 60_000);
 
-// ——— Lumio Musique : chercher un album et le télécharger dans le dossier Musique de Jellyfin (admin) ———
-const musicTokens = new Map(); // job → jeton Jellyfin de l'admin (pour relire la bibliothèque à la fin), en mémoire seulement
-const musicJobs = [];
-/** Disque de la musique : celui réglé, sinon jellyfin3 (le plus grand), sinon le premier. */
-function musicDir() {
-  const m = config.music || {};
-  const d = disks();
-  if (!d.length) return null;
-  const j3 = d.find((x) => /jellyfin3/i.test(x.name) || /jellyfin3/i.test(x.dir));
-  const root = m.root && d.some((x) => x.name === m.root) ? m.root : (j3 || d[0]).name;
-  return { root, folder: m.root ? m.folder || 'Musique' : 'Musique' };
-}
-/** Une fois : un dossier « Musique » déjà rangé sur un autre disque est déplacé sur celui de la musique (jellyfin3). */
-async function musicMoveOnce() {
-  if ((config.music || {}).moved) return;
-  const dir = musicDir();
-  if (!dir) return;
-  const dest = safePath(dir.root, dir.folder).full;
-  let moved = 0;
-  for (const d of disks()) {
-    if (d.name === dir.root) continue;
-    const src = path.join(d.dir, 'Musique');
-    if (!fs.existsSync(src)) continue;
-    const walk = async (from, rel) => {
-      for (const e of await fs.promises.readdir(from, { withFileTypes: true }).catch(() => [])) {
-        const f = path.join(from, e.name);
-        if (e.isDirectory()) await walk(f, path.join(rel, e.name));
-        else if (e.isFile()) {
-          await moveFile(f, path.join(dest, rel, e.name));
-          moved++;
-        }
-      }
-    };
-    await walk(src, '');
-    await fs.promises.rm(src, { recursive: true, force: true }).catch(() => {});
-  }
-  config.music = { ...(config.music || {}), moved: true };
-  saveConfig();
-  if (moved) console.log(`Musique : ${moved} fichier(s) déplacé(s) vers ${dir.root}/${dir.folder}`);
-}
-setTimeout(() => musicMoveOnce().catch((e) => console.log(`Musique : déplacement impossible (${e.message})`)), 60_000);
-const MUSIC_CATS = [3000, 3010, 3040];
-/** Wawacity, rubrique Musiques (liens d'hébergeurs débridés par AllDebrid). */
-async function wawaMusicSearch(q) {
-  try {
-    const r = await siteFetch(`${wawaBase()}/?p=musiques&search=${encodeURIComponent(q)}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, timeout: 15000 });
-    const html = (await r.text()).replace(/<!--[\s\S]*?-->/g, '');
-    const items = [];
-    const seen = new Set();
-    const re = /<a\s+href="\?p=musique&(?:amp;)?id=(\d+)-[^"]*"([\s\S]*?)<\/a>/g;
-    let m;
-    while ((m = re.exec(html)) && items.length < 40) {
-      if (seen.has(m[1])) continue;
-      const title = textOf(m[2]);
-      if (!title) continue;
-      seen.add(m[1]);
-      items.push({ title, link: `musique:${m[1]}`, size: 0, seeders: null, source: 'Wawacity', wawa: true });
-    }
-    return { id: 'wawacity', label: 'Wawacity', state: 'ok', items };
-  } catch (e) {
-    return { id: 'wawacity', label: 'Wawacity', state: 'error', message: String(e.message || e), items: [] };
-  }
-}
-const MUSIC_FORMAT = (t) => (/\bflac\b|lossless|24.?bit|hi.?res/i.test(t) ? 'FLAC' : /\b320\b/.test(t) ? 'MP3 320' : /\bmp3\b/i.test(t) ? 'MP3' : /\baac\b|m4a/i.test(t) ? 'AAC' : '');
-async function musicRoutes(req, res, p, q, user) {
-  if (!p.startsWith('/api/music')) return false;
-  requireAdmin(user);
-  if (req.method === 'GET' && p === '/api/music/search') {
-    const query = String(q.get('q') || '').trim();
-    if (query.length < 2) return send(res, 200, { results: [], sources: [] }), true;
-    // Tous les sites : ceux de Lumio Auto (Réglages → Indexeurs, catégorie Audio), C411 / Tr4ker des livres, et Wawacity
-    const ixs = autoIndexers().filter((ix) => ix.enabled !== false && ix.search !== false);
-    const ixRes = ixs.map(async (ix) => {
-      try {
-        const r = await idxQuery(ix, { q: query, cats: MUSIC_CATS, mode: 'search' });
-        const items = (r.items || []).map((x) => ({ title: x.title, link: x.link, magnet: x.magnet || null, size: x.size || 0, seeders: x.seeders, hash: x.hash || null, source: x.indexer || ix.name, indexer: x.indexer || ix.name }));
-        return { id: ix.id, label: ix.name, state: r.skipped ? 'error' : 'ok', message: r.skipped ? 'limite de recherches atteinte' : undefined, items };
-      } catch (e) {
-        return { id: ix.id, label: ix.name, state: 'error', message: String(e.message || e), items: [] };
-      }
-    });
-    const all = await Promise.all([...ixRes, torznabSearch('c411', query, 'music'), torznabSearch('tr4ker', query, 'music'), wawaMusicSearch(query)]);
-    const now = Date.now();
-    const seen = new Set();
-    const results = [];
-    const words = query.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/).filter((w) => w.length > 1);
-    for (const s2 of all) {
-      for (const it of s2.items) {
-        const dedupe = it.hash || `${it.source}:${it.title}`;
-        if (seen.has(dedupe)) continue;
-        seen.add(dedupe);
-        const id = crypto.randomBytes(6).toString('hex');
-        bookFound.set(id, { kind: it.wawa ? 'wawa' : 'torrent', link: it.link, magnet: it.magnet || null, indexer: it.indexer || it.source, title: it.title, source: it.source, at: now, hash: it.hash });
-        const norm = it.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[._]+/g, ' ');
-        results.push({ id, title: it.title.replace(/[._]+/g, ' '), source: it.source, size: it.size || 0, seeders: it.seeders, format: MUSIC_FORMAT(it.title), close: words.every((w) => norm.includes(w)) });
-      }
-    }
-    results.sort((a, b) => Number(b.close) - Number(a.close) || (b.seeders ?? 0) - (a.seeders ?? 0));
-    send(res, 200, { results, sources: all.map((x) => ({ id: x.id, label: x.label, state: x.state, count: x.items.length, message: x.message })) });
-    return true;
-  }
-  if (req.method === 'POST' && p === '/api/music/download') {
-    const b = await readBody(req);
-    const found = bookFound.get(String(b.id || ''));
-    if (!found) throw new HttpError(404, 'Résultat expiré : relance la recherche');
-    const dir = musicDir();
-    if (!dir) throw new HttpError(503, 'Aucun disque n’est relié au serveur Lumio');
-    const dest = { root: dir.root, folder: `${dir.folder}/${cleanName(found.title.replace(/[._]+/g, ' '))}`, music: true };
-    let link;
-    let links = null;
-    let via = 'alldebrid';
-    if (found.kind === 'wawa') {
-      // Wawacity : liens des hébergeurs débridés par AllDebrid
-      links = await wawaResolveAll(found.link);
-      link = links[0];
-    } else {
-      // .torrent du site (ou magnet)
-      let buf = null;
-      let magnet = /^magnet:/i.test(found.link) ? found.link : null;
-      if (!magnet) {
-        try {
-          const t = await fetchTorrent({ link: found.link, magnet: found.magnet, indexer: found.indexer || found.source });
-          buf = t.buf || null;
-          magnet = t.magnet || null;
-        } catch (e) {
-          throw new HttpError(502, String(e.message || e));
-        }
-      }
-      const hash = found.hash || (magnet && ((magnet.match(/btih:([a-f0-9]{40})/i) || [])[1] || '').toLowerCase()) || null;
-      // Cache AllDebrid puis TorBox d'abord (rien ne compte sur le ratio)
-      const hit = hash ? await cacheByHash(hash).catch(() => null) : null;
-      if (hit) {
-        link = hit.link;
-        via = hit.via;
-      } else if (hash && buf) {
-        await audioQbitAdd({ ...found, hash }, buf, dest);
-        musicTokens.set(hash, user.token);
-        send(res, 201, { ok: true, via: 'qbit', message: 'Pas en cache AllDebrid ni TorBox : qBittorrent le télécharge et le partage, l’album arrive dans Jellyfin une fois fini' });
-        return true;
-      } else if (magnet) {
-        const u = await ad('/v4/magnet/upload', { magnets: [magnet] });
-        const m = u.magnets && u.magnets[0];
-        if (!m || m.error) throw new HttpError(502, `AllDebrid refuse le magnet${m && m.error ? ` (${m.error.message || m.error.code})` : ''}`);
-        link = `adid:${m.id}`;
-      } else {
-        const up = await uploadTorrentFile(`${cleanName(found.title)}.torrent`, buf);
-        link = `adid:${up.id}`;
-      }
-    }
-    const job = { id: crypto.randomBytes(5).toString('hex'), link, links, root: dest.root, folder: dest.folder, status: 'queued', book: true, music: true, quiet: true,
-      name: found.title.replace(/[._]+/g, ' '), size: 0, done: 0, speed: 0, token: null, createdAt: new Date().toISOString(), by: user.name, via };
-    musicTokens.set(job.id, user.token);
-    downloads.push(job);
-    musicJobs.push(job);
-    if (musicJobs.length > 50) musicJobs.shift();
-    runDownload(job).then(() => audioAfterDownload(job)).catch(() => {});
-    send(res, 201, { ok: true, via, message: `${via === 'torbox' ? 'En cache TorBox' : found.kind === 'wawa' ? 'Wawacity par AllDebrid' : 'AllDebrid'} : téléchargement lancé, l’album arrive dans Jellyfin une fois fini` });
-    return true;
-  }
-  if (req.method === 'GET' && p === '/api/music/jobs') {
-    const jobs = musicJobs.map(publicJob).reverse();
-    const pend = Object.entries(audioState.pending)
-      .filter(([, v]) => v.music)
-      .map(([h, v]) => ({ id: h, name: v.title, status: 'qbit', size: 0, done: 0, speed: 0, createdAt: new Date(v.at).toISOString() }));
-    send(res, 200, { jobs: [...pend, ...jobs], dir: musicDir() });
-    return true;
-  }
-  return false;
-}
 async function audioRoutes(req, res, p, q, user) {
   if (!p.startsWith('/api/audio')) return false;
   if (await folderRoutes(req, res, p, user, 'audio')) return true;
@@ -15619,7 +15442,6 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     if (await bookRoutes(req, res, p, q, user)) return;
     if (p.startsWith('/api/books') && (await bookRoutesMore(req, res, p, q, user))) return;
     if (await audioRoutes(req, res, p, q, user)) return;
-    if (await musicRoutes(req, res, p, q, user)) return;
     if (await twitchRoutes(req, res, p, q, user)) return;
     if (p.startsWith('/api/iptv/') && (await iptvAdminRoutes(req, res, p, user))) return;
     if (await profileRoutes(req, res, p, q, user)) return;

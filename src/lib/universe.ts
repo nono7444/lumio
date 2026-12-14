@@ -6,12 +6,11 @@ import { useSyncExternalStore } from 'react';
 
 import { IS_AUDIO, IS_BOOKS } from './variant';
 
-export type Universe = 'media' | 'auto' | 'books' | 'audio' | 'music' | 'tv' | 'twitch';
-export const UNIVERSES: { id: Universe; label: string; icon: 'film' | 'headset' | 'library' | 'tv' | 'flash' | 'settings' | 'logo-twitch' | 'musical-notes'; home: string; admin?: boolean }[] = [
+export type Universe = 'media' | 'auto' | 'books' | 'audio' | 'tv' | 'twitch';
+export const UNIVERSES: { id: Universe; label: string; icon: 'film' | 'headset' | 'library' | 'tv' | 'flash' | 'settings' | 'logo-twitch'; home: string; admin?: boolean }[] = [
   { id: 'media', label: 'Films & séries', icon: 'film', home: 'index' },
   { id: 'tv', label: 'TV en direct', icon: 'tv', home: 'live' },
   { id: 'books', label: 'Livres', icon: 'library', home: 'shelf' },
-  { id: 'music', label: 'Musique', icon: 'musical-notes', home: 'mhome' },
   { id: 'audio', label: 'Livres audio', icon: 'headset', home: 'listen' },
   { id: 'twitch', label: 'Twitch', icon: 'logo-twitch', home: 'thome', admin: true },
   // Réglages (ex-Lumio Auto) : gestion du serveur, torrents, demandes, rediffusions Twitch — réservé à l'admin
@@ -23,7 +22,6 @@ export const UNIVERSE_TABS: Record<Universe, string[]> = {
   auto: ['perf', 'seed', 'demandes', 'proposals', 'iptv-admin', 'qbit', 'disks', 'server', 'playing', 'settings'],
   books: ['shelf', 'findbook', 'booktop', 'settings'],
   audio: ['listen', 'find', 'settings'],
-  music: ['mhome', 'mlib', 'msearch', 'settings'],
   tv: ['live', 'guide', 'matches', 'settings'],
   twitch: ['thome', 'tbrowse', 'twitch', 'settings'],
 };
@@ -41,7 +39,7 @@ export function takeRestoredUniverse() {
 AsyncStorage.getItem(KEY)
   .then((raw) => {
     const v = raw;
-    if ((v === 'audio' || v === 'music' || v === 'books' || v === 'media' || v === 'tv' || v === 'auto' || v === 'twitch') && !IS_AUDIO && !IS_BOOKS && v !== current) {
+    if ((v === 'audio' || v === 'books' || v === 'media' || v === 'tv' || v === 'auto' || v === 'twitch') && !IS_AUDIO && !IS_BOOKS && v !== current) {
       current = v;
       restoredPending = true;
       subs.forEach((f) => f());
