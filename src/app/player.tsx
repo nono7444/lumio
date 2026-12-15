@@ -347,6 +347,8 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
       streaming: p.stream === '1' ? 'oui' : 'non',
       ...(p.tmdbId ? { tmdbId: p.tmdbId } : {}),
       ...(p.season ? { episode: `S${p.season}E${p.episode}` } : {}),
+      ...(p.tmdbId ? { media: p.season ? 'tv' : 'movie' } : {}),
+      ...(p.backdrop && /^https?:\/\/[^?]+$/.test(p.backdrop) ? { image: p.backdrop } : {}),
     });
     if (p.kind !== 'jellyfin' && altIdx < sourceCount - 1) {
       setAltIdx((i) => i + 1);

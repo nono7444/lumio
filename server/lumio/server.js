@@ -2577,11 +2577,20 @@ function send(res, statusCode, body) {
 function readBody(req, limit = 64 * 1024) {
   return new Promise((resolve, reject) => {
     let data = '';
+    let over = false;
     req.on('data', (c) => {
+      if (over) return;
       data += c;
-      if (data.length > limit) reject(new HttpError(413, 'trop volumineux'));
+      // Sécurité : au-delà de la limite, on arrête de lire (sinon un envoi géant remplit la mémoire)
+      if (data.length > limit) {
+        over = true;
+        data = '';
+        reject(new HttpError(413, 'trop volumineux'));
+        req.pause();
+      }
     });
     req.on('end', () => {
+      if (over) return;
       try {
         resolve(data ? JSON.parse(data) : {});
       } catch {
@@ -6801,6 +6810,8 @@ async function bookRoutesMore(req, res, p, q, user) {
   }
   const jm = p.match(/^\/api\/books\/jobs\/([\w-]+)$/);
   if (req.method === 'DELETE' && jm) {
+    // Sécurité : seul l'admin annule ou retire un téléchargement de livre
+    requireAdmin(user);
     const i = downloads.findIndex((x) => x.id === jm[1] && x.book);
     if (i < 0) throw new HttpError(404, 'introuvable');
     const job = downloads[i];
@@ -14649,8 +14660,20 @@ async function activityDetail(ownerId, source, id) {
 }
 
 // Routes publiques (sans jeton) : connexion et retour Strava
+const loginTries = new Map(); // adresse → heures des derniers essais de connexion
 async function trailPublicRoutes(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/trail/login') {
+    // Sécurité : page publique → pas plus de 8 essais de mot de passe par quart d'heure et par adresse
+    const ip = String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+    const now = Date.now();
+    const tries = (loginTries.get(ip) || []).filter((t) => now - t < 15 * 60_000);
+    if (tries.length >= 8) {
+      send(res, 429, { error: 'Trop d’essais : réessaie dans un quart d’heure' });
+      return true;
+    }
+    tries.push(now);
+    loginTries.set(ip, tries);
+    if (loginTries.size > 5000) loginTries.clear();
     const b = await readBody(req);
     try {
       send(res, 200, await trailJellyfinLogin(b.username, b.password));
@@ -15421,7 +15444,9 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     const id = url.searchParams.get('id') || '';
     const sig = url.searchParams.get('sig') || '';
     const r = requests.find((x) => x.id === id);
-    if (!r || sig !== sign(id, hook[1])) return send(res, 403, { error: 'lien invalide' });
+    const want = r ? sign(id, hook[1]) : '';
+    // Sécurité : comparaison à temps constant (on ne devine pas la signature caractère par caractère)
+    if (!r || sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return send(res, 403, { error: 'lien invalide' });
     try {
       const admin = { id: 'push', name: 'Admin (notification)', admin: true };
       if (hook[1] === 'approve') await approveRequest(admin, r, {});

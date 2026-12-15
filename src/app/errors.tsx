@@ -3,7 +3,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Image } from 'expo-image';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui';
 import { C, R } from '@/constants/theme';
 import { errorsApi, type ErrorIssue } from '@/lib/errors';
 import { useSettings } from '@/lib/settings';
+import { tmdb, tmdbCall, tmdbImg } from '@/lib/tmdb';
 
 const KIND: Record<ErrorIssue['kind'], { label: string; icon: keyof typeof Ionicons.glyphMap; color: string }> = {
   crash: { label: 'Plantage', icon: 'flash', color: C.danger },
@@ -45,6 +47,32 @@ const report = (i: ErrorIssue) =>
     i.events[0]?.stack ? i.events[0].stack.split('\n').slice(0, 25).join('\n') : '',
   ].join('\n');
 
+/** Image du film / de la série concerné : celle envoyée par l'appli, sinon l'affiche TMDB. */
+function useIssueImage(issue: ErrorIssue) {
+  const { settings } = useSettings();
+  const ctx = issue.events.find((e) => e.context.image || e.context.tmdbId || e.context.imdb)?.context;
+  const direct = ctx?.image && /^https?:\/\//.test(ctx.image) && !ctx.image.includes('***') ? ctx.image : null;
+  const [img, setImg] = useState<string | null>(direct);
+  useEffect(() => {
+    if (direct) return;
+    // Lumio TV peut n'avoir que l'identifiant IMDb : TMDB retrouve le titre
+    if (!ctx?.tmdbId && ctx?.imdb && /^tt\d+$/.test(ctx.imdb)) {
+      tmdbCall<{ movie_results?: { poster_path?: string }[]; tv_results?: { poster_path?: string }[] }>(settings, `/find/${ctx.imdb}`, { external_source: 'imdb_id' })
+        .then((r) => setImg(tmdbImg((r.movie_results?.[0] ?? r.tv_results?.[0])?.poster_path, 'w185') ?? null))
+        .catch(() => {});
+      return;
+    }
+    if (!ctx?.tmdbId) return;
+    const id = Number(ctx.tmdbId);
+    if (!id) return;
+    const kind = ctx.media === 'tv' || ctx.episode ? 'tv' : 'movie';
+    (kind === 'tv' ? tmdb.tv(settings, id) : tmdb.movie(settings, id))
+      .then((d: { poster_path?: string | null; backdrop_path?: string | null }) => setImg(tmdbImg(d.poster_path ?? d.backdrop_path, 'w185') ?? null))
+      .catch(() => {});
+  }, [direct, ctx?.tmdbId, ctx?.imdb, ctx?.media, ctx?.episode, settings]);
+  return img;
+}
+
 function Issue({ issue, onChange }: { issue: ErrorIssue; onChange: () => void }) {
   const { settings } = useSettings();
   const [open, setOpen] = useState(false);
@@ -63,10 +91,20 @@ function Issue({ issue, onChange }: { issue: ErrorIssue; onChange: () => void })
     }
   };
   const last = issue.events[0];
+  const image = useIssueImage(issue);
   return (
     <View style={[styles.card, resolved && { opacity: 0.55 }]}>
       <Pressable onPress={() => setOpen((o) => !o)} style={styles.head} accessibilityLabel={`${k.label} : ${issue.message}`}>
-        <Ionicons name={k.icon} size={22} color={k.color} style={{ marginTop: 2 }} />
+        {image ? (
+          <View>
+            <Image source={image} style={styles.poster} contentFit="cover" transition={150} />
+            <View style={[styles.badge, { backgroundColor: k.color }]}>
+              <Ionicons name={k.icon} size={12} color="#000" />
+            </View>
+          </View>
+        ) : (
+          <Ionicons name={k.icon} size={22} color={k.color} style={{ marginTop: 2 }} />
+        )}
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={styles.msg} numberOfLines={open ? undefined : 2}>
             {issue.message}
@@ -196,6 +234,8 @@ const styles = StyleSheet.create({
   close: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   card: { backgroundColor: C.surface, borderRadius: R.lg, padding: 14, gap: 12 },
   head: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  poster: { width: 54, height: 81, borderRadius: R.sm, backgroundColor: C.surfaceHigh },
+  badge: { position: 'absolute', right: -5, bottom: -5, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.surface },
   msg: { color: C.text, fontSize: 16, fontWeight: '600' },
   dim: { color: C.textDim, fontSize: 13, lineHeight: 18 },
   event: { backgroundColor: C.surfaceHigh, borderRadius: R.md, padding: 10, gap: 2 },

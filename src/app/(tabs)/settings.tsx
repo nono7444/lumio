@@ -455,6 +455,13 @@ function SettingsScreen() {
             )}
           </ListGroup>
 
+          {/* Admin : rapports d'erreur de Lumio et Lumio TV (plantages, lectures en échec, images figées) */}
+          {isAdmin && !Platform.isTV ? (
+            <ListGroup title="Problèmes">
+              <ListItem icon="bug-outline" label="Rapports d’erreur" onPress={() => router.push("/errors")} />
+            </ListGroup>
+          ) : null}
+
           {/* Le reste, replié : on l'ouvre quand on en a besoin */}
           <View style={{ gap: 4 }}>
             <Text style={styles.groupTitle}>Plus de réglages</Text>
