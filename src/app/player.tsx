@@ -24,6 +24,7 @@ import { getPlayback, jf, jfImage, playback, QUALITIES, type PlaybackTarget } fr
 import { QualitySheet } from '@/components/players/quality';
 import type { SkipSegment, SubtitleFinder } from '@/components/players/types';
 import { serverCall } from '@/lib/chat';
+import { reportError } from '@/lib/errors';
 import { watchNowApi } from '@/lib/watch-now';
 import { tmdbNextEpisode } from '@/lib/smart-play';
 import { tmdb, tmdbImg } from '@/lib/tmdb';
@@ -340,6 +341,13 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
 
   // Erreur de lecture : on passe à la source suivante s'il y en a une, sinon on affiche l'erreur
   const onPlayError = (msg: string) => {
+    reportError('player', msg, {
+      titre: p.title,
+      type: p.kind,
+      streaming: p.stream === '1' ? 'oui' : 'non',
+      ...(p.tmdbId ? { tmdbId: p.tmdbId } : {}),
+      ...(p.season ? { episode: `S${p.season}E${p.episode}` } : {}),
+    });
     if (p.kind !== 'jellyfin' && altIdx < sourceCount - 1) {
       setAltIdx((i) => i + 1);
       return;

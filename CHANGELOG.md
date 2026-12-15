@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Erreurs des applis : les plantages et les lectures en échec sont envoyés à ton serveur Lumio, et tu les retrouves dans Profil → Serveur → Erreurs des applis.
 ## 1.0.297 — 15 décembre 2026
 
 - Streaming : la lecture reprend là où tu t'étais arrêté, même si tu regardais sur Lumio TV (films et épisodes).

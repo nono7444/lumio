@@ -18,6 +18,7 @@ import { SettingsProvider, useSettings } from '@/lib/settings';
 import { useSharedTmdbKey } from '@/lib/shared-config';
 import { useAppBadge } from '@/lib/badge';
 import { useWidgetSync } from '@/lib/widget';
+import { useErrorReporter } from '@/lib/errors';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -31,6 +32,8 @@ function Root() {
   useWidgetSync();
   useAppBadge();
   useSharedTmdbKey();
+  // Plantages et erreurs de lecture → serveur Lumio (Profil → Serveur → Erreurs des applis)
+  useErrorReporter();
   useEffect(() => {
     // L'écran de démarrage natif laisse la place au logo animé, qui reste affiché jusqu'à ce que l'appli soit prête
     SplashScreen.hideAsync().catch(() => {});

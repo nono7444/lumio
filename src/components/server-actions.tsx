@@ -1,4 +1,5 @@
 // Profil → Serveur (admin) : scan des bibliothèques, redémarrage de Jellyfin, mise à jour du serveur Lumio et des conteneurs, redémarrage du PC.
+import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 
@@ -247,6 +248,7 @@ export function ServerActionsSection() {
             {host.containers.ok ? (host.containers.updated.length ? ` · mis à jour : ${host.containers.updated.join(', ')}` : ' · rien de nouveau') : ` · erreur : ${host.containers.tail.split('\n').slice(-2).join(' ')}`}
           </Text>
         ) : null}
+        <Button title="Erreurs des applis" icon="bug-outline" variant="secondary" onPress={() => router.push('/errors')} />
         <Button title="Qui utilise le processeur ?" icon="speedometer-outline" variant="secondary" loading={diagBusy} onPress={runDiag} />
         {diag ? (
           <View style={styles.progressBox}>

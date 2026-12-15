@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.239.0';
+const VERSION = '3.240.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3208,6 +3208,76 @@ setInterval(() => {
 // Membres aussi (config.watchMembers) : Wawacity d'abord, puis TorBox, puis AllDebrid ; les liens AllDebrid passent par le serveur
 const watchNowView = (user) => ({ enabled: (!STREAMING_REMOVED || Boolean(user && user.admin)) && config.watchNow !== false, streaming: (Boolean(user && (user.admin || (!STREAMING_REMOVED && config.watchMembers !== false))) && watchNowOn()) || Boolean(user && !user.admin && vodAccountFor(user)), iptvVod: Boolean(vodAccountFor(user)), on: config.watchNow !== false, torbox: Boolean(torboxKey()), alldebrid: Boolean(secourDebridKey()), download: config.watchNowDownload !== false, members: config.watchMembers !== false, health: watchNowOn() ? watchHealth() : null });
 const watchCache = new Map(); // « type:tmdb:s:e » → { at, out } : un second appareil reprend le même lien pendant 20 min
+// ── Erreurs Lumio (même idée que GlitchTip / Sentry, écrit pour Lumio) ──────────────────────────────
+// Les applis (téléphone, Lumio TV) envoient leurs plantages, erreurs de lecture et images figées.
+// Le serveur les regroupe en « problèmes » (même erreur au même endroit = un seul problème, avec un compteur),
+// garde les derniers événements de chacun, et l'admin les voit dans Profil → Serveur → Erreurs.
+// Rien ne sort de ce serveur ; clés et jetons sont effacés des messages avant d'être gardés.
+const ERRORS_FILE = path.join(DATA_DIR, 'errors.json');
+let errorIssues = readJson(ERRORS_FILE, []);
+const ERR_MAX_ISSUES = 300;
+const ERR_MAX_EVENTS = 10;
+const errRate = new Map(); // limite : 30 envois par minute et par utilisateur
+let errSaveTimer = null;
+const errSave = () => { clearTimeout(errSaveTimer); errSaveTimer = setTimeout(() => { try { writeJson(ERRORS_FILE, errorIssues); } catch {} }, 1500); };
+// Efface ce qui ressemble à une clé, un jeton, un mot de passe ou des identifiants dans une adresse
+function errScrub(v, max = 4000) {
+  return String(v == null ? '' : v)
+    .replace(/([?&](?:api[_-]?key|apikey|token|access_token|api_token|key|password|pass|pwd|auth|x-emby-token|agent)=)[^&\s"']+/gi, '$1***')
+    .replace(/((?:api[_-]?key|token|password|authorization|x-emby-token|x-api-key)["']?\s*[:=]\s*["']?)(?:Bearer\s+)?[^\s"',}]+/gi, '$1***')
+    .replace(/(https?:\/\/)[^\/\s:@]+:[^\/\s@]+@/gi, '$1***@')
+    .replace(/\/(get|live|movie|series)\/[^\/\s]+\/[^\/\s]+\//gi, '/$1/***/***/') // identifiants IPTV dans l'adresse
+    .replace(/\b[a-f0-9]{32,}\b/gi, '***')
+    .slice(0, max);
+}
+// Même erreur au même endroit → même empreinte (les nombres et adresses sont neutralisés)
+function errFingerprint(e) {
+  const norm = (t) => String(t || '').replace(/https?:\/\/\S+/g, 'URL').replace(/\b0x[0-9a-f]+\b/gi, 'X').replace(/\d+/g, '#').trim().slice(0, 200);
+  const frame = String(e.stack || '').split('\n').map((l) => l.trim()).find((l) => /^at\s|@|\.(kt|java|tsx?|js):\d/.test(l)) || '';
+  return crypto.createHash('sha1').update([e.app, e.kind, norm(e.message), norm(frame)].join('|')).digest('hex').slice(0, 16);
+}
+function errorReport(user, b) {
+  const now = Date.now();
+  const r = errRate.get(user.id) || { t: now, n: 0 };
+  if (now - r.t > 60000) { r.t = now; r.n = 0; }
+  if (++r.n > 30) { errRate.set(user.id, r); return { ok: false, limited: true }; }
+  errRate.set(user.id, r);
+  const ctx = b && typeof b.context === 'object' && b.context ? b.context : {};
+  const e = {
+    app: ['lumio', 'lumio-tv'].includes(b.app) ? b.app : 'lumio',
+    kind: ['crash', 'error', 'player', 'freeze'].includes(b.kind) ? b.kind : 'error',
+    message: errScrub(b.message, 500) || 'Erreur sans message',
+    stack: errScrub(b.stack, 6000),
+  };
+  const ev = {
+    at: now,
+    user: user.name || user.id,
+    version: errScrub(b.version, 40),
+    device: errScrub(b.device, 80),
+    os: errScrub(b.os, 40),
+    stack: e.stack,
+    context: Object.fromEntries(Object.entries(ctx).slice(0, 15).map(([k, v]) => [errScrub(k, 40), errScrub(v, 300)])),
+  };
+  const id = errFingerprint(e);
+  let issue = errorIssues.find((i) => i.id === id);
+  if (!issue) {
+    issue = { id, app: e.app, kind: e.kind, message: e.message, firstSeen: now, lastSeen: now, count: 0, users: [], status: 'open', events: [] };
+    errorIssues.push(issue);
+  }
+  issue.count += 1;
+  issue.lastSeen = now;
+  if (issue.status === 'resolved') issue.status = 'open'; // revenu après une correction : on le rouvre
+  if (!issue.users.includes(ev.user)) issue.users = [...issue.users, ev.user].slice(-20);
+  issue.events = [ev, ...issue.events].slice(0, ERR_MAX_EVENTS);
+  if (errorIssues.length > ERR_MAX_ISSUES) {
+    errorIssues.sort((a, b2) => b2.lastSeen - a.lastSeen);
+    errorIssues = errorIssues.slice(0, ERR_MAX_ISSUES);
+  }
+  errSave();
+  return { ok: true, id };
+}
+const errorList = () => [...errorIssues].sort((a, b) => (a.status === b.status ? b.lastSeen - a.lastSeen : a.status === 'open' ? -1 : 1));
+
 const WATCH_POS_FILE = path.join(DATA_DIR, 'watch-positions.json');
 let watchPos = {};
 try {
@@ -16782,6 +16852,21 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       return send(res, 200, await watchNow(user, { ...(await readBody(req)), _base: host ? `${proto}://${host}` : null }));
     }
     if (req.method === 'POST' && p === '/api/watch/progress') return send(res, 200, watchProgress(user, await readBody(req)));
+    // Erreurs Lumio : les applis envoient, l'admin consulte, marque comme réglé ou vide
+    if (req.method === 'POST' && p === '/api/errors') return send(res, 200, errorReport(user, (await readBody(req)) || {}));
+    if (p === '/api/errors' || p.startsWith('/api/errors/')) {
+      if (!user.admin) return send(res, 403, { error: 'Réservé à l’admin' });
+      if (req.method === 'GET' && p === '/api/errors') return send(res, 200, { issues: errorList() });
+      if (req.method === 'DELETE' && p === '/api/errors') { errorIssues = []; errSave(); return send(res, 200, { ok: true }); }
+      const m = p.match(/^\/api\/errors\/([a-f0-9]{16})(\/resolve|\/reopen)?$/);
+      const issue = m && errorIssues.find((i) => i.id === m[1]);
+      if (!issue) return send(res, 404, { error: 'Problème introuvable' });
+      if (req.method === 'POST' && m[2] === '/resolve') { issue.status = 'resolved'; errSave(); return send(res, 200, { ok: true }); }
+      if (req.method === 'POST' && m[2] === '/reopen') { issue.status = 'open'; errSave(); return send(res, 200, { ok: true }); }
+      if (req.method === 'DELETE' && !m[2]) { errorIssues = errorIssues.filter((i) => i.id !== issue.id); errSave(); return send(res, 200, { ok: true }); }
+      if (req.method === 'GET' && !m[2]) return send(res, 200, issue);
+      return send(res, 405, { error: 'Méthode non prise en charge' });
+    }
     // Admin : sources du streaming, interrupteur par source (vert = allumée, rouge = éteinte)
     if (p === '/api/watch/sources' && (req.method === 'GET' || req.method === 'PUT')) {
       if (!user.admin) return send(res, 403, { error: 'Réservé à l’admin' });
