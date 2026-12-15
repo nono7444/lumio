@@ -133,9 +133,12 @@ export function StreamPick({
 
   const play = (src: StreamSource, rest: StreamSource[] = []) => {
     setOpening(src.id);
-    watchNowApi
-      .pick(settings, src.id)
-      .then((w) => {
+    // Reprise : là où on s'était arrêté, même sur Lumio TV
+    Promise.all([
+      watchNowApi.pick(settings, src.id),
+      watchNowApi.position(settings, { type, tmdbId, ...(type === "tv" ? { season: se.s, episode: se.e } : {}) }),
+    ])
+      .then(([w, start]) => {
         close();
         const from = [src.via, src.site].filter(Boolean).join(" · ");
         router.push({
@@ -149,6 +152,7 @@ export function StreamPick({
             title: type === "tv" ? `${title} · S${se.s}E${se.e}` : title,
             subtitle: [src.res, src.lang, from].filter(Boolean).join(" · "),
             stream: "1",
+            start: String(start),
             backdrop: backdrop ?? undefined,
             ...(type === "tv"
               ? { series: title, season: String(se.s), episode: String(se.e) }

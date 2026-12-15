@@ -56,6 +56,14 @@ export const watchNowApi = {
   /** Position de lecture d'un streaming (gardée sur le serveur, recopiée dans Jellyfin quand le fichier arrive) */
   progress: (s: Settings, body: { type: 'movie' | 'tv'; tmdbId: number; season?: number; episode?: number; position: number; duration?: number; title?: string }) =>
     serverCall<{ ok: boolean }>(s, '/api/watch/progress', { method: 'POST', body: JSON.stringify(body) }).catch(() => null),
+  /** Où on s'était arrêté (secondes), quel que soit l'appareil (TV, téléphone, Jellyfin) */
+  position: (s: Settings, q: { type: 'movie' | 'tv'; tmdbId: number; season?: number; episode?: number }) =>
+    serverCall<{ position: number }>(
+      s,
+      `/api/watch/progress?type=${q.type}&tmdbId=${q.tmdbId}${q.season != null ? `&season=${q.season}` : ''}${q.episode != null ? `&episode=${q.episode}` : ''}`,
+    )
+      .then((r) => Number(r?.position) || 0)
+      .catch(() => 0),
   /** Série en streaming : dernier épisode regardé et progression de chaque épisode (« saison:épisode ») */
   series: (s: Settings, tmdbId: number) =>
     serverCall<{ last: { season: number; episode: number; pos: number; dur: number } | null; eps: Record<string, { pos: number; dur: number }> }>(s, `/api/watch/series?tmdbId=${tmdbId}`),
