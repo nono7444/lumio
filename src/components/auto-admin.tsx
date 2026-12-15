@@ -26,6 +26,7 @@ import { jf, jfImage, jfPoster, type JfActivity, type JfItem, type JfSession } f
 import { filesApi, type Disk } from '@/lib/files';
 import { SessionsBody } from '@/app/sessions';
 import { useFocusEffect } from 'expo-router';
+import { HubAction, HubEditor, HubErrors, HubOnline, useHubLayout, type HubWidgetId } from '@/components/hub-widgets';
 
 type Tab = 'demandes' | 'manquants' | 'telechargements' | 'qbit' | 'ratio';
 const CLIENT_LABEL: Record<string, string> = { rdt: 'rdt-client', qbit: 'qBittorrent', alldebrid: 'AllDebrid', movix: 'Movix (AllDebrid)' };
@@ -2445,7 +2446,7 @@ const styles = StyleSheet.create({
 const fmtSpeed2 = (b: number) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} Mo/s` : `${Math.round(b / 1e3)} ko/s`).replace('.', ',');
 
 /** Grand titre + une phrase d'état + la roue des réglages. */
-export function AutoHeader({ title, sub, color, hub = false }: { title: string; sub?: string | null; color?: string; hub?: boolean }) {
+export function AutoHeader({ title, sub, color, hub = false, onEdit, editing }: { title: string; sub?: string | null; color?: string; hub?: boolean; onEdit?: () => void; editing?: boolean }) {
   return (
     <>
       {/* Lumio : la page Réglages a le sélecteur d'univers ; ses sous-écrans, un retour vers elle (plus de barre d'onglets) */}
@@ -2469,6 +2470,11 @@ export function AutoHeader({ title, sub, color, hub = false }: { title: string; 
             </View>
           ) : null}
         </View>
+        {onEdit ? (
+          <Pressable onPress={onEdit} hitSlop={10} style={[styles.gear, editing && { backgroundColor: C.text }]} accessibilityLabel={editing ? 'Terminer' : 'Modifier cet écran'}>
+            <Ionicons name={editing ? 'checkmark' : 'pencil'} size={18} color={editing ? '#000' : C.text} />
+          </Pressable>
+        ) : null}
         {IS_AUTO || hub ? (
           <Pressable onPress={() => router.navigate('/settings')} hitSlop={10} style={styles.gear} accessibilityLabel="Profil et réglages de l'appli">
             <Ionicons name="person-circle-outline" size={22} color={C.text} />
@@ -2505,6 +2511,10 @@ export function AutoPerfScreen() {
   const pending = usePendingRequests();
   const [services, setServices] = useState<{ name: string; ok: boolean }[] | null>(null);
   const [watching, setWatching] = useState<JfSession[]>([]);
+  const [sessions, setSessions] = useState<JfSession[]>([]);
+  // Disposition de l'écran choisie par l'admin (Modifier → ajouter, retirer, ranger)
+  const [layout, setLayout] = useHubLayout();
+  const [editing, setEditing] = useState(false);
   const [disks, setDisks] = useState<Disk[] | null>(null);
   const [ratio, setRatio] = useState<AutoRatio | null>(null);
   const [version, setVersion] = useState<string | null>(null);
@@ -2513,7 +2523,10 @@ export function AutoPerfScreen() {
       .then((r) => setServices(r.services))
       .catch(() => setServices(null));
     jf.sessions(settings)
-      .then((l) => setWatching(l.filter((x) => x.NowPlayingItem)))
+      .then((l) => {
+        setSessions(l);
+        setWatching(l.filter((x) => x.NowPlayingItem));
+      })
       .catch(() => {});
     filesApi.disks(settings).then(setDisks).catch(() => {});
     autoApi.ratio(settings).then(setRatio).catch(() => {});
@@ -2535,19 +2548,9 @@ export function AutoPerfScreen() {
   const rv = site ? (site.estimate?.ratio ?? site.lumio.ratio) : null;
   const ratioColor = rv == null ? C.textDim : rv < 1 ? C.danger : rv < 1.1 ? C.warning : C.success;
   const go = (to: string) => router.navigate(to as never);
-  return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: insets.bottom + 40, gap: 16 }}
-      refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.text} />}>
-      <AutoHeader
-        hub
-        title="Réglages"
-        sub={!services ? 'Connexion au serveur…' : bad.length ? `${bad.map((x) => x.name).join(', ')} hors ligne` : `Tout fonctionne${version ? ` · serveur ${version}` : ''}`}
-        color={!services ? C.textFaint : bad.length ? C.danger : C.success}
-      />
-
-      {/* En ce moment : qui regarde quoi (affiche + compte), sinon une ligne discrète */}
+  // Blocs d'origine (affichés selon la disposition choisie)
+  const blocks = {
+    watching: (
       <Pressable onPress={() => go('/playing')} style={styles.hubCard} accessibilityLabel="Lecture et historique">
         <View style={styles.rowBetween}>
           <Text style={styles.hubCardTitle}>{watching.length ? `${watching.length} en lecture` : 'Personne ne regarde'}</Text>
@@ -2567,8 +2570,8 @@ export function AutoPerfScreen() {
           </View>
         ))}
       </Pressable>
-
-      {/* Chiffres clés */}
+    ),
+    stats: (
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Pressable onPress={() => go('/seed')} style={styles.hubStat} accessibilityLabel="Seed et ratio">
           <Text style={[styles.hubStatValue, { color: ratioColor }]}>{rv == null ? '—' : fmtRatio(rv)}</Text>
@@ -2579,8 +2582,8 @@ export function AutoPerfScreen() {
           <Text style={styles.small}>{tight ? 'Un disque est presque plein' : 'libres sur les disques'}</Text>
         </Pressable>
       </View>
-
-      {/* Tous les outils, sur cette page */}
+    ),
+    tools: (
       <View style={styles.hubList}>
         <HubRow icon="file-tray-full" color="#FF9F0A" title="Demandes" sub="Films et séries demandés par la famille" badge={pending} onPress={() => go('/demandes')} />
         <HubRow icon="sparkles" color="#BF5AF2" title="Propositions" sub="Suggestions à ajouter" onPress={() => go('/proposals')} />
@@ -2590,6 +2593,45 @@ export function AutoPerfScreen() {
         <HubRow icon="server" color="#FFD60A" title="Disques et fichiers" sub="Place, fichiers, chercher un titre" onPress={() => go('/disks')} />
         <HubRow icon="power" color="#FF453A" title="Serveur" sub="Mettre à jour, redémarrer, clés" onPress={() => go('/server')} last />
       </View>
+    ),
+  };
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: C.bg }}
+      contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: insets.bottom + 40, gap: 16 }}
+      refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.text} />}>
+      <AutoHeader
+        hub
+        title="Réglages"
+        sub={!services ? 'Connexion au serveur…' : bad.length ? `${bad.map((x) => x.name).join(', ')} hors ligne` : `Tout fonctionne${version ? ` · serveur ${version}` : ''}`}
+        color={!services ? C.textFaint : bad.length ? C.danger : C.success}
+        onEdit={IS_AUTO ? undefined : () => setEditing((e) => !e)}
+        editing={editing}
+      />
+
+      {editing ? <HubEditor layout={layout} onChange={setLayout} onDone={() => setEditing(false)} /> : null}
+
+      {!editing && layout.map((id: HubWidgetId) => {
+        switch (id) {
+          case 'watching':
+            return <View key={id}>{blocks.watching}</View>;
+          case 'stats':
+            return <View key={id}>{blocks.stats}</View>;
+          case 'tools':
+            return <View key={id}>{blocks.tools}</View>;
+          case 'online':
+            return <HubOnline key={id} sessions={sessions} />;
+          case 'errors':
+            return <HubErrors key={id} />;
+          case 'restart':
+          case 'update':
+          case 'containers':
+          case 'jellyfin':
+            return <HubAction key={id} id={id} />;
+          default:
+            return null;
+        }
+      })}
 
       {bad.length ? (
         <View style={[styles.hubCard, { gap: 8 }]}>

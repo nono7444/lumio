@@ -39,7 +39,6 @@ import {
   SimpleServerDot,
 } from "@/components/server-status";
 import { ProfileRank } from "@/components/rank-shield";
-import { AdminQuickActions } from "@/components/admin-quick";
 import { DEFAULT_TV_SCALE, TV_SCALES } from "@/lib/tv-ui";
 import { NotifySubscribeSection } from "@/components/notify-subscribe";
 import { AutoServerScreen } from "@/components/auto-server";
@@ -363,9 +362,6 @@ function SettingsScreen() {
           ) : (
             <Button title="Se connecter à Jellyfin" icon="log-in-outline" onPress={() => router.push("/login")} />
           )}
-
-          {/* Admin : rapports d'erreur (Lumio, Lumio TV) et redémarrage du serveur Lumio, en haut */}
-          {isAdmin && !Platform.isTV && !IS_AUTO ? <AdminQuickActions /> : null}
 
           <ListGroup title="Mon compte">
             {jf && (settings.household || isAdmin) ? (

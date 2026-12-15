@@ -48,7 +48,7 @@ const report = (i: ErrorIssue) =>
   ].join('\n');
 
 /** Image du film / de la série concerné : celle envoyée par l'appli, sinon l'affiche TMDB. */
-function useIssueImage(issue: ErrorIssue) {
+export function useIssueImage(issue: ErrorIssue) {
   const { settings } = useSettings();
   const ctx = issue.events.find((e) => e.context.image || e.context.tmdbId || e.context.imdb)?.context;
   const direct = ctx?.image && /^https?:\/\//.test(ctx.image) && !ctx.image.includes('***') ? ctx.image : null;

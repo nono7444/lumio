@@ -8,8 +8,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## 1.0.298 — 15 décembre 2026
 
-- Réglages (admin) : en haut, « Rapports d’erreur » et « Redémarrer le serveur Lumio ».
-- Erreurs des applis : les plantages et les lectures en échec sont envoyés à ton serveur Lumio, et tu les retrouves dans Réglages → Rapports d’erreur, avec l’affiche du film ou de la série concerné.
+- Réglages (admin) : le crayon en haut permet d’ajouter, retirer et ranger les blocs (qui est en ligne, rapports d’erreur avec affiches, redémarrer le serveur Lumio ou Jellyfin, mettre à jour le serveur ou les conteneurs…).
+- Erreurs des applis : les plantages et les lectures en échec sont envoyés à ton serveur Lumio, et tu les retrouves dans les rapports d’erreur (bloc à ajouter dans Réglages), avec l’affiche du film ou de la série concerné.
 
 ## 1.0.297 — 15 décembre 2026
 
