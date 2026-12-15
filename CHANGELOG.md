@@ -6,8 +6,11 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.297 — 15 décembre 2026
+
 - Streaming : la lecture reprend là où tu t'étais arrêté, même si tu regardais sur Lumio TV (films et épisodes).
 - Serveur 3.239 : un numéro de tome collé au titre (« InstinctT01 ») est reconnu, les tomes se rangent en collection.
+
 ## 1.0.295 — 14 décembre 2026
 
 - Univers Musique retiré (et sa recherche / son téléchargement côté serveur, 3.238).
