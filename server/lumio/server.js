@@ -16284,6 +16284,18 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       // Le service de la machine efface ce fichier en le prenant : s'il est encore là après 20 s, il n'est pas installé
       return send(res, 200, { ok: true, message: 'Redémarrage demandé : le serveur sera indisponible 2 à 3 minutes.' });
     }
+    // Redémarrer seulement le serveur Lumio (pas la machine) : Docker le relance tout seul (restart: unless-stopped)
+    if (req.method === 'POST' && p === '/api/admin/server/restart') {
+      requireAdmin(user);
+      console.log(`Redémarrage du serveur Lumio demandé par ${user.name}`);
+      send(res, 200, { ok: true, message: 'Redémarrage : Lumio revient dans une vingtaine de secondes.' });
+      setTimeout(() => {
+        try { clearTimeout(errSaveTimer); writeJson(ERRORS_FILE, errorIssues); } catch {}
+        if (secourProc) secourProc.kill('SIGTERM');
+        process.exit(0);
+      }, 800);
+      return;
+    }
     if (req.method === 'POST' && p === '/api/admin/server/update') {
       requireAdmin(user);
       const dir = path.join(DATA_DIR, 'host-actions');

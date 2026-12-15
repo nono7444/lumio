@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Réglages (admin) : en haut, « Rapports d’erreur » et « Redémarrer le serveur Lumio ».
 - Erreurs des applis : les plantages et les lectures en échec sont envoyés à ton serveur Lumio, et tu les retrouves dans Réglages → Rapports d’erreur, avec l’affiche du film ou de la série concerné.
 ## 1.0.297 — 15 décembre 2026
 
