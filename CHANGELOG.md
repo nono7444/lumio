@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Streaming : une version de l’abonnement IPTV marquée dans une autre langue (allemand, anglais…) n’est plus lancée, Lumio prend une source en français.
 ## 1.0.301 — 16 décembre 2026
 
 - Mangas et BD : les tomes parus en France sont aussi comptés avec Google Books (ex. Ripper : le tome 5 apparaît comme manquant), et le prochain tome annoncé s’affiche avec sa date.

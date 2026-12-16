@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.244.0';
+const VERSION = '3.245.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3597,6 +3597,10 @@ async function vodJson(acc, action, extra = '') {
   for await (const c of r) chunks.push(c);
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
+// Version dans une autre langue, marquée par le fournisseur (« DE - Fool Night », « |DE| », catégorie « GERMANY SERIES »…) :
+// jamais donnée, sinon la lecture part en allemand alors qu'une autre source a la VF
+const VOD_FOREIGN = /^\s*[|[(]?\s*(de|ger|en|eng|uk|us|es|esp|it|ita|pt|br|nl|pl|tr|ar|ru|ro|al|alb|ex-?yu|exyu|gr|se|dk|no|fi|hu|cz|sk|bg|hr|in|hi|ir|kr|jp|cn)\s*[|\])]?\s*[-:|]|\b(german|deutsch|germany|english|spanish|espa[nñ]ol|italian|italiano|portugu[eê]s|dutch|polish|turkish|t[uü]rk|arabic|russian|nordic|ex-?yu)\b/i;
+const vodForeign = (name, cat) => !vodFrench(name, cat) && (VOD_FOREIGN.test(name || '') || VOD_FOREIGN.test(cat || ''));
 const vodFrench = (name, cat) => /^\s*(fr|vf|vff|french)\b/i.test(name) || /\[(fr|vf)\]|\bfr\b|fran[cç]ais|french/i.test(cat || '');
 function vodCatalog(acc) {
   const cur = vodCatalogs.get(acc.key);
@@ -3618,7 +3622,7 @@ function vodCatalog(acc) {
       if (!tmdb || v.is_adult == 1) continue;
       const cat = mcat.get(String(v.category_id)) || '';
       const name = String(v.name || '');
-      const e = { id: v.stream_id, ext: String(v.container_extension || 'mkv').replace(/[^a-z0-9]/gi, '') || 'mkv', name, fr: vodFrench(name, cat), res: streamLabels(`${name} ${cat}`).res };
+      const e = { id: v.stream_id, ext: String(v.container_extension || 'mkv').replace(/[^a-z0-9]/gi, '') || 'mkv', name, fr: vodFrench(name, cat), foreign: vodForeign(name, cat), res: streamLabels(`${name} ${cat}`).res };
       (movies.get(tmdb) || movies.set(tmdb, []).get(tmdb)).push(e);
     }
     const series = new Map();
@@ -3627,7 +3631,7 @@ function vodCatalog(acc) {
       if (!tmdb) continue;
       const cat = scat.get(String(v.category_id)) || '';
       const name = String(v.name || '');
-      (series.get(tmdb) || series.set(tmdb, []).get(tmdb)).push({ id: v.series_id, name, fr: vodFrench(name, cat) });
+      (series.get(tmdb) || series.set(tmdb, []).get(tmdb)).push({ id: v.series_id, name, fr: vodFrench(name, cat), foreign: vodForeign(name, cat) });
     }
     const out = { at: Date.now(), movies, series, info: new Map() };
     vodCatalogs.set(acc.key, out);
@@ -3659,13 +3663,13 @@ async function vodFind(acc, type, tmdbId, season, episode, quality, tried) {
   const okRes = (res) => (want4k ? res === '4K' : res !== '4K');
   const { user: u, pass, server } = acc.x;
   if (type === 'movie') {
-    const list = (cat.movies.get(tmdbId) || []).filter((e) => okRes(e.res)).sort((a, b) => Number(b.fr) - Number(a.fr));
+    const list = (cat.movies.get(tmdbId) || []).filter((e) => okRes(e.res) && !e.foreign).sort((a, b) => Number(b.fr) - Number(a.fr));
     const e = list[0];
     if (!e) return null;
     return { url: `${server}/movie/${encodeURIComponent(u)}/${encodeURIComponent(pass)}/${e.id}.${e.ext}`, name: e.name, res: e.res || '1080p', ext: e.ext, fr: e.fr };
   }
   // Séries : la qualité n'est connue que par le nom ; la 4K n'est donnée que si le nom le dit
-  const shows = (cat.series.get(tmdbId) || []).filter((e) => (want4k ? streamLabels(e.name).res === '4K' : streamLabels(e.name).res !== '4K')).sort((a, b) => Number(b.fr) - Number(a.fr));
+  const shows = (cat.series.get(tmdbId) || []).filter((e) => !e.foreign && (want4k ? streamLabels(e.name).res === '4K' : streamLabels(e.name).res !== '4K')).sort((a, b) => Number(b.fr) - Number(a.fr));
   for (const sh of shows.slice(0, 3)) {
     let info = cat.info.get(sh.id);
     if (!info || Date.now() - info.at > 6 * 3600e3) {
