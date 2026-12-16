@@ -62,7 +62,15 @@ export type EbookJob = { id: string; name: string; status: string; size: number;
 export type DiscoverKind = 'manga' | 'manga-fr' | 'bd' | 'audio';
 export type DiscoverItem = { rank: number; title: string; search: string; author: string | null; year: number | null; cover: string | null };
 /** Tomes parus d'une série (MangaDex) */
-export type SeriesInfo = { source: string | null; title?: string; total: number; status?: string | null; volumes: { n: number; cover: string | null; fr?: boolean }[] };
+export type SeriesInfo = {
+  source: string | null;
+  title?: string;
+  total: number;
+  status?: string | null;
+  volumes: { n: number; cover: string | null; fr?: boolean; date?: string | null; isbn?: string | null; title?: string }[];
+  /** Tomes annoncés en France, pas encore sortis */
+  upcoming?: { n: number; date: string | null; title?: string }[];
+};
 const normName = (t: string) =>
   t
     .toLowerCase()

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.240.0';
+const VERSION = '3.241.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -6063,6 +6063,42 @@ async function discoverList(kind) {
   return items;
 }
 
+/** Tomes d'une série parus en français (Google Books) : numéro → date, ISBN, image. Les tomes à venir à part. */
+async function frenchTomes(series) {
+  const key = bookNorm(series);
+  if (key.length < 2) return null;
+  const out = new Map();
+  const soon = new Map();
+  const today = new Date().toISOString().slice(0, 10);
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // « Ripper - Tome 05 », « Ripper T05 », « Ripper. Vol. 5 », « Ripper, volume 5 »
+  const tomeRe = new RegExp(`^${esc(key)}\\s+(?:tome|t|vol|volume|n)\\s*0*(\\d{1,3})(?:\\s|$)`);
+  for (const start of [0, 40]) {
+    const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(`intitle:"${series}"`)}&langRestrict=fr&printType=books&maxResults=40&startIndex=${start}`;
+    const j = await (await fetch(url, { signal: AbortSignal.timeout(10000) })).json().catch(() => null);
+    const items = (j && j.items) || [];
+    for (const it of items) {
+      const vi = it.volumeInfo || {};
+      if (vi.language && vi.language !== 'fr') continue;
+      const full = bookNorm([vi.title, vi.subtitle].filter(Boolean).join(' '));
+      // Pas les packs, coffrets, intégrales (« tomes 1, 2, 3 »)
+      if (/\b(pack|coffret|integrale|tomes|edition collector|artbook|guide)\b/.test(full)) continue;
+      const m = full.match(tomeRe);
+      const n = m && Number(m[1]);
+      if (!n || n > 400) continue;
+      const date = String(vi.publishedDate || '');
+      const isbn = (vi.industryIdentifiers || []).find((x) => x.type === 'ISBN_13')?.identifier || null;
+      const img = vi.imageLinks && (vi.imageLinks.thumbnail || vi.imageLinks.smallThumbnail);
+      const entry = { date: date || null, isbn, title: [vi.title, vi.subtitle].filter(Boolean).join(' – '), cover: img ? String(img).replace(/^http:/, 'https:') : null };
+      const target = date && date.length >= 10 && date > today ? soon : out;
+      if (!target.has(n)) target.set(n, entry);
+    }
+    if (items.length < 40) break;
+  }
+  for (const n of out.keys()) soon.delete(n);
+  return { out, soon };
+}
+
 /** Tomes parus d'une série sur MangaDex (numéros et couvertures, en français s'il y en a), gardés 24 h. */
 const seriesInfoCache = new Map();
 async function seriesInfo(series) {
@@ -6105,6 +6141,24 @@ async function seriesInfo(series) {
       volumes.push({ n, cover: c ? `https://uploads.mangadex.org/covers/${manga.id}/${c.attributes.fileName}.256.jpg` : null, fr: c?.attributes?.locale === 'fr' });
     }
     v = { source: 'MangaDex', title: titlesOf(manga)[0] || series, total, status: manga.attributes?.status || null, volumes };
+  }
+  // Tomes parus en France (Google Books) : MangaDex connaît mal les mangas français et les BD
+  // (Ripper : 1 tome sur MangaDex, 5 en librairie). On garde le plus grand des deux.
+  const fr = await frenchTomes(series).catch(() => null);
+  if (fr && fr.out.size) {
+    const frMax = Math.max(...fr.out.keys());
+    if (!v) v = { source: 'Google Books', title: series, total: 0, status: null, volumes: [] };
+    const byN = new Map(v.volumes.map((x) => [x.n, x]));
+    const total = Math.max(v.total, frMax);
+    const volumes = [];
+    for (let n = 1; n <= total; n++) {
+      const cur = byN.get(n) || { n, cover: null, fr: false };
+      const g = fr.out.get(n);
+      volumes.push(g ? { ...cur, cover: cur.cover || g.cover, fr: true, date: g.date, isbn: g.isbn, title: g.title } : cur);
+    }
+    v = { ...v, source: v.source === 'MangaDex' && frMax > v.total ? 'MangaDex + Google Books' : v.source, total, volumes };
+    // Tome annoncé (date à venir) : connu, mais pas encore « paru »
+    if (fr.soon.size) v.upcoming = [...fr.soon.entries()].map(([n, g]) => ({ n, date: g.date, title: g.title })).sort((a, b) => a.n - b.n);
   }
   seriesInfoCache.set(k, { at: Date.now(), v });
   return v;

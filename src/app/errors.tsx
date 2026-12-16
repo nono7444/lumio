@@ -201,7 +201,7 @@ export default function Errors() {
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 10 }}>
         {err ? (
-          <Text style={[styles.dim, { color: C.danger }]}>{err}. Mets à jour le serveur Lumio (3.240 ou plus) si ce n'est pas fait.</Text>
+          <Text style={[styles.dim, { color: C.danger }]}>{err}. Mets à jour le serveur Lumio (3.241 ou plus) si ce n'est pas fait.</Text>
         ) : issues == null ? (
           <View style={{ paddingTop: 60, alignItems: 'center' }}>
             <LoadingMark />

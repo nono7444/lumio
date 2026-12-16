@@ -75,6 +75,14 @@ export default function SeriesScreen() {
           <Text style={styles.s}>
             {[`${s.books.length} tomes`, info?.total ? `${info.total} parus` : null, holes.length ? `${holes.length} pas sur le serveur` : null, read ? `${read} lus` : null, authors || null].filter(Boolean).join(' · ')}
           </Text>
+          {info?.upcoming?.length ? (
+            <Text style={styles.s}>
+              {info.upcoming
+                .slice(0, 2)
+                .map((u) => `Tome ${u.n} à paraître${u.date ? ` le ${new Date(u.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}`)
+                .join(' · ')}
+            </Text>
+          ) : null}
           <ReadBar value={read / s.books.length} />
           <Button
             title={next.progress && !next.progress.done ? `Continuer${n != null ? ` le tome ${n}` : ''}` : `Lire${n != null ? ` le tome ${n}` : ''}`}

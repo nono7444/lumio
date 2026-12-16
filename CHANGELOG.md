@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Mangas et BD : les tomes parus en France sont aussi comptés avec Google Books (ex. Ripper : le tome 5 apparaît comme manquant), et le prochain tome annoncé s’affiche avec sa date.
 ## 1.0.298 — 15 décembre 2026
 
 - Réglages (admin) : le crayon en haut permet d’ajouter, retirer et ranger les blocs (qui est en ligne, rapports d’erreur avec affiches, redémarrer le serveur Lumio ou Jellyfin, mettre à jour le serveur ou les conteneurs…).
