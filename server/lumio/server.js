@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.242.0';
+const VERSION = '3.243.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5035,6 +5035,28 @@ async function torznabOnce(id, tr, base, key, q, kind, anyCat = false) {
   }
 }
 
+/**
+ * Livres : aussi tous les autres indexeurs de Lumio Auto (Torznab, Prowlarr et ses sites), dans les catégories
+ * livres / BD / mangas / audio. C411 et Tr4ker sont déjà cherchés à part ; les limites par heure de chaque site sont respectées.
+ */
+async function autoIndexersBookSearch(q, kind) {
+  const cats = BOOK_KINDS[kind].torznab;
+  const ixs = autoIndexers().filter((ix) => ix.enabled !== false && ix.search !== false && ix.url && !/c411|tr4ker/i.test(`${ix.type} ${ix.url} ${ix.name}`));
+  return Promise.all(
+    ixs.map(async (ix) => {
+      const id = `ix-${ix.id}`;
+      const label = ix.name || (ix.type === 'prowlarr' ? 'Prowlarr' : 'Indexeur');
+      const r = await idxQuery(ix, { q, cats }).catch((e) => ({ error: String(e.message || e), items: [] }));
+      if (r.skipped) return { id, label, state: 'error', message: 'limite de recherches par heure atteinte', items: [] };
+      if (r.error) return { id, label, state: 'error', message: r.error, items: [] };
+      const items = (r.items || [])
+        .filter((x) => x.title && x.link)
+        .map((x) => ({ title: x.title, link: x.magnet || x.link, size: x.size || 0, seeders: x.seeders ?? null, hash: x.hash || '', source: ix.type === 'prowlarr' ? String(x.indexer || label).replace(/\s*\(Prowlarr\)$/, '') : label }));
+      return { id, label, state: 'ok', items };
+    })
+  );
+}
+
 async function wawaSearch(q, kind) {
   if (!BOOK_KINDS[kind].wawa) return { id: 'wawacity', label: 'Wawacity', state: 'skip', items: [] };
   try {
@@ -6561,7 +6583,9 @@ async function bookRoutes(req, res, p, q, user) {
       send(res, 200, { results: [], sources: [] });
       return true;
     }
-    const all = await Promise.all([torznabSearch('c411', query, kind), torznabSearch('tr4ker', query, kind), wawaSearch(query, kind)]);
+    const all = (
+      await Promise.all([torznabSearch('c411', query, kind), torznabSearch('tr4ker', query, kind), wawaSearch(query, kind), autoIndexersBookSearch(query, kind).catch(() => [])])
+    ).flat();
     const now = Date.now();
     for (const [k, v] of bookFound) if (now - v.at > 3 * 3600_000) bookFound.delete(k);
     const words = query.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/).filter((w) => w.length > 1);
@@ -6862,14 +6886,24 @@ async function bookStartDownload(found, by) {
     let link;
     let links = null;
     let name = found.title;
-    if (found.kind === 'torrent') {
-      const r = await siteFetch(found.link, { headers: { 'User-Agent': 'Lumio' }, timeout: 30000 });
-      if (!r.ok) throw new HttpError(502, `${found.source} n’a pas donné le .torrent (HTTP ${r.status})`);
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (buf[0] !== 0x64) throw new HttpError(502, `${found.source} n’a pas donné un vrai .torrent`);
-      const up = await uploadTorrentFile(`${cleanName(found.title)}.torrent`, buf);
-      link = `adid:${up.id}`;
-      name = up.name || name;
+    if (found.kind === 'torrent' && /^magnet:/i.test(found.link)) {
+      // Indexeur qui ne donne qu'un magnet (Prowlarr, certains sites) : AllDebrid le prend tel quel
+      link = found.link;
+    } else if (found.kind === 'torrent') {
+      const r = await siteFetch(found.link, { headers: { 'User-Agent': 'Lumio' }, timeout: 30000 }).catch(() => null);
+      const buf = r && r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+      if (buf && buf[0] === 0x64) {
+        const up = await uploadTorrentFile(`${cleanName(found.title)}.torrent`, buf);
+        link = `adid:${up.id}`;
+        name = up.name || name;
+      } else if (found.hash) {
+        // Pas de .torrent (lien qui redirige vers un magnet) : on repart de l'empreinte du torrent
+        link = `magnet:?xt=urn:btih:${found.hash}`;
+      } else if (!r || !r.ok) {
+        throw new HttpError(502, `${found.source} n’a pas donné le .torrent (HTTP ${r ? r.status : 'injoignable'})`);
+      } else {
+        throw new HttpError(502, `${found.source} n’a pas donné un vrai .torrent`);
+      }
     } else {
       links = await wawaResolveAll(found.link);
       link = links[0];
