@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.241.0';
+const VERSION = '3.242.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -6073,25 +6073,53 @@ async function frenchTomes(series) {
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // « Ripper - Tome 05 », « Ripper T05 », « Ripper. Vol. 5 », « Ripper, volume 5 »
   const tomeRe = new RegExp(`^${esc(key)}\\s+(?:tome|t|vol|volume|n)\\s*0*(\\d{1,3})(?:\\s|$)`);
+  const add = (n, entry) => {
+    if (!n || n > 400) return;
+    const target = entry.date && entry.date.length >= 10 && entry.date > today ? soon : out;
+    const cur = target.get(n);
+    if (!cur) target.set(n, entry);
+    else target.set(n, { ...entry, ...Object.fromEntries(Object.entries(cur).filter(([, v]) => v)) });
+  };
+  const skip = (full) => /\b(pack|coffret|integrale|tomes|edition collector|artbook|guide)\b/.test(full);
+  // 1) Apple Books France (fiable, sans clé) : « Ripper - Tome 5 » en livre numérique, avec sa date de sortie
+  try {
+    const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(series)}&country=fr&media=ebook&entity=ebook&limit=200`, { signal: AbortSignal.timeout(10000) });
+    const j = r.ok ? await r.json() : null;
+    for (const it of (j && j.results) || []) {
+      const full = bookNorm(it.trackName);
+      if (skip(full)) continue;
+      const m = full.match(tomeRe);
+      const art = it.artworkUrl100 ? String(it.artworkUrl100).replace(/\/\d+x\d+(bb)?\.(jpg|png)$/, '/400x600bb.$2') : null;
+      if (m) add(Number(m[1]), { date: it.releaseDate ? String(it.releaseDate).slice(0, 10) : null, isbn: null, title: it.trackName, cover: art });
+    }
+    if (!r.ok) console.log(`Tomes parus (${series}) : Apple Books répond ${r.status}`);
+  } catch (e) {
+    console.log(`Tomes parus (${series}) : Apple Books injoignable (${e.message})`);
+  }
+  // 2) Google Books (papier, avec ISBN) : peut refuser sans clé, on fait sans
   for (const start of [0, 40]) {
     const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(`intitle:"${series}"`)}&langRestrict=fr&printType=books&maxResults=40&startIndex=${start}`;
-    const j = await (await fetch(url, { signal: AbortSignal.timeout(10000) })).json().catch(() => null);
+    const resp = await fetch(url, { signal: AbortSignal.timeout(10000) }).catch(() => null);
+    if (!resp || !resp.ok) {
+      console.log(`Tomes parus (${series}) : Google Books ${resp ? `répond ${resp.status}` : 'injoignable'}`);
+      break;
+    }
+    const j = await resp.json().catch(() => null);
     const items = (j && j.items) || [];
     for (const it of items) {
       const vi = it.volumeInfo || {};
       if (vi.language && vi.language !== 'fr') continue;
       const full = bookNorm([vi.title, vi.subtitle].filter(Boolean).join(' '));
       // Pas les packs, coffrets, intégrales (« tomes 1, 2, 3 »)
-      if (/\b(pack|coffret|integrale|tomes|edition collector|artbook|guide)\b/.test(full)) continue;
+      if (skip(full)) continue;
       const m = full.match(tomeRe);
       const n = m && Number(m[1]);
-      if (!n || n > 400) continue;
+      if (!n) continue;
       const date = String(vi.publishedDate || '');
       const isbn = (vi.industryIdentifiers || []).find((x) => x.type === 'ISBN_13')?.identifier || null;
       const img = vi.imageLinks && (vi.imageLinks.thumbnail || vi.imageLinks.smallThumbnail);
       const entry = { date: date || null, isbn, title: [vi.title, vi.subtitle].filter(Boolean).join(' – '), cover: img ? String(img).replace(/^http:/, 'https:') : null };
-      const target = date && date.length >= 10 && date > today ? soon : out;
-      if (!target.has(n)) target.set(n, entry);
+      add(n, entry);
     }
     if (items.length < 40) break;
   }
