@@ -19,3 +19,8 @@ dans le compose de Lumio, ajoute le préfixe `SECOUR_` (ex. `SECOUR_WAWACITY_URL
   année TMDB vide corrigée, tâches de fond qui ne disparaissent plus (`utils/tasks.py`), appel AllDebrid encodé proprement.
 - Zone-Telechargement (zone-telechargement.org, sans www) et Webshare (webshare.cz) actifs par défaut ;
   `ZONE_TELECHARGEMENT_COOKIE` facultatif.
+
+## Mise à jour du 16 décembre 2026
+- Livres, BD et mangas sur Zone-Telechargement (essai, code original Lumio) : `scrapers/zone_telechargement/books.py`
+  et la route `GET /lumio/books?q&kind`. Recherche dans tout le site, fiches des rubriques livres / BD / mangas,
+  liens lus avec le lecteur des films (même gabarit de page).

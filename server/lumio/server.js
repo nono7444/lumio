@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.243.0';
+const VERSION = '3.244.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5057,6 +5057,37 @@ async function autoIndexersBookSearch(q, kind) {
   );
 }
 
+/** Livres sur Zone-Téléchargement (essai) : le moteur Lumio Secour cherche les fiches et lit leurs liens d'hébergeurs. */
+async function ztBookSearch(q, kind) {
+  const label = 'Zone-Téléchargement';
+  if (!secourUrl() || !secourKey()) return { id: 'zt', label, state: 'skip', items: [] };
+  try {
+    const r = await secour(`/lumio/books?${new URLSearchParams({ q, kind })}`, { timeout: 60000 });
+    const items = [];
+    for (const it of (r && r.items) || []) {
+      // Un hébergeur = une copie complète (ses liens sont les parties) : on garde le premier hébergeur seulement,
+      // sinon le même livre serait téléchargé une fois par hébergeur
+      const byHost = new Map();
+      for (const l of it.links || []) if (l.link) byHost.set(l.hoster, [...(byHost.get(l.hoster) || []), l.link]);
+      const links = [...byHost.values()][0] || [];
+      if (!links.length) continue;
+      const rel = (it.links.find((l) => l.release) || {}).release;
+      const size = rel && rel.match(/([\d.,]+)\s*([KMGT])o/i);
+      items.push({
+        title: [it.title, rel && !String(it.title).toLowerCase().includes(String(rel).toLowerCase()) ? `(${rel.replace(/\s*\([^)]*\)\s*$/, '')})` : null].filter(Boolean).join(' '),
+        link: links,
+        size: size ? Math.round(parseFloat(size[1].replace(',', '.')) * { K: 1e3, M: 1e6, G: 1e9, T: 1e12 }[size[2].toUpperCase()]) : 0,
+        seeders: null,
+        source: label,
+        zt: true,
+      });
+    }
+    return { id: 'zt', label, state: 'ok', items, message: r && r.found && !items.length ? `${r.found} fiche(s) sans lien lisible` : undefined };
+  } catch (e) {
+    return { id: 'zt', label, state: 'error', message: String(e.message || e).slice(0, 120), items: [] };
+  }
+}
+
 async function wawaSearch(q, kind) {
   if (!BOOK_KINDS[kind].wawa) return { id: 'wawacity', label: 'Wawacity', state: 'skip', items: [] };
   try {
@@ -6584,7 +6615,7 @@ async function bookRoutes(req, res, p, q, user) {
       return true;
     }
     const all = (
-      await Promise.all([torznabSearch('c411', query, kind), torznabSearch('tr4ker', query, kind), wawaSearch(query, kind), autoIndexersBookSearch(query, kind).catch(() => [])])
+      await Promise.all([torznabSearch('c411', query, kind), torznabSearch('tr4ker', query, kind), wawaSearch(query, kind), ztBookSearch(query, kind), autoIndexersBookSearch(query, kind).catch(() => [])])
     ).flat();
     const now = Date.now();
     for (const [k, v] of bookFound) if (now - v.at > 3 * 3600_000) bookFound.delete(k);
@@ -6598,7 +6629,7 @@ async function bookRoutes(req, res, p, q, user) {
         if (seen.has(dedupe)) continue;
         seen.add(dedupe);
         const id = crypto.randomBytes(6).toString('hex');
-        bookFound.set(id, { kind: it.wawa ? 'wawa' : 'torrent', link: it.link, title: it.title, source: it.source, at: now, hash: it.hash });
+        bookFound.set(id, { kind: it.zt ? 'zt' : it.wawa ? 'wawa' : 'torrent', link: it.link, title: it.title, source: it.source, at: now, hash: it.hash });
         const norm = it.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[._]+/g, ' ');
         results.push({
           id,
@@ -6904,6 +6935,10 @@ async function bookStartDownload(found, by) {
       } else {
         throw new HttpError(502, `${found.source} n’a pas donné un vrai .torrent`);
       }
+    } else if (found.kind === 'zt') {
+      // Zone-Téléchargement : liens d'hébergeurs déjà trouvés par le moteur, AllDebrid essaie l'un après l'autre
+      links = [...found.link];
+      link = links[0];
     } else {
       links = await wawaResolveAll(found.link);
       link = links[0];

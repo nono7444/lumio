@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+selectolax<1
+httpx[socks]
+databases
+aiosqlite
+asyncpg
+pydantic-settings
+loguru
+pycryptodome
+bcrypt
+psutil

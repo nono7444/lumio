@@ -1,0 +1,19 @@
+Metadata-Version: 2.4
+Name: lumio-secour
+Version: 1.0.0
+Summary: Lumio Secour : moteur de liens de secours du serveur Lumio (fork de WAStream)
+Requires-Python: >=3.11
+License-File: LICENSE
+Requires-Dist: fastapi
+Requires-Dist: uvicorn
+Requires-Dist: selectolax<1
+Requires-Dist: httpx[socks]
+Requires-Dist: databases
+Requires-Dist: aiosqlite
+Requires-Dist: asyncpg
+Requires-Dist: pydantic-settings
+Requires-Dist: loguru
+Requires-Dist: pycryptodome
+Requires-Dist: bcrypt
+Requires-Dist: psutil
+Dynamic: license-file

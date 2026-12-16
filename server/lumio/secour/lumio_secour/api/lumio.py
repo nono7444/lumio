@@ -3,6 +3,7 @@
 #   GET  /lumio/ping                      → version, sources configurées, TMDB
 #   GET  /lumio/links?imdb&type&season&episode → liens d'hébergeurs triés (qualité, langue, taille, dispo AllDebrid)
 #   POST /lumio/resolve {link, hoster, source, season, episode, type} → { url } (lien direct AllDebrid)
+#   GET  /lumio/books?q&kind                → livres, BD, mangas sur Zone-Telechargement (essai) : fiches et liens
 #   GET/PUT /lumio/settings · DELETE /lumio/settings/{KEY} → réglages du fork
 #   GET  /lumio/health?refresh=true       → état des sources
 # Sécurité : en-tête X-Lumio-Key = LUMIO_API_KEY (obligatoire). La clé du service de téléchargement
@@ -212,6 +213,20 @@ async def resolve(request: Request, body: Dict[str, Any] = Body(...)):
         "RETRY_ERROR": "Le service de téléchargement ne répond pas, réessaie",
     }
     raise HTTPException(status_code=422, detail=messages.get(str(result), f"Conversion impossible ({result or 'erreur'})"))
+
+
+@router.get("/books")
+async def books(request: Request, q: str = Query(..., min_length=2), kind: Optional[str] = Query(None)):
+    _check_key(request)
+    if not settings.ZONE_TELECHARGEMENT_URL:
+        raise HTTPException(status_code=503, detail="Adresse de Zone-Telechargement non réglée")
+    from lumio_secour.scrapers.zone_telechargement.books import BookScraper
+
+    try:
+        return await BookScraper().search_books(q.strip(), kind)
+    except Exception as e:
+        api_logger.error(f"Livres Zone-Telechargement : {type(e).__name__}: {e}")
+        raise HTTPException(status_code=502, detail=f"Zone-Telechargement : {type(e).__name__}")
 
 
 @router.get("/settings")
