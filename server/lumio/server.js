@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.245.0';
+const VERSION = '3.246.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -15454,9 +15454,269 @@ function lanAddress() {
   return (lanCache = 'http://192.168.1.71:3456');
 }
 
+// ── Serveur MCP Lumio : Claude parle directement au serveur Lumio ─────────────────────────────────────
+// Connecteur personnalisé claude.ai → https://<lumio>/mcp (MCP « Streamable HTTP », réponses JSON).
+// Connexion OAuth 2.1 (PKCE S256, inscription automatique du client) avec un compte Jellyfin **admin** :
+// le mot de passe est tapé sur une page de ce serveur, jamais dans la conversation ; Claude ne reçoit qu'un
+// jeton Lumio (le jeton Jellyfin reste ici). Les outils passent par les routes /api du serveur, avec les mêmes
+// droits que l'appli ; les réponses sont nettoyées des clés et identifiants (errScrub).
+const MCP_FILE = path.join(DATA_DIR, 'mcp-oauth.json');
+const mcpStore = Object.assign({ clients: {}, tokens: {} }, readJson(MCP_FILE, {}));
+const mcpCodes = new Map(); // code → { client, redirect, challenge, jf, user, until }
+const mcpSave = () => { try { writeJson(MCP_FILE, mcpStore); } catch {} };
+const mcpHash = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
+const mcpBase = (req) => publicUrl() || `https://${String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()}`;
+const MCP_TOKEN_DAYS = 30;
+
+function mcpRawBody(req, limit = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (c) => { data += c; if (data.length > limit) { reject(new HttpError(413, 'trop volumineux')); req.pause(); } });
+    req.on('end', () => resolve(data));
+    req.on('error', reject);
+  });
+}
+function mcpParams(req, raw) {
+  const type = String(req.headers['content-type'] || '');
+  if (type.includes('application/json')) { try { return JSON.parse(raw || '{}'); } catch { return {}; } }
+  return Object.fromEntries(new URLSearchParams(raw));
+}
+function mcpJson(res, status, body, extra = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*', ...extra });
+  res.end(JSON.stringify(body));
+}
+function mcpIssue(c) {
+  const access = crypto.randomBytes(32).toString('base64url');
+  const refresh = crypto.randomBytes(32).toString('base64url');
+  const now = Date.now();
+  // Jetons rangés par empreinte : le fichier ne contient jamais un jeton utilisable
+  for (const [h, t] of Object.entries(mcpStore.tokens)) if (t.until < now) delete mcpStore.tokens[h];
+  mcpStore.tokens[mcpHash(access)] = { kind: 'access', jf: c.jf, user: c.user, client: c.client, until: now + MCP_TOKEN_DAYS * 864e5 };
+  mcpStore.tokens[mcpHash(refresh)] = { kind: 'refresh', jf: c.jf, user: c.user, client: c.client, until: now + 90 * 864e5 };
+  mcpSave();
+  return { access_token: access, token_type: 'Bearer', expires_in: MCP_TOKEN_DAYS * 86400, refresh_token: refresh, scope: 'lumio' };
+}
+
+const mcpEsc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const MCP_LOGIN_PAGE = (q, error) => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connecter Claude à Lumio</title><style>body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#0B0D12;color:#fff;display:flex;min-height:100vh;align-items:center;justify-content:center}
+main{width:100%;max-width:380px;padding:28px}h1{font-size:26px;margin:0 0 8px}p{color:#A1A1A6;line-height:1.5;font-size:15px}
+input{width:100%;box-sizing:border-box;margin:6px 0;padding:14px;border-radius:12px;border:1px solid #2A2D35;background:#15171D;color:#fff;font-size:16px}
+button{width:100%;margin-top:12px;padding:15px;border:0;border-radius:14px;background:#fff;color:#000;font-weight:700;font-size:16px}.e{color:#FF453A}</style></head><body><main>
+<h1>Connecter Claude à Lumio</h1><p>Claude pourra lire l'état du serveur et lancer des actions (avec ta confirmation). Connecte-toi avec ton compte <b>admin</b> Lumio / Jellyfin.</p>
+${error ? `<p class="e">${mcpEsc(error)}</p>` : ''}
+<form method="post" action="/oauth/authorize">
+${['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'response_type', 'scope', 'resource'].map((k) => `<input type="hidden" name="${k}" value="${mcpEsc(q[k] || '')}">`).join('')}
+<input name="username" placeholder="Identifiant" autocomplete="username" autocapitalize="none" required>
+<input name="password" type="password" placeholder="Mot de passe" autocomplete="current-password" required>
+<button type="submit">Autoriser Claude</button></form></main></body></html>`;
+
+// Routes cachées aux outils : réglages qui contiennent des clés ou des identifiants
+const MCP_BLOCKED = /^\/api\/(config\/tmdb|admin\/settings|auto\/settings|auto\/indexers|auto\/qbit\/prefs|iptv\/accounts|secour\/settings|secour\/torbox|alldebrid|widget\/key|twitch\/account|trail|messages)/;
+
+async function mcpApi(jf, method, apiPath, body) {
+  const r = await fetch(`http://127.0.0.1:${PORT}${apiPath}`, {
+    method,
+    headers: { 'X-Jellyfin-Token': jf, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(90000),
+  });
+  const text = await r.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = text; }
+  if (!r.ok) throw new Error(`HTTP ${r.status} : ${typeof data === 'object' && data && data.error ? data.error : String(text).slice(0, 200)}`);
+  return data;
+}
+const mcpText = (v) => errScrub(typeof v === 'string' ? v : JSON.stringify(v, null, 1), 60000);
+const needConfirm = { type: 'boolean', description: 'Mettre true seulement après accord explicite de Norman dans la conversation' };
+
+const MCP_TOOLS = [
+  { name: 'lumio_status', description: 'État du serveur Lumio : services (Jellyfin, moteur, VPN…), machine (processeur, mémoire, température), disques.', inputSchema: { type: 'object', properties: {} },
+    run: async (jf) => ({ services: await mcpApi(jf, 'GET', '/api/status').catch((e) => e.message), machine: await mcpApi(jf, 'GET', '/api/admin/host/status').catch((e) => e.message), disques: await mcpApi(jf, 'GET', '/api/admin/storage').catch((e) => e.message) }) },
+  { name: 'lumio_now_playing', description: 'Qui regarde quoi en ce moment et qui est en ligne (15 dernières minutes) sur Jellyfin.', inputSchema: { type: 'object', properties: {} },
+    run: async (jf) => {
+      const r = await fetch(`${JELLYFIN_URL}/Sessions?ActiveWithinSeconds=900`, { headers: jfHeaders(jf) });
+      const l = r.ok ? await r.json() : [];
+      return l.filter((x) => x.UserName).map((x) => ({ membre: x.UserName, appareil: [x.DeviceName, x.Client].filter(Boolean).join(' · '), regarde: x.NowPlayingItem ? [x.NowPlayingItem.SeriesName, x.NowPlayingItem.Name].filter(Boolean).join(' – ') : null, enPause: x.PlayState?.IsPaused || false, transcodage: x.TranscodingInfo ? (x.TranscodingInfo.IsVideoDirect ? 'audio seulement' : 'vidéo') : null, derniereActivite: x.LastActivityDate }));
+    } },
+  { name: 'lumio_errors', description: 'Rapports d’erreur de Lumio et Lumio TV (plantages, lectures en échec, images figées), regroupés, avec contexte et pile d’appels.', inputSchema: { type: 'object', properties: { all: { type: 'boolean', description: 'Inclure les problèmes déjà réglés' } } },
+    run: async (_jf, a) => errorList().filter((i) => a.all || i.status === 'open').slice(0, 30).map((i) => ({ ...i, events: i.events.slice(0, 3) })) },
+  { name: 'lumio_downloads', description: 'Téléchargements en cours et file d’attente (Lumio Auto, AllDebrid, livres).', inputSchema: { type: 'object', properties: {} },
+    run: async (jf) => ({ telechargements: await mcpApi(jf, 'GET', '/api/downloads').catch((e) => e.message), file: await mcpApi(jf, 'GET', '/api/queue').catch((e) => e.message), lumioAuto: await mcpApi(jf, 'GET', '/api/auto/state').catch((e) => e.message) }) },
+  { name: 'lumio_requests', description: 'Demandes de films et séries des membres (en attente, en cours, disponibles).', inputSchema: { type: 'object', properties: {} },
+    run: async (jf) => mcpApi(jf, 'GET', '/api/requests') },
+  { name: 'lumio_search', description: 'Cherche un film ou une série sur TMDB (pour obtenir son tmdbId avant une demande).', inputSchema: { type: 'object', properties: { query: { type: 'string' }, type: { type: 'string', enum: ['movie', 'tv'] } }, required: ['query'] },
+    run: async (jf, a) => mcpApi(jf, 'GET', `/api/tmdb/search?${new URLSearchParams({ q: a.query, type: a.type === 'tv' ? 'tv' : 'movie' })}`) },
+  { name: 'lumio_library_search', description: 'Cherche dans la bibliothèque Jellyfin (ce qui est déjà sur le serveur).', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    run: async (jf, a) => {
+      const r = await fetch(`${JELLYFIN_URL}/Items?${new URLSearchParams({ searchTerm: a.query, Recursive: 'true', IncludeItemTypes: 'Movie,Series', Limit: '20', Fields: 'ProductionYear,Path' })}`, { headers: jfHeaders(jf) });
+      const j = r.ok ? await r.json() : { Items: [] };
+      return (j.Items || []).map((x) => ({ titre: x.Name, annee: x.ProductionYear, type: x.Type, id: x.Id }));
+    } },
+  { name: 'lumio_request', description: 'Demande un film ou une série (Lumio Auto le cherche et le télécharge). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['movie', 'tv'] }, tmdbId: { type: 'number' }, title: { type: 'string' }, seasons: { type: 'array', items: { type: 'number' } }, confirm: needConfirm }, required: ['type', 'tmdbId', 'confirm'] },
+    run: async (jf, a) => mcpApi(jf, 'POST', '/api/requests', { type: a.type, tmdbId: a.tmdbId, title: a.title, ...(a.type === 'tv' && a.seasons ? { seasons: a.seasons } : {}) }), write: true },
+  { name: 'lumio_restart_server', description: 'Redémarre le serveur Lumio (~20 s de coupure). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: ['confirm'] },
+    run: async (jf) => mcpApi(jf, 'POST', '/api/admin/server/restart', {}), write: true },
+  { name: 'lumio_update_server', description: 'Met à jour le serveur Lumio vers sa dernière version (~1 min de coupure). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: ['confirm'] },
+    run: async (jf) => mcpApi(jf, 'POST', '/api/admin/server/update', {}), write: true },
+  { name: 'lumio_update_containers', description: 'Met à jour les conteneurs Docker de la machine (Jellyfin…). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: ['confirm'] },
+    run: async (jf) => mcpApi(jf, 'POST', '/api/admin/server/containers', {}), write: true },
+  { name: 'lumio_restart_jellyfin', description: 'Redémarre Jellyfin (lectures coupées ~1 min). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: ['confirm'] },
+    run: async (jf) => mcpApi(jf, 'POST', '/api/admin/jellyfin/restart', {}), write: true },
+  { name: 'lumio_api_get', description: 'Lecture libre d’une route GET de l’API Lumio (ex. /api/books/library, /api/auto/missing, /api/iptv/guide, /api/system). Les routes de réglages avec des clés sont refusées.', inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Chemin commençant par /api/, paramètres compris' } }, required: ['path'] },
+    run: async (jf, a) => {
+      const p = String(a.path || '');
+      if (!/^\/api\/[A-Za-z0-9/_\-.?=&%:,+]*$/.test(p)) throw new Error('Chemin refusé : il doit commencer par /api/');
+      if (MCP_BLOCKED.test(p)) throw new Error('Route refusée : elle contient des clés ou des identifiants');
+      return mcpApi(jf, 'GET', p);
+    } },
+];
+
+/** Routes OAuth et MCP. Renvoie true si la requête a été traitée. */
+async function mcpRoutes(req, res, url) {
+  const p = url.pathname;
+  const base = mcpBase(req);
+  if (p === '/.well-known/oauth-protected-resource' || p === '/.well-known/oauth-protected-resource/mcp') {
+    mcpJson(res, 200, { resource: `${base}/mcp`, authorization_servers: [base], scopes_supported: ['lumio'], bearer_methods_supported: ['header'] });
+    return true;
+  }
+  if (p === '/.well-known/oauth-authorization-server' || p === '/.well-known/openid-configuration') {
+    mcpJson(res, 200, {
+      issuer: base, authorization_endpoint: `${base}/oauth/authorize`, token_endpoint: `${base}/oauth/token`, registration_endpoint: `${base}/oauth/register`,
+      response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'], scopes_supported: ['lumio'],
+    });
+    return true;
+  }
+  if (p === '/oauth/register' && req.method === 'POST') {
+    const b = mcpParams(req, await mcpRawBody(req));
+    const redirects = (Array.isArray(b.redirect_uris) ? b.redirect_uris : []).map(String).filter((u) => /^https:\/\//.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u)).slice(0, 10);
+    if (!redirects.length) { mcpJson(res, 400, { error: 'invalid_redirect_uri' }); return true; }
+    const id = `lumio-${crypto.randomBytes(12).toString('hex')}`;
+    mcpStore.clients[id] = { name: String(b.client_name || 'Claude').slice(0, 80), redirects, at: Date.now() };
+    const ids = Object.keys(mcpStore.clients);
+    if (ids.length > 50) for (const old of ids.sort((a, b2) => mcpStore.clients[a].at - mcpStore.clients[b2].at).slice(0, ids.length - 50)) delete mcpStore.clients[old];
+    mcpSave();
+    mcpJson(res, 201, { client_id: id, client_name: mcpStore.clients[id].name, redirect_uris: redirects, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' });
+    return true;
+  }
+  if (p === '/oauth/authorize') {
+    const q = req.method === 'POST' ? mcpParams(req, await mcpRawBody(req)) : Object.fromEntries(url.searchParams);
+    const client = mcpStore.clients[q.client_id];
+    const html = (status, body) => { res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' }); res.end(body); return true; };
+    if (!client || !client.redirects.includes(q.redirect_uri)) return html(400, '<p>Demande de connexion invalide (client inconnu ou adresse de retour non enregistrée).</p>');
+    if (q.response_type !== 'code' || q.code_challenge_method !== 'S256' || !q.code_challenge) return html(400, '<p>Demande de connexion invalide (PKCE S256 requis).</p>');
+    if (req.method !== 'POST') return html(200, MCP_LOGIN_PAGE(q));
+    // Même limite que les autres pages de connexion publiques : 8 essais par quart d'heure et par adresse
+    const ip = String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+    const now = Date.now();
+    const tries = (loginTries.get(`mcp:${ip}`) || []).filter((t) => now - t < 15 * 60_000);
+    if (tries.length >= 8) return html(429, MCP_LOGIN_PAGE(q, 'Trop d’essais : réessaie dans un quart d’heure.'));
+    tries.push(now);
+    loginTries.set(`mcp:${ip}`, tries);
+    let login;
+    try { login = await trailJellyfinLogin(q.username, q.password); } catch (e) { return html(401, MCP_LOGIN_PAGE(q, e.message || 'Connexion impossible')); }
+    const who = await whoAmI(login.token);
+    if (!who || !who.admin) return html(403, MCP_LOGIN_PAGE(q, 'Ce compte n’est pas administrateur : seul l’admin peut connecter Claude au serveur.'));
+    const code = crypto.randomBytes(24).toString('base64url');
+    mcpCodes.set(code, { client: q.client_id, redirect: q.redirect_uri, challenge: q.code_challenge, jf: login.token, user: who.name, until: now + 5 * 60_000 });
+    console.log(`MCP : Claude connecté par ${who.name}`);
+    const back = new URL(q.redirect_uri);
+    back.searchParams.set('code', code);
+    if (q.state) back.searchParams.set('state', q.state);
+    res.writeHead(302, { Location: back.toString(), 'Cache-Control': 'no-store' });
+    res.end();
+    return true;
+  }
+  if (p === '/oauth/token' && req.method === 'POST') {
+    const b = mcpParams(req, await mcpRawBody(req));
+    if (b.grant_type === 'authorization_code') {
+      const c = mcpCodes.get(String(b.code || ''));
+      mcpCodes.delete(String(b.code || ''));
+      const verifier = String(b.code_verifier || '');
+      const ok = c && c.until > Date.now() && c.client === b.client_id && (!b.redirect_uri || b.redirect_uri === c.redirect) &&
+        crypto.createHash('sha256').update(verifier).digest('base64url') === c.challenge;
+      if (!ok) { mcpJson(res, 400, { error: 'invalid_grant' }); return true; }
+      mcpJson(res, 200, mcpIssue(c));
+      return true;
+    }
+    if (b.grant_type === 'refresh_token') {
+      const h = mcpHash(b.refresh_token || '');
+      const t = mcpStore.tokens[h];
+      if (!t || t.kind !== 'refresh' || t.until < Date.now() || (b.client_id && b.client_id !== t.client)) { mcpJson(res, 400, { error: 'invalid_grant' }); return true; }
+      delete mcpStore.tokens[h];
+      mcpJson(res, 200, mcpIssue(t));
+      return true;
+    }
+    mcpJson(res, 400, { error: 'unsupported_grant_type' });
+    return true;
+  }
+  if (p !== '/mcp') return false;
+
+  // ——— Point d'entrée MCP ———
+  const unauthorized = () => mcpJson(res, 401, { error: 'unauthorized' }, { 'WWW-Authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"` });
+  const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const tok = bearer && mcpStore.tokens[mcpHash(bearer)];
+  if (!tok || tok.kind !== 'access' || tok.until < Date.now()) { unauthorized(); return true; }
+  const who = await whoAmI(tok.jf);
+  if (!who || !who.admin) { unauthorized(); return true; } // jeton Jellyfin révoqué ou plus admin : reconnecter
+  if (req.method === 'GET') { mcpJson(res, 405, { error: 'Pas de flux SSE : envoie les messages en POST' }, { Allow: 'POST' }); return true; }
+  if (req.method === 'DELETE') { res.writeHead(204); res.end(); return true; }
+  if (req.method !== 'POST') { mcpJson(res, 405, { error: 'POST attendu' }); return true; }
+  const raw = await mcpRawBody(req, 1024 * 1024);
+  let msg;
+  try { msg = JSON.parse(raw); } catch { mcpJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON invalide' } }); return true; }
+  const handle = async (m) => {
+    if (!m || m.id === undefined || m.id === null) return null; // notification : pas de réponse
+    const reply = (result) => ({ jsonrpc: '2.0', id: m.id, result });
+    const fail = (code, message) => ({ jsonrpc: '2.0', id: m.id, error: { code, message } });
+    switch (m.method) {
+      case 'initialize':
+        return reply({
+          protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18',
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: 'lumio', title: 'Serveur Lumio', version: VERSION },
+          instructions: 'Serveur Lumio de Norman (Jellyfin, Lumio Auto, IPTV, livres). Réponds en français. Les outils qui agissent (demande, redémarrage, mise à jour) exigent confirm=true, à ne mettre qu’après l’accord explicite de Norman. Ne recopie jamais de clé ni d’identifiant.',
+        });
+      case 'ping':
+        return reply({});
+      case 'tools/list':
+        return reply({ tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: !t.write, destructiveHint: Boolean(t.write) } })) });
+      case 'tools/call': {
+        const t = MCP_TOOLS.find((x) => x.name === m.params?.name);
+        if (!t) return fail(-32602, `Outil inconnu : ${m.params?.name}`);
+        const args = (m.params && m.params.arguments) || {};
+        if (t.write && args.confirm !== true) return reply({ isError: true, content: [{ type: 'text', text: 'Action non lancée : demande d’abord l’accord de Norman, puis rappelle l’outil avec confirm=true.' }] });
+        try {
+          if (t.write) console.log(`MCP : ${t.name} lancé par Claude (${who.name})`);
+          return reply({ content: [{ type: 'text', text: mcpText(await t.run(tok.jf, args)) }] });
+        } catch (e) {
+          return reply({ isError: true, content: [{ type: 'text', text: errScrub(String(e.message || e), 500) }] });
+        }
+      }
+      default:
+        return fail(-32601, `Méthode non prise en charge : ${m.method}`);
+    }
+  };
+  const out = Array.isArray(msg) ? (await Promise.all(msg.map(handle))).filter(Boolean) : await handle(msg);
+  if (!out || (Array.isArray(out) && !out.length)) { res.writeHead(202, { 'Access-Control-Allow-Origin': '*' }); res.end(); return true; }
+  mcpJson(res, 200, out);
+  return true;
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204);
   const url = new URL(req.url, 'http://x');
+
+  // Serveur MCP Lumio (connecteur claude.ai) et sa connexion OAuth
+  if (url.pathname === '/mcp' || url.pathname.startsWith('/oauth/') || url.pathname.startsWith('/.well-known/oauth') || url.pathname === '/.well-known/openid-configuration') {
+    try {
+      if (await mcpRoutes(req, res, url)) return;
+    } catch (e) {
+      console.log(`MCP : ${e.message}`);
+      return send(res, e.status || 500, { error: e.message });
+    }
+  }
 
   if (url.pathname === '/health')
     return send(res, 200, {
