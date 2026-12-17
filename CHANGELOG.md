@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Serveur 3.250 : relais du jeu Ballon Libre, pour jouer ensemble en ligne de 2 à 4.
 - Réglages (admin) : bloc « Terminal de Claude » (à ajouter avec le crayon) pour couper en urgence le terminal de Claude.
 - Streaming : une version de l’abonnement IPTV marquée dans une autre langue (allemand, anglais…) n’est plus lancée, Lumio prend une source en français.
 ## 1.0.301 — 16 décembre 2026
