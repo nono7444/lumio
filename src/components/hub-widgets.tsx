@@ -42,7 +42,6 @@ export function useHubLayout() {
         if (!Array.isArray(l)) return;
         const clean = l.filter((x): x is HubWidgetId => HUB_WIDGETS.some((w) => w.id === x));
         setLayoutState(clean);
-      });
       })
       .catch(() => {});
   }, []);
