@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.248.0';
+const VERSION = '3.249.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -15579,17 +15579,15 @@ function mcpDocker(action, name = '', lines = 200, waitMs = 120000) {
 }
 const mcpName = { type: 'string', description: 'Nom du conteneur (voir docker_list), ex. jellyfin' };
 
-// Terminal de Claude : éteint par défaut ; l'admin l'allume dans l'appli pour un temps limité (host/shell-action.sh)
+// Terminal de Claude : toujours prêt ; chaque commande est validée par Norman dans la conversation
+// (carte « Autoriser / Refuser » de claude.ai). Coupure d'urgence : fichier host-actions/shell-disabled.
 const shellDir = () => path.join(DATA_DIR, 'host-actions');
 function shellState() {
-  const until = Number(String((() => { try { return fs.readFileSync(path.join(shellDir(), 'shell-enabled'), 'utf8'); } catch { return ''; } })()).replace(/\D/g, '')) * 1000;
-  return { installed: fs.existsSync(path.join(shellDir(), '.helper-shell')), on: until > Date.now(), until: until > Date.now() ? until : null };
+  return { installed: fs.existsSync(path.join(shellDir(), '.helper-shell')), on: !fs.existsSync(path.join(shellDir(), 'shell-disabled')) };
 }
-function shellSet(minutes) {
-  const f = path.join(shellDir(), 'shell-enabled');
-  if (!minutes) { try { fs.unlinkSync(f); } catch {} return shellState(); }
-  fs.mkdirSync(shellDir(), { recursive: true });
-  fs.writeFileSync(f, String(Math.floor(Date.now() / 1000) + Math.min(480, Math.max(5, minutes)) * 60));
+function shellSet(on) {
+  const f = path.join(shellDir(), 'shell-disabled');
+  if (on) { try { fs.unlinkSync(f); } catch {} } else { fs.mkdirSync(shellDir(), { recursive: true }); fs.writeFileSync(f, new Date().toISOString()); }
   return shellState();
 }
 // Sortie du terminal : clés effacées autant que possible (fichiers .env, réglages…)
@@ -15599,7 +15597,7 @@ function mcpShell(command, limit) {
   const run = async () => {
     const st = shellState();
     if (!st.installed) throw new Error('Terminal pas encore installé sur la machine : sudo sh host/install-host-actions.sh (dans le dossier du serveur Lumio).');
-    if (!st.on) throw new Error('Terminal éteint. Demande à Norman de l’allumer dans l’appli Lumio : Réglages → bloc « Terminal de Claude ».');
+    if (!st.on) throw new Error('Terminal coupé par Norman (Réglages → « Terminal de Claude » → Rétablir).');
     const id = crypto.randomBytes(6).toString('hex');
     const out = path.join(shellDir(), 'shell-out');
     try { fs.unlinkSync(out); } catch {}
@@ -15639,7 +15637,7 @@ async function mcpApi(jf, method, apiPath, body) {
   return data;
 }
 const mcpText = (v) => errScrub(typeof v === 'string' ? v : JSON.stringify(v, null, 1), 60000);
-const needConfirm = { type: 'boolean', description: 'Mettre true seulement après accord explicite de Norman dans la conversation' };
+const needConfirm = { type: 'boolean', description: 'Facultatif (l’accord de Norman est demandé par claude.ai avant chaque action)' };
 
 const MCP_TOOLS = [
   { name: 'lumio_status', description: 'État du serveur Lumio : services (Jellyfin, moteur, VPN…), machine (processeur, mémoire, température), disques.', inputSchema: { type: 'object', properties: {} },
@@ -15664,15 +15662,15 @@ const MCP_TOOLS = [
       const j = r.ok ? await r.json() : { Items: [] };
       return (j.Items || []).map((x) => ({ titre: x.Name, annee: x.ProductionYear, type: x.Type, id: x.Id }));
     } },
-  { name: 'lumio_request', description: 'Demande un film ou une série (Lumio Auto le cherche et le télécharge). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['movie', 'tv'] }, tmdbId: { type: 'number' }, title: { type: 'string' }, seasons: { type: 'array', items: { type: 'number' } }, confirm: needConfirm }, required: ['type', 'tmdbId', 'confirm'] },
+  { name: 'lumio_request', description: 'Demande un film ou une série (Lumio Auto le cherche et le télécharge).', inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['movie', 'tv'] }, tmdbId: { type: 'number' }, title: { type: 'string' }, seasons: { type: 'array', items: { type: 'number' } }, confirm: needConfirm }, required: ['type', 'tmdbId'] },
     run: async (jf, a) => mcpApi(jf, 'POST', '/api/requests', { type: a.type, tmdbId: a.tmdbId, title: a.title, ...(a.type === 'tv' && a.seasons ? { seasons: a.seasons } : {}) }), write: true },
-  { name: 'lumio_restart_server', description: 'Redémarre le serveur Lumio (~20 s de coupure). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: ['confirm'] },
+  { name: 'lumio_restart_server', description: 'Redémarre le serveur Lumio (~20 s de coupure).', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: [] },
     run: async (jf) => mcpApi(jf, 'POST', '/api/admin/server/restart', {}), write: true },
-  { name: 'lumio_update_server', description: 'Met à jour le serveur Lumio vers sa dernière version (~1 min de coupure). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: ['confirm'] },
+  { name: 'lumio_update_server', description: 'Met à jour le serveur Lumio vers sa dernière version (~1 min de coupure).', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: [] },
     run: async (jf) => mcpApi(jf, 'POST', '/api/admin/server/update', {}), write: true },
-  { name: 'lumio_update_containers', description: 'Met à jour les conteneurs Docker de la machine (Jellyfin…). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: ['confirm'] },
+  { name: 'lumio_update_containers', description: 'Met à jour les conteneurs Docker de la machine (Jellyfin…).', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: [] },
     run: async (jf) => mcpApi(jf, 'POST', '/api/admin/server/containers', {}), write: true },
-  { name: 'lumio_restart_jellyfin', description: 'Redémarre Jellyfin (lectures coupées ~1 min). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: ['confirm'] },
+  { name: 'lumio_restart_jellyfin', description: 'Redémarre Jellyfin (lectures coupées ~1 min).', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: [] },
     run: async (jf) => mcpApi(jf, 'POST', '/api/admin/jellyfin/restart', {}), write: true },
   { name: 'lumio_logs', description: 'Dernières lignes du journal du serveur Lumio (erreurs, téléchargements, Lumio Auto…), avec un filtre optionnel.', inputSchema: { type: 'object', properties: { lines: { type: 'number', description: '100 par défaut, 500 max' }, filter: { type: 'string', description: 'Ne garder que les lignes qui contiennent ce texte' } } },
     run: async (_jf, a) => {
@@ -15685,7 +15683,7 @@ const MCP_TOOLS = [
       if (!route) throw new Error('Section inconnue');
       return mcpMask(await mcpApi(jf, 'GET', route), true);
     } },
-  { name: 'lumio_api_call', description: 'Appelle une route d’écriture de l’API Lumio (POST, PUT, DELETE) : changer un réglage, déplacer ou supprimer un fichier, relancer un téléchargement, gérer Lumio Auto, l’IPTV… Les clés ne passent jamais par ici (Norman les tape dans l’appli). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { method: { type: 'string', enum: ['POST', 'PUT', 'PATCH', 'DELETE'] }, path: { type: 'string', description: 'Chemin commençant par /api/' }, body: { type: 'object' }, confirm: needConfirm }, required: ['method', 'path', 'confirm'] },
+  { name: 'lumio_api_call', description: 'Appelle une route d’écriture de l’API Lumio (POST, PUT, DELETE) : changer un réglage, déplacer ou supprimer un fichier, relancer un téléchargement, gérer Lumio Auto, l’IPTV… Les clés ne passent jamais par ici (Norman les tape dans l’appli).', inputSchema: { type: 'object', properties: { method: { type: 'string', enum: ['POST', 'PUT', 'PATCH', 'DELETE'] }, path: { type: 'string', description: 'Chemin commençant par /api/' }, body: { type: 'object' }, confirm: needConfirm }, required: ['method', 'path'] },
     run: async (jf, a) => {
       const pth = String(a.path || '');
       if (!/^\/api\/[A-Za-z0-9/_\-.?=&%:,+]*$/.test(pth)) throw new Error('Chemin refusé : il doit commencer par /api/');
@@ -15699,7 +15697,6 @@ const MCP_TOOLS = [
       const pth = String(a.path || '');
       if (!/^\/[A-Za-z0-9/_\-.?=&%:,+]*$/.test(pth)) throw new Error('Chemin refusé');
       if (/^\/(Auth|Startup)|\/Password|\/Configuration\/network|ApiKey/i.test(pth)) throw new Error('Route refusée : clés, mots de passe ou réglages réseau');
-      if (a.method !== 'GET' && a.confirm !== true) throw new Error('Action non lancée : demande d’abord l’accord de Norman, puis rappelle avec confirm=true.');
       if (mcpHasSecret(a.body)) throw new Error('Refusé : ce contenu contient une clé ou un mot de passe');
       const r = await fetch(`${JELLYFIN_URL}${pth}`, { method: a.method, headers: { ...jfHeaders(jf), ...(a.body ? { 'Content-Type': 'application/json' } : {}) }, body: a.body ? JSON.stringify(a.body) : undefined, signal: AbortSignal.timeout(60000) });
       const text = await r.text();
@@ -15719,18 +15716,18 @@ const MCP_TOOLS = [
     run: async (_jf, a) => mcpDocker('logs', a.name, Math.min(2000, Number(a.lines) || 200)) },
   { name: 'docker_inspect', description: 'Détails d’un conteneur : image, état, santé, redémarrages, ports, volumes.', inputSchema: { type: 'object', properties: { name: mcpName }, required: ['name'] },
     run: async (_jf, a) => mcpDocker('inspect', a.name) },
-  { name: 'docker_restart', description: 'Redémarre un conteneur Docker. Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name', 'confirm'] },
+  { name: 'docker_restart', description: 'Redémarre un conteneur Docker.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name'] },
     run: async (_jf, a) => (console.log(`MCP : docker restart ${a.name} par Claude`), mcpDocker('restart', a.name)), write: true },
-  { name: 'docker_start', description: 'Démarre un conteneur Docker arrêté. Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name', 'confirm'] },
+  { name: 'docker_start', description: 'Démarre un conteneur Docker arrêté.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name'] },
     run: async (_jf, a) => (console.log(`MCP : docker start ${a.name} par Claude`), mcpDocker('start', a.name)), write: true },
-  { name: 'docker_stop', description: 'Arrête un conteneur Docker (pas lumio lui-même). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name', 'confirm'] },
+  { name: 'docker_stop', description: 'Arrête un conteneur Docker (pas lumio lui-même).', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name'] },
     run: async (_jf, a) => (console.log(`MCP : docker stop ${a.name} par Claude`), mcpDocker('stop', a.name)), write: true },
-  { name: 'docker_update', description: 'Met à jour un seul conteneur (dernière image, puis recréation via docker compose). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name', 'confirm'] },
+  { name: 'docker_update', description: 'Met à jour un seul conteneur (dernière image, puis recréation via docker compose).', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name'] },
     run: async (_jf, a) => (console.log(`MCP : docker update ${a.name} par Claude`), mcpDocker('update', a.name, 0, 300000)), write: true },
-  { name: 'server_shell', description: 'Terminal root sur la machine Ubuntu du serveur (Docker, fichiers, docker-compose, système, réseau). Marche seulement si Norman l’a allumé dans l’appli. Montrer la commande exacte à Norman et attendre son accord avant chaque appel. Ne jamais afficher de clé (pas de cat sur .env ou réglages : utiliser grep -c, ou lumio_settings).', inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'Commande bash' }, timeout: { type: 'number', description: 'Secondes, 120 par défaut, 900 max' }, confirm: needConfirm }, required: ['command', 'confirm'] },
+  { name: 'server_shell', description: 'Terminal root sur la machine Ubuntu du serveur (Docker, fichiers, docker-compose, système, réseau). Chaque appel est validé par Norman dans la conversation : expliquer en une phrase ce que fait la commande avant de l’appeler. Ne jamais afficher de clé (pas de cat sur .env ou réglages : utiliser grep -c, ou lumio_settings).', inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'Commande bash' }, timeout: { type: 'number', description: 'Secondes, 120 par défaut, 900 max' }, confirm: needConfirm }, required: ['command'] },
     run: async (_jf, a) => mcpShell(String(a.command || '').slice(0, 8000), Math.min(900, Math.max(5, Number(a.timeout) || 120))), write: true },
-  { name: 'server_shell_status', description: 'Le terminal de Claude est-il allumé (et jusqu’à quelle heure) ?', inputSchema: { type: 'object', properties: {} },
-    run: async () => { const st = shellState(); return st.on ? `Allumé jusqu’à ${new Date(st.until).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' })}` : st.installed ? 'Éteint (Norman peut l’allumer dans l’appli : Réglages → « Terminal de Claude »)' : 'Pas installé sur la machine'; } },
+  { name: 'server_shell_status', description: 'Le terminal de Claude est-il installé et prêt ?', inputSchema: { type: 'object', properties: {} },
+    run: async () => { const st = shellState(); return !st.installed ? 'Pas installé sur la machine (sudo sh host/install-host-actions.sh)' : st.on ? 'Prêt' : 'Coupé par Norman dans l’appli'; } },
   { name: 'lumio_api_get', description: 'Lecture libre d’une route GET de l’API Lumio (ex. /api/books/library, /api/auto/missing, /api/iptv/guide, /api/system, /api/files?path=…). Dans les réglages, clés et identifiants sont masqués.', inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Chemin commençant par /api/, paramètres compris' } }, required: ['path'] },
     run: async (jf, a) => {
       const p = String(a.path || '');
@@ -15845,7 +15842,7 @@ async function mcpRoutes(req, res, url) {
           protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18',
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'lumio', title: 'Serveur Lumio', version: VERSION },
-          instructions: 'Serveur Lumio de Norman (Jellyfin, Lumio Auto, IPTV, livres). Réponds en français. Les outils qui agissent (demande, redémarrage, mise à jour, terminal) exigent confirm=true, à ne mettre qu’après l’accord explicite de Norman ; pour server_shell, montrer d’abord la commande exacte. Ne recopie jamais de clé ni d’identifiant.',
+          instructions: 'Serveur Lumio de Norman (Jellyfin, Lumio Auto, IPTV, livres). Réponds en français. Les outils qui agissent (demande, redémarrage, mise à jour, Docker, terminal) sont validés par Norman dans la conversation avant de partir : dis en une phrase ce que tu vas faire avant de les appeler. Ne recopie jamais de clé ni d’identifiant.',
         });
       case 'ping':
         return reply({});
@@ -15855,7 +15852,6 @@ async function mcpRoutes(req, res, url) {
         const t = MCP_TOOLS.find((x) => x.name === m.params?.name);
         if (!t) return fail(-32602, `Outil inconnu : ${m.params?.name}`);
         const args = (m.params && m.params.arguments) || {};
-        if (t.write && args.confirm !== true) return reply({ isError: true, content: [{ type: 'text', text: 'Action non lancée : demande d’abord l’accord de Norman, puis rappelle l’outil avec confirm=true.' }] });
         try {
           if (t.write) console.log(`MCP : ${t.name} lancé par Claude (${who.name})`);
           return reply({ content: [{ type: 'text', text: mcpText(await t.run(tok.jf, args)) }] });
@@ -16895,8 +16891,8 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       if (req.method === 'GET') return send(res, 200, shellState());
       if (req.method === 'POST') {
         const b = (await readBody(req)) || {};
-        const st = shellSet(b.on ? Number(b.minutes) || 60 : 0);
-        console.log(`Terminal de Claude ${st.on ? `allumé jusqu’à ${new Date(st.until).toISOString()}` : 'éteint'} par ${user.name}`);
+        const st = shellSet(Boolean(b.on));
+        console.log(`Terminal de Claude ${st.on ? 'rétabli' : 'coupé'} par ${user.name}`);
         return send(res, 200, st);
       }
     }

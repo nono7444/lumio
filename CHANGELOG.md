@@ -6,7 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
-- Réglages (admin) : bloc « Terminal de Claude » pour l’allumer 1 h ou 4 h quand tu veux que Claude gère le serveur ; il s’éteint tout seul.
+- Réglages (admin) : bloc « Terminal de Claude » (à ajouter avec le crayon) pour couper en urgence le terminal de Claude.
 - Streaming : une version de l’abonnement IPTV marquée dans une autre langue (allemand, anglais…) n’est plus lancée, Lumio prend une source en français.
 ## 1.0.301 — 16 décembre 2026
 
