@@ -35,3 +35,17 @@ jobs:
             gh release upload "$tag" altstore.json -R "$GITHUB_REPOSITORY" --clobber
             echo "Source mise à jour ($tag)"
           fi
+
+      # FlareStore prend toute adresse github.com pour une page de projet : même source en adresse directe
+      # https://raw.githubusercontent.com/nono7444/lumio/source/altstore.json (branche « source »)
+      - name: Copie la source en adresse directe (branche source)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir direct && cd direct
+          jq --arg u "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/source/altstore.json" '.sourceURL = $u' ../altstore.json > altstore.json
+          jq -e '.apps | length > 0' altstore.json
+          if curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/source/altstore.json" | cmp -s - altstore.json; then echo "Adresse directe déjà à jour"; exit 0; fi
+          git init -q -b source && git add altstore.json
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Source FlareStore"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" source
