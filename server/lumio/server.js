@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.246.0';
+const VERSION = '3.247.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -15511,6 +15511,74 @@ ${['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_metho
 <input name="password" type="password" placeholder="Mot de passe" autocomplete="current-password" required>
 <button type="submit">Autoriser Claude</button></form></main></body></html>`;
 
+// Journal du serveur gardé en mémoire (500 dernières lignes) pour l'outil lumio_logs
+const mcpLog = [];
+for (const lvl of ['log', 'warn', 'error']) {
+  const orig = console[lvl].bind(console);
+  console[lvl] = (...a) => {
+    try {
+      mcpLog.push(`${new Date().toISOString().slice(5, 19).replace('T', ' ')} ${lvl === 'log' ? '' : lvl.toUpperCase() + ' '}${a.map((x) => (typeof x === 'string' ? x : x instanceof Error ? x.stack || x.message : JSON.stringify(x))).join(' ')}`.slice(0, 2000));
+      if (mcpLog.length > 500) mcpLog.splice(0, mcpLog.length - 500);
+    } catch {}
+    orig(...a);
+  };
+}
+
+// Champs secrets : jamais montrés à Claude (« •••• réglé »), jamais acceptés depuis la conversation
+const MCP_SECRET_KEY = /(key|keys|token|tokens|secret|secrets|password|passwd|passkey|pass|pwd|cookie|cookies|credential|credentials|webhook|dsn|auth|authorization)$/i;
+// Réglages (IPTV, comptes de sites) : les identifiants aussi
+const MCP_SECRET_STRICT = /(user|username|user_name|login|email|account|accountid)$/i;
+function mcpMask(v, strict = false, depth = 0) {
+  if (depth > 12 || v == null) return v;
+  if (Array.isArray(v)) return v.map((x) => mcpMask(x, strict, depth + 1));
+  if (typeof v === 'object') {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) {
+      const secret = MCP_SECRET_KEY.test(k) || (strict && MCP_SECRET_STRICT.test(k));
+      o[k] = secret && x !== '' && x != null && typeof x !== 'boolean' && typeof x !== 'object' ? '•••• réglé' : mcpMask(x, strict, depth + 1);
+    }
+    return o;
+  }
+  return v;
+}
+function mcpHasSecret(v, depth = 0) {
+  if (depth > 12 || v == null || typeof v !== 'object') return false;
+  for (const [k, x] of Object.entries(v)) {
+    if ((MCP_SECRET_KEY.test(k) || MCP_SECRET_STRICT.test(k)) && typeof x === 'string' && x && x !== '•••• réglé') return true;
+    if (mcpHasSecret(x, depth + 1)) return true;
+  }
+  return false;
+}
+
+// Actions Docker par le service de la machine (host/docker-action.sh) : une à la fois
+let mcpDockerChain = Promise.resolve();
+function mcpDocker(action, name = '', lines = 200, waitMs = 120000) {
+  const run = async () => {
+    const dir = path.join(DATA_DIR, 'host-actions');
+    if (!fs.existsSync(path.join(dir, '.helper-docker')))
+      throw new Error('Le service de la machine doit être réinstallé une fois pour les actions Docker : sudo sh host/install-host-actions.sh (dans le dossier du serveur Lumio).');
+    const id = crypto.randomBytes(6).toString('hex');
+    const out = path.join(dir, 'docker-out');
+    try { fs.unlinkSync(out); } catch {}
+    fs.writeFileSync(path.join(dir, 'docker-req'), `${action}\n${name}\n${id}\n${lines}\n`);
+    const end = Date.now() + waitMs;
+    while (Date.now() < end) {
+      await new Promise((r) => setTimeout(r, 700));
+      let text;
+      try { text = fs.readFileSync(out, 'utf8'); } catch { continue; }
+      const nl = text.indexOf('\n');
+      if (text.slice(0, nl) !== id) continue;
+      try { fs.unlinkSync(out); } catch {}
+      return text.slice(nl + 1);
+    }
+    return action === 'update' ? 'Mise à jour toujours en cours sur la machine (image longue à télécharger) : vérifie dans quelques minutes avec docker_list.' : 'La machine n’a pas répondu (service lumio-docker arrêté ?)';
+  };
+  const p2 = mcpDockerChain.then(run, run);
+  mcpDockerChain = p2.catch(() => {});
+  return p2;
+}
+const mcpName = { type: 'string', description: 'Nom du conteneur (voir docker_list), ex. jellyfin' };
+
 // Routes cachées aux outils : réglages qui contiennent des clés ou des identifiants
 const MCP_BLOCKED = /^\/api\/(config\/tmdb|admin\/settings|auto\/settings|auto\/indexers|auto\/qbit\/prefs|iptv\/accounts|secour\/settings|secour\/torbox|alldebrid|widget\/key|twitch\/account|trail|messages)/;
 
@@ -15563,12 +15631,65 @@ const MCP_TOOLS = [
     run: async (jf) => mcpApi(jf, 'POST', '/api/admin/server/containers', {}), write: true },
   { name: 'lumio_restart_jellyfin', description: 'Redémarre Jellyfin (lectures coupées ~1 min). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { confirm: needConfirm }, required: ['confirm'] },
     run: async (jf) => mcpApi(jf, 'POST', '/api/admin/jellyfin/restart', {}), write: true },
-  { name: 'lumio_api_get', description: 'Lecture libre d’une route GET de l’API Lumio (ex. /api/books/library, /api/auto/missing, /api/iptv/guide, /api/system). Les routes de réglages avec des clés sont refusées.', inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Chemin commençant par /api/, paramètres compris' } }, required: ['path'] },
+  { name: 'lumio_logs', description: 'Dernières lignes du journal du serveur Lumio (erreurs, téléchargements, Lumio Auto…), avec un filtre optionnel.', inputSchema: { type: 'object', properties: { lines: { type: 'number', description: '100 par défaut, 500 max' }, filter: { type: 'string', description: 'Ne garder que les lignes qui contiennent ce texte' } } },
+    run: async (_jf, a) => {
+      const f = String(a.filter || '').toLowerCase();
+      return mcpLog.filter((l) => !f || l.toLowerCase().includes(f)).slice(-Math.min(500, Number(a.lines) || 100)).join('\n') || '(journal vide)';
+    } },
+  { name: 'lumio_settings', description: 'Lit les réglages de Lumio sans les clés (masquées) : admin, auto (Lumio Auto), indexers, secour (moteur de liens), books, audio, iptv (comptes, identifiants masqués).', inputSchema: { type: 'object', properties: { section: { type: 'string', enum: ['admin', 'auto', 'indexers', 'secour', 'books', 'audio', 'iptv'] } }, required: ['section'] },
+    run: async (jf, a) => {
+      const route = { admin: '/api/admin/settings', auto: '/api/auto/settings', indexers: '/api/auto/indexers', secour: '/api/secour/settings', books: '/api/books/settings', audio: '/api/audio/settings', iptv: '/api/iptv/accounts' }[a.section];
+      if (!route) throw new Error('Section inconnue');
+      return mcpMask(await mcpApi(jf, 'GET', route), true);
+    } },
+  { name: 'lumio_api_call', description: 'Appelle une route d’écriture de l’API Lumio (POST, PUT, DELETE) : changer un réglage, déplacer ou supprimer un fichier, relancer un téléchargement, gérer Lumio Auto, l’IPTV… Les clés ne passent jamais par ici (Norman les tape dans l’appli). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { method: { type: 'string', enum: ['POST', 'PUT', 'PATCH', 'DELETE'] }, path: { type: 'string', description: 'Chemin commençant par /api/' }, body: { type: 'object' }, confirm: needConfirm }, required: ['method', 'path', 'confirm'] },
+    run: async (jf, a) => {
+      const pth = String(a.path || '');
+      if (!/^\/api\/[A-Za-z0-9/_\-.?=&%:,+]*$/.test(pth)) throw new Error('Chemin refusé : il doit commencer par /api/');
+      if (/^\/api\/(config\/tmdb|widget\/key)/.test(pth)) throw new Error('Route refusée');
+      if (mcpHasSecret(a.body)) throw new Error('Refusé : ce contenu contient une clé ou un identifiant. Norman doit le taper lui-même dans l’appli Lumio.');
+      return mcpMask(await mcpApi(jf, a.method, pth, a.body || (a.method === 'DELETE' ? undefined : {})));
+    }, write: true },
+  { name: 'jellyfin_api', description: 'Appelle l’API de Jellyfin en admin (bibliothèques, utilisateurs, tâches planifiées, lecture, métadonnées). GET libre ; POST / DELETE avec l’accord de Norman. Les clés d’API et mots de passe sont refusés.', inputSchema: { type: 'object', properties: { method: { type: 'string', enum: ['GET', 'POST', 'DELETE'] }, path: { type: 'string', description: 'Ex. /Library/VirtualFolders, /ScheduledTasks, /Items?searchTerm=…' }, body: { type: 'object' }, confirm: needConfirm }, required: ['method', 'path'] },
+    run: async (jf, a) => {
+      const pth = String(a.path || '');
+      if (!/^\/[A-Za-z0-9/_\-.?=&%:,+]*$/.test(pth)) throw new Error('Chemin refusé');
+      if (/^\/(Auth|Startup)|\/Password|\/Configuration\/network|ApiKey/i.test(pth)) throw new Error('Route refusée : clés, mots de passe ou réglages réseau');
+      if (a.method !== 'GET' && a.confirm !== true) throw new Error('Action non lancée : demande d’abord l’accord de Norman, puis rappelle avec confirm=true.');
+      if (mcpHasSecret(a.body)) throw new Error('Refusé : ce contenu contient une clé ou un mot de passe');
+      const r = await fetch(`${JELLYFIN_URL}${pth}`, { method: a.method, headers: { ...jfHeaders(jf), ...(a.body ? { 'Content-Type': 'application/json' } : {}) }, body: a.body ? JSON.stringify(a.body) : undefined, signal: AbortSignal.timeout(60000) });
+      const text = await r.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = text; }
+      if (!r.ok) throw new Error(`Jellyfin HTTP ${r.status} : ${String(text).slice(0, 200)}`);
+      if (a.method !== 'GET') console.log(`MCP : Jellyfin ${a.method} ${pth} par Claude`);
+      return mcpMask(data === '' ? { ok: true } : data);
+    } },
+  { name: 'docker_list', description: 'Liste les conteneurs Docker de la machine (état, image) avec leur processeur et mémoire.', inputSchema: { type: 'object', properties: {} },
+    run: async () => {
+      const [ps, st] = await Promise.all([mcpDocker('ps'), mcpDocker('stats', '', 0, 60000)]);
+      const use = new Map(String(st).trim().split('\n').map((l) => l.split('|')).map(([n, cpu, mem]) => [n, { cpu, mem }]));
+      return String(ps).trim().split('\n').filter(Boolean).map((l) => { const [nom, image, etat, statut] = l.split('|'); return { nom, image, etat, statut, ...(use.get(nom) || {}) }; });
+    } },
+  { name: 'docker_logs', description: 'Journal d’un conteneur Docker (dernières lignes).', inputSchema: { type: 'object', properties: { name: mcpName, lines: { type: 'number', description: '200 par défaut, 2000 max' } }, required: ['name'] },
+    run: async (_jf, a) => mcpDocker('logs', a.name, Math.min(2000, Number(a.lines) || 200)) },
+  { name: 'docker_inspect', description: 'Détails d’un conteneur : image, état, santé, redémarrages, ports, volumes.', inputSchema: { type: 'object', properties: { name: mcpName }, required: ['name'] },
+    run: async (_jf, a) => mcpDocker('inspect', a.name) },
+  { name: 'docker_restart', description: 'Redémarre un conteneur Docker. Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name', 'confirm'] },
+    run: async (_jf, a) => (console.log(`MCP : docker restart ${a.name} par Claude`), mcpDocker('restart', a.name)), write: true },
+  { name: 'docker_start', description: 'Démarre un conteneur Docker arrêté. Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name', 'confirm'] },
+    run: async (_jf, a) => (console.log(`MCP : docker start ${a.name} par Claude`), mcpDocker('start', a.name)), write: true },
+  { name: 'docker_stop', description: 'Arrête un conteneur Docker (pas lumio lui-même). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name', 'confirm'] },
+    run: async (_jf, a) => (console.log(`MCP : docker stop ${a.name} par Claude`), mcpDocker('stop', a.name)), write: true },
+  { name: 'docker_update', description: 'Met à jour un seul conteneur (dernière image, puis recréation via docker compose). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name', 'confirm'] },
+    run: async (_jf, a) => (console.log(`MCP : docker update ${a.name} par Claude`), mcpDocker('update', a.name, 0, 300000)), write: true },
+  { name: 'lumio_api_get', description: 'Lecture libre d’une route GET de l’API Lumio (ex. /api/books/library, /api/auto/missing, /api/iptv/guide, /api/system, /api/files?path=…). Dans les réglages, clés et identifiants sont masqués.', inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Chemin commençant par /api/, paramètres compris' } }, required: ['path'] },
     run: async (jf, a) => {
       const p = String(a.path || '');
       if (!/^\/api\/[A-Za-z0-9/_\-.?=&%:,+]*$/.test(p)) throw new Error('Chemin refusé : il doit commencer par /api/');
-      if (MCP_BLOCKED.test(p)) throw new Error('Route refusée : elle contient des clés ou des identifiants');
-      return mcpApi(jf, 'GET', p);
+      if (/^\/api\/(config\/tmdb|widget\/key)/.test(p)) throw new Error('Route refusée : elle sert à donner une clé');
+      // Réglages avec des clés : lisibles, mais clés et identifiants masqués
+      return MCP_BLOCKED.test(p) ? mcpMask(await mcpApi(jf, 'GET', p), true) : mcpMask(await mcpApi(jf, 'GET', p));
     } },
 ];
 
