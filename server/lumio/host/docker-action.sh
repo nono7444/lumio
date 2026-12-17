@@ -2,7 +2,7 @@
 # Lumio : actions Docker demandées par le serveur Lumio (outils MCP de Claude, admin seulement).
 # Le conteneur « lumio » écrit host-actions/docker-req (action, nom, numéro) ; systemd lance ce script,
 # qui répond dans host-actions/docker-out. Actions fixes uniquement : aucune commande libre.
-DIR="$1"
+DIR=$(cd "$1" && pwd)
 REQ="$DIR/docker-req"
 OUT="$DIR/docker-out"
 [ -f "$REQ" ] || exit 0

@@ -15,7 +15,7 @@ import { type JfSession } from '@/lib/jellyfin';
 import { useSettings } from '@/lib/settings';
 import { useIssueImage } from '@/app/errors';
 
-export type HubWidgetId = 'watching' | 'online' | 'errors' | 'stats' | 'tools' | 'restart' | 'update' | 'containers' | 'jellyfin';
+export type HubWidgetId = 'watching' | 'online' | 'errors' | 'stats' | 'tools' | 'restart' | 'update' | 'containers' | 'jellyfin' | 'terminal';
 
 export const HUB_WIDGETS: { id: HubWidgetId; title: string; sub: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
   { id: 'watching', title: 'En lecture', sub: 'Qui regarde quoi en ce moment', icon: 'play-circle', color: '#0A84FF' },
@@ -26,9 +26,10 @@ export const HUB_WIDGETS: { id: HubWidgetId; title: string; sub: string; icon: k
   { id: 'restart', title: 'Redémarrer le serveur Lumio', sub: 'Bouton : environ 20 s de coupure', icon: 'refresh-circle', color: '#64D2FF' },
   { id: 'update', title: 'Mettre à jour le serveur Lumio', sub: 'Bouton : environ 1 min de coupure', icon: 'cloud-download', color: '#5E5CE6' },
   { id: 'containers', title: 'Mettre à jour les conteneurs', sub: 'Bouton : Jellyfin et les autres conteneurs', icon: 'cube', color: '#FFD60A' },
+  { id: 'terminal', title: 'Terminal de Claude', sub: 'Allumer pour que Claude gère la machine', icon: 'terminal', color: '#8E8E93' },
   { id: 'jellyfin', title: 'Redémarrer Jellyfin', sub: 'Bouton : lectures coupées environ 1 min', icon: 'reload-circle', color: '#FF9F0A' },
 ];
-const DEFAULT_LAYOUT: HubWidgetId[] = ['watching', 'stats', 'tools'];
+const DEFAULT_LAYOUT: HubWidgetId[] = ['watching', 'stats', 'tools', 'terminal'];
 const KEY = 'lumio.hub.layout';
 
 /** Disposition choisie (gardée dans l'appareil). */
@@ -38,7 +39,17 @@ export function useHubLayout() {
     AsyncStorage.getItem(KEY)
       .then((v) => {
         const l = v ? (JSON.parse(v) as string[]) : null;
-        if (Array.isArray(l)) setLayoutState(l.filter((x): x is HubWidgetId => HUB_WIDGETS.some((w) => w.id === x)));
+        if (!Array.isArray(l)) return;
+        const clean = l.filter((x): x is HubWidgetId => HUB_WIDGETS.some((w) => w.id === x));
+        setLayoutState(clean);
+        // Nouveau bloc « Terminal de Claude » : ajouté une fois en bas, l'admin peut le retirer
+        AsyncStorage.getItem(`${KEY}.terminal`).then((done) => {
+          if (done || clean.includes('terminal')) return;
+          const next = [...clean, 'terminal' as HubWidgetId];
+          setLayoutState(next);
+          AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
+          AsyncStorage.setItem(`${KEY}.terminal`, '1').catch(() => {});
+        });
       })
       .catch(() => {});
   }, []);
@@ -194,6 +205,79 @@ export function HubErrors() {
       {failed ? <Text style={s.small}>Serveur injoignable ou pas encore en 3.240.</Text> : null}
       {issues?.slice(0, 3).map((i) => <ErrorLine key={i.id} issue={i} />)}
     </Pressable>
+  );
+}
+
+/** Terminal de Claude : éteint par défaut ; allumé pour un temps limité, il s'éteint tout seul. */
+export function HubTerminal() {
+  const { settings } = useSettings();
+  const [st, setSt] = useState<{ installed: boolean; on: boolean; until: number | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => {
+    serverCall<{ installed: boolean; on: boolean; until: number | null }>(settings, '/api/admin/terminal')
+      .then(setSt)
+      .catch(() => setSt(null));
+  }, [settings]);
+  useFocusEffect(load);
+  useEffect(() => {
+    if (!st?.on) return;
+    const t = setInterval(load, 30000);
+    return () => clearInterval(t);
+  }, [st?.on, load]);
+  const set = (on: boolean, minutes = 60) => {
+    setBusy(true);
+    serverCall<{ installed: boolean; on: boolean; until: number | null }>(settings, '/api/admin/terminal', { method: 'POST', body: JSON.stringify({ on, minutes }) })
+      .then((r) => {
+        setSt(r);
+        toast(r.on ? 'Terminal allumé : Claude peut gérer la machine (avec ton accord à chaque commande)' : 'Terminal éteint');
+      })
+      .catch((e) => toast(e instanceof Error ? e.message : 'Action impossible'))
+      .finally(() => setBusy(false));
+  };
+  const until = st?.until ? new Date(st.until).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : null;
+  return (
+    <View style={s.card}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={[s.icon, { backgroundColor: st?.on ? C.success : '#8E8E93' }]}>
+          <Ionicons name="terminal" size={16} color="#fff" />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={s.title}>Terminal de Claude</Text>
+          <Text style={s.small}>
+            {st == null
+              ? 'Serveur injoignable ou pas encore en 3.248'
+              : !st.installed
+                ? 'À installer une fois sur la machine (install-host-actions.sh)'
+                : st.on
+                  ? `Allumé jusqu’à ${until} · chaque commande attend ton accord`
+                  : 'Éteint · Claude ne peut rien lancer sur la machine'}
+          </Text>
+        </View>
+      </View>
+      {st?.installed ? (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {st.on ? (
+            <>
+              <Pressable onPress={() => set(true, 60)} disabled={busy} style={[s.btn, { backgroundColor: C.surfaceHigh, flex: 1, height: 44 }]} accessibilityLabel="Prolonger d'une heure">
+                <Text style={s.btnText}>+1 h</Text>
+              </Pressable>
+              <Pressable onPress={() => set(false)} disabled={busy} style={[s.btn, { backgroundColor: C.danger, flex: 2, height: 44 }]} accessibilityLabel="Éteindre le terminal">
+                <Text style={s.btnText}>Éteindre</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Pressable onPress={() => set(true, 60)} disabled={busy} style={[s.btn, { backgroundColor: C.text, flex: 2, height: 44 }]} accessibilityLabel="Allumer pour une heure">
+                <Text style={[s.btnText, { color: '#000' }]}>Allumer 1 h</Text>
+              </Pressable>
+              <Pressable onPress={() => set(true, 240)} disabled={busy} style={[s.btn, { backgroundColor: C.surfaceHigh, flex: 1, height: 44 }]} accessibilityLabel="Allumer pour quatre heures">
+                <Text style={s.btnText}>4 h</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      ) : null}
+    </View>
   );
 }
 

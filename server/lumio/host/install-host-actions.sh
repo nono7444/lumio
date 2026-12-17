@@ -129,6 +129,32 @@ ExecStart=/bin/sh $CODE/docker-action.sh "$DIR"
 UNIT
 touch "$DIR/.helper-docker"
 
+# Terminal de Claude (outil MCP server_shell) : éteint par défaut, allumé pour un temps limité depuis l'appli.
+# Le vrai script est livré avec le serveur (host/shell-action.sh)
+cat > "$CODE/shell-action.sh" <<'SCRIPT'
+#!/bin/sh
+HERE=$(dirname "$0")
+exec /bin/sh "$HERE/host/shell-action.sh" "$@"
+SCRIPT
+chmod +x "$CODE/shell-action.sh"
+cat > /etc/systemd/system/lumio-shell.path <<UNIT
+[Unit]
+Description=Lumio : commande du terminal de Claude
+[Path]
+PathExists=$DIR/shell-req
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/systemd/system/lumio-shell.service <<UNIT
+[Unit]
+Description=Lumio : commande du terminal de Claude (root, durée limitée)
+[Service]
+Type=oneshot
+TimeoutStartSec=960
+ExecStart=/bin/sh $CODE/shell-action.sh "$DIR"
+UNIT
+touch "$DIR/.helper-shell"
+
 systemctl daemon-reload
-systemctl enable --now lumio-reboot.path lumio-update.path lumio-jellyfin.path lumio-containers.path lumio-docker.path
-echo "OK : boutons « Redémarrer le PC serveur », « Redémarrer Jellyfin », « Mettre à jour le serveur Lumio », « Mettre à jour les conteneurs » et actions Docker de Claude prêts (dossier surveillé : $DIR)."
+systemctl enable --now lumio-reboot.path lumio-update.path lumio-jellyfin.path lumio-containers.path lumio-docker.path lumio-shell.path
+echo "OK : boutons « Redémarrer le PC serveur », « Redémarrer Jellyfin », « Mettre à jour le serveur Lumio », « Mettre à jour les conteneurs » actions Docker et terminal de Claude prêts (dossier surveillé : $DIR)."

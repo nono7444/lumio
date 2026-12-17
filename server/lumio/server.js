@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.247.0';
+const VERSION = '3.248.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -15579,6 +15579,49 @@ function mcpDocker(action, name = '', lines = 200, waitMs = 120000) {
 }
 const mcpName = { type: 'string', description: 'Nom du conteneur (voir docker_list), ex. jellyfin' };
 
+// Terminal de Claude : éteint par défaut ; l'admin l'allume dans l'appli pour un temps limité (host/shell-action.sh)
+const shellDir = () => path.join(DATA_DIR, 'host-actions');
+function shellState() {
+  const until = Number(String((() => { try { return fs.readFileSync(path.join(shellDir(), 'shell-enabled'), 'utf8'); } catch { return ''; } })()).replace(/\D/g, '')) * 1000;
+  return { installed: fs.existsSync(path.join(shellDir(), '.helper-shell')), on: until > Date.now(), until: until > Date.now() ? until : null };
+}
+function shellSet(minutes) {
+  const f = path.join(shellDir(), 'shell-enabled');
+  if (!minutes) { try { fs.unlinkSync(f); } catch {} return shellState(); }
+  fs.mkdirSync(shellDir(), { recursive: true });
+  fs.writeFileSync(f, String(Math.floor(Date.now() / 1000) + Math.min(480, Math.max(5, minutes)) * 60));
+  return shellState();
+}
+// Sortie du terminal : clés effacées autant que possible (fichiers .env, réglages…)
+const shellScrub = (t) => errScrub(String(t).replace(/(\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD)?|PWD|AUTH)[A-Z0-9_]*\b\s*[=:]\s*["']?)[^\s"']+/gi, '$1***'), 80000);
+let shellChain = Promise.resolve();
+function mcpShell(command, limit) {
+  const run = async () => {
+    const st = shellState();
+    if (!st.installed) throw new Error('Terminal pas encore installé sur la machine : sudo sh host/install-host-actions.sh (dans le dossier du serveur Lumio).');
+    if (!st.on) throw new Error('Terminal éteint. Demande à Norman de l’allumer dans l’appli Lumio : Réglages → bloc « Terminal de Claude ».');
+    const id = crypto.randomBytes(6).toString('hex');
+    const out = path.join(shellDir(), 'shell-out');
+    try { fs.unlinkSync(out); } catch {}
+    fs.writeFileSync(path.join(shellDir(), 'shell-req'), `${id}\n${limit}\n${command}\n`);
+    console.log(`MCP : terminal ${id} : ${shellScrub(command).slice(0, 300)}`);
+    const end = Date.now() + (limit + 20) * 1000;
+    while (Date.now() < end) {
+      await new Promise((r) => setTimeout(r, 600));
+      let text;
+      try { text = fs.readFileSync(out, 'utf8'); } catch { continue; }
+      const nl = text.indexOf('\n');
+      if (text.slice(0, nl) !== id) continue;
+      try { fs.unlinkSync(out); } catch {}
+      return shellScrub(text.slice(nl + 1)) || '(aucune sortie)';
+    }
+    return 'La machine n’a pas répondu à temps (service lumio-shell arrêté ?)';
+  };
+  const p2 = shellChain.then(run, run);
+  shellChain = p2.catch(() => {});
+  return p2;
+}
+
 // Routes cachées aux outils : réglages qui contiennent des clés ou des identifiants
 const MCP_BLOCKED = /^\/api\/(config\/tmdb|admin\/settings|auto\/settings|auto\/indexers|auto\/qbit\/prefs|iptv\/accounts|secour\/settings|secour\/torbox|alldebrid|widget\/key|twitch\/account|trail|messages)/;
 
@@ -15646,7 +15689,8 @@ const MCP_TOOLS = [
     run: async (jf, a) => {
       const pth = String(a.path || '');
       if (!/^\/api\/[A-Za-z0-9/_\-.?=&%:,+]*$/.test(pth)) throw new Error('Chemin refusé : il doit commencer par /api/');
-      if (/^\/api\/(config\/tmdb|widget\/key)/.test(pth)) throw new Error('Route refusée');
+      // Claude ne peut pas allumer son propre terminal : c'est Norman qui le fait dans l'appli
+      if (/^\/api\/(config\/tmdb|widget\/key|admin\/terminal)/.test(pth)) throw new Error('Route refusée');
       if (mcpHasSecret(a.body)) throw new Error('Refusé : ce contenu contient une clé ou un identifiant. Norman doit le taper lui-même dans l’appli Lumio.');
       return mcpMask(await mcpApi(jf, a.method, pth, a.body || (a.method === 'DELETE' ? undefined : {})));
     }, write: true },
@@ -15683,6 +15727,10 @@ const MCP_TOOLS = [
     run: async (_jf, a) => (console.log(`MCP : docker stop ${a.name} par Claude`), mcpDocker('stop', a.name)), write: true },
   { name: 'docker_update', description: 'Met à jour un seul conteneur (dernière image, puis recréation via docker compose). Demander d’abord l’accord de Norman.', inputSchema: { type: 'object', properties: { name: mcpName, confirm: needConfirm }, required: ['name', 'confirm'] },
     run: async (_jf, a) => (console.log(`MCP : docker update ${a.name} par Claude`), mcpDocker('update', a.name, 0, 300000)), write: true },
+  { name: 'server_shell', description: 'Terminal root sur la machine Ubuntu du serveur (Docker, fichiers, docker-compose, système, réseau). Marche seulement si Norman l’a allumé dans l’appli. Montrer la commande exacte à Norman et attendre son accord avant chaque appel. Ne jamais afficher de clé (pas de cat sur .env ou réglages : utiliser grep -c, ou lumio_settings).', inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'Commande bash' }, timeout: { type: 'number', description: 'Secondes, 120 par défaut, 900 max' }, confirm: needConfirm }, required: ['command', 'confirm'] },
+    run: async (_jf, a) => mcpShell(String(a.command || '').slice(0, 8000), Math.min(900, Math.max(5, Number(a.timeout) || 120))), write: true },
+  { name: 'server_shell_status', description: 'Le terminal de Claude est-il allumé (et jusqu’à quelle heure) ?', inputSchema: { type: 'object', properties: {} },
+    run: async () => { const st = shellState(); return st.on ? `Allumé jusqu’à ${new Date(st.until).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' })}` : st.installed ? 'Éteint (Norman peut l’allumer dans l’appli : Réglages → « Terminal de Claude »)' : 'Pas installé sur la machine'; } },
   { name: 'lumio_api_get', description: 'Lecture libre d’une route GET de l’API Lumio (ex. /api/books/library, /api/auto/missing, /api/iptv/guide, /api/system, /api/files?path=…). Dans les réglages, clés et identifiants sont masqués.', inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Chemin commençant par /api/, paramètres compris' } }, required: ['path'] },
     run: async (jf, a) => {
       const p = String(a.path || '');
@@ -15797,7 +15845,7 @@ async function mcpRoutes(req, res, url) {
           protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18',
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'lumio', title: 'Serveur Lumio', version: VERSION },
-          instructions: 'Serveur Lumio de Norman (Jellyfin, Lumio Auto, IPTV, livres). Réponds en français. Les outils qui agissent (demande, redémarrage, mise à jour) exigent confirm=true, à ne mettre qu’après l’accord explicite de Norman. Ne recopie jamais de clé ni d’identifiant.',
+          instructions: 'Serveur Lumio de Norman (Jellyfin, Lumio Auto, IPTV, livres). Réponds en français. Les outils qui agissent (demande, redémarrage, mise à jour, terminal) exigent confirm=true, à ne mettre qu’après l’accord explicite de Norman ; pour server_shell, montrer d’abord la commande exacte. Ne recopie jamais de clé ni d’identifiant.',
         });
       case 'ping':
         return reply({});
@@ -16841,6 +16889,17 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       return send(res, 200, { ok: true, message: 'Mise à jour lancée : Lumio sera indisponible environ 1 minute.' });
     }
     // Mise à jour des conteneurs Docker de la maison (docker compose pull + up -d), faite par la machine
+    // Terminal de Claude (outil MCP) : état, allumer pour N minutes, éteindre
+    if (p === '/api/admin/terminal') {
+      requireAdmin(user);
+      if (req.method === 'GET') return send(res, 200, shellState());
+      if (req.method === 'POST') {
+        const b = (await readBody(req)) || {};
+        const st = shellSet(b.on ? Number(b.minutes) || 60 : 0);
+        console.log(`Terminal de Claude ${st.on ? `allumé jusqu’à ${new Date(st.until).toISOString()}` : 'éteint'} par ${user.name}`);
+        return send(res, 200, st);
+      }
+    }
     if (req.method === 'POST' && p === '/api/admin/server/containers') {
       requireAdmin(user);
       const dir = path.join(DATA_DIR, 'host-actions');

@@ -26,7 +26,7 @@ import { jf, jfImage, jfPoster, type JfActivity, type JfItem, type JfSession } f
 import { filesApi, type Disk } from '@/lib/files';
 import { SessionsBody } from '@/app/sessions';
 import { useFocusEffect } from 'expo-router';
-import { HubAction, HubEditor, HubErrors, HubOnline, useHubLayout, type HubWidgetId } from '@/components/hub-widgets';
+import { HubAction, HubEditor, HubErrors, HubOnline, HubTerminal, useHubLayout, type HubWidgetId } from '@/components/hub-widgets';
 
 type Tab = 'demandes' | 'manquants' | 'telechargements' | 'qbit' | 'ratio';
 const CLIENT_LABEL: Record<string, string> = { rdt: 'rdt-client', qbit: 'qBittorrent', alldebrid: 'AllDebrid', movix: 'Movix (AllDebrid)' };
@@ -2623,6 +2623,8 @@ export function AutoPerfScreen() {
             return <HubOnline key={id} sessions={sessions} />;
           case 'errors':
             return <HubErrors key={id} />;
+          case 'terminal':
+            return <HubTerminal key={id} />;
           case 'restart':
           case 'update':
           case 'containers':
