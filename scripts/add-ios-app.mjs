@@ -2,6 +2,7 @@
 // - Lumio iOS (dépôt nono7444/lumio-ios) ;
 // - Wawa TV, le client Twitch sans pubs (dépôt nono7444/wawa-tv) ;
 // - Calisthénie, mon programme de calisthénie (dépôt nono7444/mon-programme-calisthenie).
+// - Ballon Libre, le jeu de foot (dépôt nono7444/ballon-libre).
 // Usage : node scripts/add-ios-app.mjs altstore.json
 // Lit la source publiée par chaque dépôt et recopie son appli : une seule source FlareStore pour tout.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -25,6 +26,12 @@ const EXTERNAL = [
     source: 'https://github.com/nono7444/mon-programme-calisthenie/releases/latest/download/altstore.json',
     bundle: 'lol.wawanono.calisthenie',
     subtitle: 'Mon programme de calisthénie',
+  },
+  {
+    name: 'Ballon Libre',
+    source: 'https://github.com/nono7444/ballon-libre/releases/latest/download/altstore.json',
+    bundle: 'lol.wawanono.ballonlibre',
+    subtitle: 'Le foot où tout peut arriver',
   },
 ];
 
