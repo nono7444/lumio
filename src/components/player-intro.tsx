@@ -6,7 +6,7 @@
 // sautée si « Réduire les animations » est activé.
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet } from 'react-native';
 
 const INTRO_MAX_MS = 5_000;
@@ -14,22 +14,38 @@ const REVEAL_AT = 2.7; // secondes : l'intro commence son fondu au noir
 const FIRST_FRAME_MS = 250;
 const FADE_MS = 1900;
 
-export function PlayerIntro({ onDone, onReveal }: { onDone: () => void; onReveal?: () => void }) {
+export function PlayerIntro({ onDone, onReveal, ready = true }: { onDone: () => void; onReveal?: () => void; ready?: boolean }) {
   const done = useRef(false);
   const revealed = useRef(false);
+  const fading = useRef(false);
+  const [released, setReleased] = useState(false);
   const opacity = useRef(new Animated.Value(1)).current;
   const end = () => {
     if (done.current) return;
     done.current = true;
     onDone();
   };
-  // Le film repart dessous, l'intro s'efface en fondu, puis disparaît
+  // Le film repart dessous ; l'intro (restée au noir) ne s'efface qu'une fois la première image du film affichée,
+  // pour ne jamais laisser voir l'affiche floutée entre l'intro et le film
   const finish = () => {
     if (revealed.current) return;
     revealed.current = true;
     onReveal?.();
+    setReleased(true);
+  };
+  const fade = () => {
+    if (fading.current) return;
+    fading.current = true;
     Animated.timing(opacity, { toValue: 0, duration: FADE_MS, delay: FIRST_FRAME_MS, easing: Easing.inOut(Easing.sin), useNativeDriver: true }).start(end);
   };
+  useEffect(() => {
+    if (!released) return;
+    if (ready) return fade();
+    // Film long à démarrer : au plus 6 s de noir, puis le voile de chargement reprend la main
+    const t = setTimeout(fade, 6000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [released, ready]);
   const player = useVideoPlayer(require('@/assets/videos/lumio_intro.mp4'), (pl) => {
     pl.loop = false;
     pl.volume = 0.8;

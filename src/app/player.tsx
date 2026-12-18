@@ -780,7 +780,7 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
         </Animated.View>
       ) : null}
 
-      {showIntro && !error && !casting ? <PlayerIntro onReveal={() => setIntro(false)} onDone={() => setShowIntro(false)} /> : null}
+      {showIntro && !error && !casting ? <PlayerIntro ready={shown} onReveal={() => setIntro(false)} onDone={() => setShowIntro(false)} /> : null}
 
       {error && (
         <View style={[styles.center, { backgroundColor: 'rgba(0,0,0,0.9)', padding: 28 }]}>
