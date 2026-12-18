@@ -1,0 +1,155 @@
+{
+  "name": "Lumio",
+  "identifier": "lol.wawanono.lumio.source",
+  "sourceURL": "https://raw.githubusercontent.com/nono7444/lumio/source/altstore.json",
+  "subtitle": "Jellyfin, Radarr et Sonarr dans ta poche",
+  "iconURL": "https://raw.githubusercontent.com/nono7444/lumio/main/assets/images/icon.png",
+  "tintColor": "#3D8BFF",
+  "apps": [
+    {
+      "name": "Lumio",
+      "bundleIdentifier": "lol.wawanono.lumio",
+      "developerName": "Norman",
+      "subtitle": "Ton cinéma maison",
+      "localizedDescription": "Lecture Jellyfin avec mpv, demandes de films et séries (Radarr / Sonarr), calendrier des sorties numériques, chat famille.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/lumio/main/assets/images/icon.png",
+      "tintColor": "#3D8BFF",
+      "category": "entertainment",
+      "version": "1.0.304",
+      "versionDate": "2026-12-18T17:37:34.521Z",
+      "downloadURL": "https://github.com/nono7444/lumio/releases/download/build-304/lumio-unsigned.ipa",
+      "size": 50695287,
+      "versions": [
+        {
+          "version": "1.0.304",
+          "buildVersion": "304",
+          "date": "2026-12-18T17:37:34.521Z",
+          "size": 50695287,
+          "downloadURL": "https://github.com/nono7444/lumio/releases/download/build-304/lumio-unsigned.ipa",
+          "minOSVersion": "16.4",
+          "localizedDescription": "- Lire : le lecteur s’ouvre tout de suite et cherche lui-même quoi lire, sans écran intermédiaire ni retour sur la fiche."
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    },
+    {
+      "name": "Lumio iOS",
+      "bundleIdentifier": "lol.wawanono.lumio.ios",
+      "developerName": "Norman",
+      "subtitle": "Lumio, version Nuvio",
+      "localizedDescription": "Fork GPL-3 de Nuvio iOS, réduit à l’essentiel pour la famille.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/lumio-ios/main/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png",
+      "tintColor": "#3D8BFF",
+      "category": "entertainment",
+      "version": "1.0.18",
+      "versionDate": "2026-11-11T18:23:44Z",
+      "downloadURL": "https://github.com/nono7444/lumio-ios/releases/download/build-18/lumio-ios-unsigned.ipa",
+      "size": 69988212,
+      "versions": [
+        {
+          "version": "1.0.18",
+          "buildVersion": "18",
+          "date": "2026-11-11T18:23:44Z",
+          "size": 69988212,
+          "downloadURL": "https://github.com/nono7444/lumio-ios/releases/download/build-18/lumio-ios-unsigned.ipa",
+          "minOSVersion": "16.1"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    },
+    {
+      "name": "Wawa TV",
+      "bundleIdentifier": "lol.wawanono.wawatv",
+      "developerName": "Norman",
+      "subtitle": "Twitch sans pubs",
+      "localizedDescription": "Client Twitch perso : chaînes suivies, catégories, recherche, chat, multi-stream, contenus masqués et lecture via proxy sans pubs.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/wawa-tv/main/assets/images/icon.png",
+      "tintColor": "#9146FF",
+      "category": "entertainment",
+      "version": "1.0.4",
+      "versionDate": "2026-11-20T06:33:59.527Z",
+      "downloadURL": "https://github.com/nono7444/wawa-tv/releases/download/build-4/wawa-tv-unsigned.ipa",
+      "size": 15954965,
+      "versions": [
+        {
+          "version": "1.0.4",
+          "buildVersion": "4",
+          "date": "2026-11-20T06:33:59.527Z",
+          "size": 15954965,
+          "downloadURL": "https://github.com/nono7444/wawa-tv/releases/download/build-4/wawa-tv-unsigned.ipa",
+          "minOSVersion": "16.4",
+          "localizedDescription": "- Connexion à ton compte Twitch (par code) : tes chaînes suivies et l’envoi de messages dans le chat\n- Le lecteur explique pourquoi chaque proxy a échoué (touche le badge rouge)\n- Le test des proxys affiche la vraie erreur ; délai par proxy porté à 8 s"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    },
+    {
+      "name": "Calisthénie",
+      "bundleIdentifier": "lol.wawanono.calisthenie",
+      "developerName": "Norman",
+      "subtitle": "Mon programme de calisthénie",
+      "localizedDescription": "Phase 1 « Bien gérer les bases » : tractions, pompes, pistol squats, gainage, dips, L-sit, kettlebell. Séances guidées de 40 min.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/mon-programme-calisthenie/main/assets/images/icon.png",
+      "tintColor": "#4A302A",
+      "category": "health",
+      "version": "1.0.2",
+      "versionDate": "2026-11-23T15:37:49.743Z",
+      "downloadURL": "https://github.com/nono7444/mon-programme-calisthenie/releases/download/build-2/calisthenie-unsigned.ipa",
+      "size": 23440714,
+      "versions": [
+        {
+          "version": "1.0.2",
+          "buildVersion": "2",
+          "date": "2026-11-23T15:37:49.743Z",
+          "size": 23440714,
+          "downloadURL": "https://github.com/nono7444/mon-programme-calisthenie/releases/download/build-2/calisthenie-unsigned.ipa",
+          "minOSVersion": "16.4",
+          "localizedDescription": "Mise à jour"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    },
+    {
+      "name": "Ballon Libre",
+      "bundleIdentifier": "lol.wawanono.ballonlibre",
+      "developerName": "Norman",
+      "subtitle": "Le foot où tout peut arriver",
+      "localizedDescription": "Foot 3D à 3 contre 3 : ballon et corps physiques, gardiens volants, mode carrière, créateur de personnages. iPhone et iPad.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/ballon-libre/main/resources/icon.png",
+      "tintColor": "#1F4FD8",
+      "category": "games",
+      "version": "1.0.8",
+      "versionDate": "2026-12-18T08:48:34.932Z",
+      "downloadURL": "https://github.com/nono7444/ballon-libre/releases/download/build-8/ballon-libre-unsigned.ipa",
+      "size": 5202242,
+      "versions": [
+        {
+          "version": "1.0.8",
+          "buildVersion": "8",
+          "date": "2026-12-18T08:48:34.932Z",
+          "size": 5202242,
+          "downloadURL": "https://github.com/nono7444/ballon-libre/releases/download/build-8/ballon-libre-unsigned.ipa",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Build build-8"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
