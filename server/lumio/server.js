@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.250.0';
+const VERSION = '3.251.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3735,8 +3735,60 @@ async function vodRelay(st, req, res) {
       r.destroy();
       return res.end();
     }
-    r.pipe(res);
-    req.on('close', () => r.destroy());
+    // Connexion coupée par le fournisseur en cours de route (5G, connexion reprise, pause) : on reprend au même octet,
+    // sans que le lecteur le voie (avant : le relais s'arrêtait et le lecteur croyait le film fini)
+    let start = 0;
+    let end = null;
+    const cr = /bytes (\d+)-(\d+)\//.exec(String(r.headers['content-range'] || ''));
+    if (cr) (start = Number(cr[1])), (end = Number(cr[2]));
+    else if (r.headers['content-length']) end = Number(r.headers['content-length']) - 1;
+    let sent = 0;
+    let tries = 0;
+    let sinceRetry = 0;
+    let closed = false;
+    let cur = r;
+    req.on('close', () => {
+      closed = true;
+      cur.destroy();
+    });
+    const feed = (up) => {
+      cur = up;
+      if (up.socket) up.socket.setTimeout(0);
+      let fin = false;
+      up.on('data', (c) => {
+        sent += c.length;
+        sinceRetry += c.length;
+        if (sinceRetry > 4e6) tries = 0;
+        if (!res.write(c)) {
+          up.pause();
+          res.once('drain', () => up.resume());
+        }
+      });
+      const over = async () => {
+        if (fin) return;
+        fin = true;
+        if (closed || res.writableEnded) return;
+        if (end != null && start + sent <= end && tries < 4) {
+          tries++;
+          sinceRetry = 0;
+          await new Promise((ok) => setTimeout(ok, 400 * tries));
+          if (closed) return;
+          const nx = await iptvGet(st.finalUrl || st.url, { Range: `bytes=${start + sent}-${end}` }, 0, st.vod.proxy).catch(() => null);
+          if (nx && nx.statusCode === 206 && !closed) {
+            console.log(`IPTV : flux coupé à ${Math.round((start + sent) / 1e6)} Mo, repris (essai ${tries})`);
+            return feed(nx);
+          }
+          if (nx) nx.resume();
+          console.log(`IPTV : flux coupé à ${Math.round((start + sent) / 1e6)} Mo, reprise impossible`);
+        }
+        res.end();
+      };
+      up.on('end', over);
+      up.on('aborted', over);
+      up.on('error', over);
+      up.on('close', over);
+    };
+    feed(r);
   } catch (e) {
     release();
     if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });

@@ -22,7 +22,7 @@ import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { getPlayback, jf, jfImage, playback, QUALITIES, type PlaybackTarget } from '@/lib/jellyfin';
 import { QualitySheet } from '@/components/players/quality';
-import type { SkipSegment, SubtitleFinder } from '@/components/players/types';
+import { INTERRUPTED, type SkipSegment, type SubtitleFinder } from '@/components/players/types';
 import { serverCall } from '@/lib/chat';
 import { reportError } from '@/lib/errors';
 import { watchNowApi } from '@/lib/watch-now';
@@ -340,6 +340,7 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
   }
 
   // Erreur de lecture : on passe à la source suivante s'il y en a une, sinon on affiche l'erreur
+  const reconnects = useRef(0);
   const onPlayError = (msg: string) => {
     reportError('player', msg, {
       titre: p.title,
@@ -350,6 +351,13 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
       ...(p.tmdbId ? { media: p.season ? 'tv' : 'movie' } : {}),
       ...(p.backdrop && /^https?:\/\/[^?]+$/.test(p.backdrop) ? { image: p.backdrop } : {}),
     });
+    // Connexion coupée en cours de lecture : on se reconnecte au même endroit (3 fois au plus), sans fermer le lecteur
+    if (msg === INTERRUPTED && reconnects.current < 3) {
+      reconnects.current += 1;
+      toast('Connexion coupée : reprise…', 'info', 2500);
+      setAttempt((a) => a + 1);
+      return;
+    }
     if (p.kind !== 'jellyfin' && altIdx < sourceCount - 1) {
       setAltIdx((i) => i + 1);
       return;

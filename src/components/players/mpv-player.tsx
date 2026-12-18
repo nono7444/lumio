@@ -10,7 +10,7 @@ import { tap } from '@/components/ui';
 import { C } from '@/constants/theme';
 
 import { SkipButton } from './skip-button';
-import { formatTime, type PlayerProps, type RemoteSubtitle } from './types';
+import { formatTime, INTERRUPTED, type PlayerProps, type RemoteSubtitle } from './types';
 
 const HIDE_AFTER_MS = 3500;
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
@@ -306,7 +306,12 @@ export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onRe
         onError={({ nativeEvent }) => onError(nativeEvent.error || 'Lecture impossible')}
         onEnd={({ nativeEvent }) => {
           if (nativeEvent.reason === 'error') onError('Le fichier n’a pas pu être lu');
-          else if (nativeEvent.reason === 'ended') onEnded();
+          else if (nativeEvent.reason === 'ended') {
+            // « Fin » bien avant la fin du film : la connexion a été coupée, ce n'est pas la fin
+            const { position: at, duration: len } = latest.current;
+            if (len > 120 && at < len - 90) onError(INTERRUPTED);
+            else onEnded();
+          }
         }}
       />
 

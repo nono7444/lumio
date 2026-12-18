@@ -50,3 +50,6 @@ export function formatTime(sec: number) {
   const mm = h ? String(m).padStart(2, '0') : String(m);
   return `${h ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}`;
 }
+
+/** Message d'erreur envoyé quand la lecture s'arrête bien avant la fin (connexion coupée) : le lecteur se reconnecte. */
+export const INTERRUPTED = 'Lecture interrompue (connexion coupée)';

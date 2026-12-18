@@ -7,7 +7,7 @@ import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-nativ
 import { FocusPressable as Pressable } from '@/components/tv';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { PlayerProps } from './types';
+import { INTERRUPTED, type PlayerProps } from './types';
 
 /** Lecteur natif du téléphone (AVPlayer / ExoPlayer) avec ses contrôles système. */
 export function NativePlayer({ uri, headers, isHls, title, subtitle, startAt, onTime, onReady, onError, onClose, onEnded, extra, statsInfo, autoPip, segments, hold }: PlayerProps) {
@@ -69,7 +69,11 @@ export function NativePlayer({ uri, headers, isHls, title, subtitle, startAt, on
     else if (status === 'error') onError(error?.message ?? 'Lecture impossible');
   });
 
-  useEventListener(player, 'playToEnd', () => onEnded());
+  useEventListener(player, 'playToEnd', () => {
+    // « Fin » bien avant la fin du film : la connexion a été coupée, ce n'est pas la fin
+    if (player.duration > 120 && player.currentTime < player.duration - 90) onError(INTERRUPTED);
+    else onEnded();
+  });
 
   const [pos, setPos] = useState(0);
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
