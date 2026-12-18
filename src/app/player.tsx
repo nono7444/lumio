@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CastIcon, CastingScreen, guessContentType, useCasting } from '@/components/players/cast';
 import { MpvPlayer } from '@/components/players/mpv-player';
 import { NativePlayer } from '@/components/players/native-player';
-import { PlayerIntro } from '@/components/player-intro';
+import { PlayLoading } from '@/components/play-loading';
 import { STREAMING_REMOVED } from '@/components/quality-menu';
 import { Toasts, toast } from '@/components/toast';
 import { GOOGLE_COLORS, GoogleSpinner } from '@/components/google-spinner';
@@ -153,8 +153,9 @@ function StreamResolve({ raw, onReady, fresh }: { raw: Params; onReady: (p: Para
   }, []);
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      {backdrop ? <Image source={{ uri: backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} /> : null}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
+      {!failure ? <PlayLoading backdrop={backdrop} title={raw.series ?? raw.title} label="Recherche du meilleur lien…" /> : null}
+      {failure && backdrop ? <Image source={{ uri: backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} /> : null}
+      {failure ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.65)' }]} /> : null}
       <View style={styles.center}>
         {failure ? (
           <View style={{ alignItems: 'center', gap: 14, width: '100%', maxWidth: 420, paddingHorizontal: 24 }}>
@@ -444,9 +445,8 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
 
   // Intro Lumio (comme sur Lumio TV) avant un film ou un épisode — pas pour l'IPTV, Twitch, les bandes-annonces
   // ni l'épisode suivant enchaîné tout seul. La vidéo se charge derrière en pause et démarre à la fin.
-  const [intro, setIntro] = useState(!iptv && !p.twitch && !p.audio && !Number(p.autoCount));
-  // L'intro reste affichée pendant son fondu, après que le film est reparti (intro = false)
-  const [showIntro, setShowIntro] = useState(intro);
+  // Plus d'intro animée : la vidéo démarre dès qu'elle est prête
+  const intro = false;
   // Voile de chargement (fond flouté) qui s'efface en fondu quand la vidéo démarre
   const [shown, setShown] = useState(false);
   const veil = useRef(new Animated.Value(1)).current;
@@ -770,8 +770,7 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
 
       {!error && !veilGone && !casting ? (
         <Animated.View pointerEvents={shown ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, { opacity: veil, backgroundColor: '#000' }]}>
-          {p.backdrop ? <Image source={{ uri: p.backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} /> : null}
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
+          <PlayLoading backdrop={p.backdrop} title={p.title} label="Chargement de la vidéo…" />
           {!Platform.isTV ? (
             <Pressable onPress={() => router.back()} hitSlop={12} style={[styles.veilClose, { top: insets.top + 8 }]}>
               <Ionicons name="close" size={24} color="#fff" />
@@ -780,7 +779,6 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
         </Animated.View>
       ) : null}
 
-      {showIntro && !error && !casting ? <PlayerIntro ready={shown} onReveal={() => setIntro(false)} onDone={() => setShowIntro(false)} /> : null}
 
       {error && (
         <View style={[styles.center, { backgroundColor: 'rgba(0,0,0,0.9)', padding: 28 }]}>

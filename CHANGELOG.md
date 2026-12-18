@@ -6,6 +6,9 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Lecture : plus d’intro animée. Un écran simple (affiche, titre, roue de chargement) s’affiche le temps de trouver le lien, puis la vidéo démarre.
+- Streaming plus rapide : quand TorBox refuse (forfait gratuit), le serveur passe tout de suite à AllDebrid puis Wawacity au lieu d’abandonner (serveur 3.252).
+
 ## 1.0.302 — 18 décembre 2026
 
 - Lecture : après l’intro « L », le film apparaît directement (l’affiche floutée ne revient plus entre l’intro et le film).

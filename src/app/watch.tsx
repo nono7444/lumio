@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { toast, Toasts } from '@/components/toast';
 import { Button, Fade } from '@/components/ui';
+import { PlayLoading } from '@/components/play-loading';
 import { C } from '@/constants/theme';
 import { useSettings } from '@/lib/settings';
 import { resolveWatch } from '@/lib/smart-play';
@@ -173,9 +174,15 @@ export default function Watch() {
 
   return (
     <View style={styles.root}>
-      {backdrop && <Image source={backdrop} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} />}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
-      <Fade height={400} />
+      {failure ? (
+        <>
+          {backdrop && <Image source={backdrop} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} />}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.65)' }]} />
+          <Fade height={400} />
+        </>
+      ) : (
+        <PlayLoading backdrop={backdrop} title={p.title} label="Recherche du meilleur lien…" />
+      )}
 
       <View style={styles.center}>
         {failure ? (

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.251.0';
+const VERSION = '3.252.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3954,6 +3954,8 @@ async function watchPickOpen(user, b) {
 }
 
 const watchCandsCache = new Map();
+/** TorBox mis de côté jusqu'à cette date (refus du forfait, panne) : le streaming passe directement par AllDebrid. */
+let torboxOffUntil = 0;
 async function watchFind(type, tmdbId, season, episode, title, tried, quality = null, first = 'torbox') {
   if (!streamOn('torbox') && !streamOn('alldebrid')) return null;
   // Versions trouvées sur les sites gardées 30 min (la recherche est l'étape la plus longue)
@@ -3966,7 +3968,7 @@ async function watchFind(type, tmdbId, season, episode, title, tried, quality = 
   }
   if (!cands) return null;
   const tryTorbox = async () => {
-  if (torboxKey() && streamOn('torbox')) {
+  if (torboxKey() && streamOn('torbox') && Date.now() > torboxOffUntil) {
     try {
       const d = await tb('/torrents/checkcached', { query: { hash: cands.map((c) => c.hash).join(','), format: 'list', list_files: 'false' } });
       const cached = new Set((Array.isArray(d) ? d.map((x) => x && x.hash) : Object.keys(d || {})).map((h) => String(h || '').toLowerCase()));
@@ -4398,8 +4400,9 @@ async function watchNowRun(user, b) {
             (e) => ({ e })
           )
         : null;
-    const hit = out ? null : await watchFind(type, tmdbId, season, episode, b.title, tried, quality, 'torbox');
+    let hit = out ? null : await watchFind(type, tmdbId, season, episode, b.title, tried, quality, 'torbox');
     if (hit && hit.via === 'torbox') {
+      try {
       const c = await tb('/torrents/createtorrent', { method: 'POST', form: { magnet: `magnet:?xt=urn:btih:${hit.hash}`, seed: 3, allow_zip: 'false' } });
       const id = c && c.torrent_id;
       if (!id) throw new Error('TorBox n’a pas pris le torrent');
@@ -4415,7 +4418,18 @@ async function watchNowRun(user, b) {
       const url = await tb('/torrents/requestdl', { query: { token: torboxKey(), torrent_id: id, file_id: file.id } });
       if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new Error('TorBox n’a pas donné de lien');
       out = { url, service: 'torbox', sizeBytes: Number(file.size) || 0 };
-    } else if (hit && hit.via === 'alldebrid') {
+      } catch (e) {
+        // TorBox refuse (forfait gratuit sans API, panne…) : on passe tout de suite à AllDebrid au lieu de tout abandonner,
+        // et TorBox est mis de côté (6 h si c'est le forfait, 10 min sinon) pour ne plus faire attendre
+        const msg = String((e && e.message) || e).replace(/^TorBox : /, '');
+        tried.push(`TorBox : ${msg}`);
+        torboxOffUntil = Date.now() + (/plan|upgrade|paid|subscription/i.test(msg) ? 6 * 3600e3 : 10 * 60e3);
+        console.log(`Streaming : TorBox refuse (${msg}), on passe à AllDebrid`);
+        hit = await watchFind(type, tmdbId, season, episode, b.title, tried, quality, 'alldebrid');
+      }
+    }
+    if (!out && hit && hit.via === 'alldebrid') {
+      try {
       const f = await ad('/v4/magnet/files', { id: [hit.adId] });
       const mm = f.magnets && f.magnets[0];
       const file = watchPickVideo(flattenFiles(mm && mm.files), type, season, episode, (x) => x.rel || '');
@@ -4424,9 +4438,13 @@ async function watchNowRun(user, b) {
       if (!b._base) throw new Error('adresse du serveur inconnue');
       // Admin : lien AllDebrid en direct (ne passe pas par la connexion de la maison) ; membres : relayé
       out = { url: user.admin ? direct.url : `${b._base}/watch/s/${streamToken(direct.url, user.name, file.rel)}`, service: 'alldebrid', sizeBytes: Number(file.size) || 0 };
+      } catch (e) {
+        // AllDebrid en échec : Wawacity (cherché en même temps) prend le relais au lieu de tout abandonner
+        tried.push(`AllDebrid : ${String((e && e.message) || e)}`);
+      }
     }
     // Dernier recours : Wawacity (Lumio Secour), lien ouvert par AllDebrid et relayé par le serveur
-    if (!out && !hit && wawaP) {
+    if (!out && wawaP) {
       try {
         const r = await wawaP;
         if (r.e) throw r.e;
@@ -4441,7 +4459,7 @@ async function watchNowRun(user, b) {
         tried.push(`Wawacity : ${e.message.replace(/^Lumio Secour : /, '')}`);
       }
     }
-    if (out && hit) {
+    if (out && hit && out.source !== 'wawacity') {
       const pz = autoParse(hit.rel.title);
       Object.assign(out, { source: hit.rel.indexer || null, hoster: null, name: hit.rel.title, quality: pz.resolution ? `${pz.resolution}p` : null, language: null });
       watchCache.set(ck, { at: Date.now(), out });
