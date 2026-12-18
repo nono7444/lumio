@@ -414,8 +414,9 @@ export default function MediaScreen() {
   const upcoming = onServer ? null : release ? release.label : tmdbUpcoming;
   const play = () =>
     router.push({
-      pathname: "/watch",
+      pathname: "/player",
       params: {
+        kind: "watch",
         type: details.kind,
         tmdbId: String(tmdbId),
         imdb: imdbId ?? "",
@@ -620,8 +621,9 @@ export default function MediaScreen() {
                     label="Regarder"
                     onPress={() =>
                       router.push({
-                        pathname: "/watch",
+                        pathname: "/player",
                         params: {
+                          kind: "watch",
                           type: details.kind,
                           tmdbId: String(tmdbId),
                           imdb: imdbId ?? "",

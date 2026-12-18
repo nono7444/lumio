@@ -14,6 +14,7 @@ import { CastIcon, CastingScreen, guessContentType, useCasting } from '@/compone
 import { MpvPlayer } from '@/components/players/mpv-player';
 import { NativePlayer } from '@/components/players/native-player';
 import { PlayLoading } from '@/components/play-loading';
+import { WatchResolve, type WatchParams } from '@/components/watch-resolve';
 import { STREAMING_REMOVED } from '@/components/quality-menu';
 import { Toasts, toast } from '@/components/toast';
 import { GOOGLE_COLORS, GoogleSpinner } from '@/components/google-spinner';
@@ -31,7 +32,7 @@ import { tmdb, tmdbImg } from '@/lib/tmdb';
 import { useSettings } from '@/lib/settings';
 
 type Params = {
-  kind: 'jellyfin' | 'url' | 'stream';
+  kind: 'jellyfin' | 'url' | 'stream' | 'watch';
   itemId?: string;
   uri?: string;
   headers?: string;
@@ -92,9 +93,11 @@ function openExternal(app: 'vlc' | 'infuse', uri: string) {
 // (fond flou + logo qui se remplit), puis la vidéo prend sa place en fondu — sans écran intermédiaire.
 export default function Player() {
   const raw = useLocalSearchParams<Params>();
-  const [resolved, setResolved] = useState<Params | null>(raw.kind === 'stream' ? null : raw);
+  const [resolved, setResolved] = useState<Params | null>(raw.kind === 'stream' || raw.kind === 'watch' ? null : raw);
   // Streaming illisible (lien expiré ou mort) : on redemande une fois un lien neuf au serveur, sans afficher l'erreur
   const [fresh, setFresh] = useState(false);
+  // Bouton « Lire » : le lecteur s'ouvre tout de suite et cherche lui-même quoi lire (fichier Jellyfin ou flux)
+  if (!resolved && raw.kind === 'watch') return <WatchResolve p={raw as unknown as WatchParams} go={(np) => setResolved(np as unknown as Params)} />;
   if (!resolved) return <StreamResolve key={fresh ? 'fresh' : 'first'} raw={raw} fresh={fresh} onReady={setResolved} />;
   return (
     <PlayerInner
@@ -509,8 +512,8 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
                 params: { kind: 'stream', veil: '0.01', tmdbId: p.tmdbId!, imdb: p.imdb, series: p.series ?? p.title ?? '', title: p.series ?? p.title ?? '', season: String(nxt.season), episode: String(nxt.episode), quality: p.quality, backdrop: p.backdrop, autoCount: String(auto) },
               })
             : router.replace({
-                pathname: '/watch',
-                params: { type: 'tv', tmdbId: p.tmdbId!, imdb: p.imdb, title: p.series ?? p.title ?? '', season: String(nxt.season), episode: String(nxt.episode), quality: p.quality, autoCount: String(auto) },
+                pathname: '/player',
+                params: { kind: 'watch', type: 'tv', tmdbId: p.tmdbId!, imdb: p.imdb, title: p.series ?? p.title ?? '', season: String(nxt.season), episode: String(nxt.episode), quality: p.quality, autoCount: String(auto) },
               }),
       };
     }

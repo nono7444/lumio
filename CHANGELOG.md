@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Lire : le lecteur s’ouvre tout de suite et cherche lui-même quoi lire, sans écran intermédiaire ni retour sur la fiche.
 ## 1.0.303 — 18 décembre 2026
 
 - Lecture : plus d’intro animée. Un écran simple (affiche, titre, roue de chargement) s’affiche le temps de trouver le lien, puis la vidéo démarre.
