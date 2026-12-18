@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.252.0';
+const VERSION = '3.253.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3863,7 +3863,7 @@ async function watchList(user, b) {
   };
   if (cands && cands.length) {
     let tbHit = new Set();
-    if (torboxKey() && streamOn('torbox')) {
+    if (torboxKey() && streamOn('torbox') && Date.now() > torboxOffUntil) {
       try {
         const d = await tb('/torrents/checkcached', { query: { hash: cands.map((c) => c.hash).join(','), format: 'list', list_files: 'false' } });
         tbHit = new Set((Array.isArray(d) ? d.map((x) => x && x.hash) : Object.keys(d || {})).map((h) => String(h || '').toLowerCase()));
@@ -3909,6 +3909,25 @@ async function watchList(user, b) {
   for (const [k, v] of watchPicks) if (Date.now() - v.at > 30 * 60e3) watchPicks.delete(k);
   return { quality, iptv: iptvNote, sources: out, tried: out.length ? [] : tried };
 }
+/** Lien TorBox d'une source choisie dans la liste (Lumio TV, choix des sources). */
+async function watchPickTorbox(e) {
+  const { type, season, episode } = e;
+  const c = await tb('/torrents/createtorrent', { method: 'POST', form: { magnet: `magnet:?xt=urn:btih:${e.hash}`, seed: 3, allow_zip: 'false' } });
+  const id = c && c.torrent_id;
+  if (!id) throw new Error('TorBox n’a pas pris le torrent');
+  let t = null;
+  for (let i = 0; i < 10; i++) {
+    const l = await tb('/torrents/mylist', { query: { id, bypass_cache: 'true' } });
+    t = Array.isArray(l) ? l.find((x) => String(x.id) === String(id)) : l;
+    if (t && t.download_finished && Array.isArray(t.files) && t.files.length) break;
+    await sleep(2000);
+  }
+  const file = watchPickVideo((t && t.files) || [], type, season, episode, (f) => f.name || f.short_name || '');
+  if (!file) throw new Error('fichier vidéo introuvable dans le torrent');
+  const url = await tb('/torrents/requestdl', { query: { token: torboxKey(), torrent_id: id, file_id: file.id } });
+  if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new Error('TorBox n’a pas donné de lien');
+  return { url, service: 'torbox', name: file.name || null };
+}
 async function watchPickOpen(user, b) {
   const e = watchPicks.get(String(b.id || ''));
   if (!user.admin && !(e && e.kind === 'iptv')) throw new HttpError(403, 'Réservé à l’admin');
@@ -3921,21 +3940,15 @@ async function watchPickOpen(user, b) {
   }
   const { type, season, episode } = e;
   if (e.kind === 'torbox') {
-    const c = await tb('/torrents/createtorrent', { method: 'POST', form: { magnet: `magnet:?xt=urn:btih:${e.hash}`, seed: 3, allow_zip: 'false' } });
-    const id = c && c.torrent_id;
-    if (!id) throw new Error('TorBox n’a pas pris le torrent');
-    let t = null;
-    for (let i = 0; i < 10; i++) {
-      const l = await tb('/torrents/mylist', { query: { id, bypass_cache: 'true' } });
-      t = Array.isArray(l) ? l.find((x) => String(x.id) === String(id)) : l;
-      if (t && t.download_finished && Array.isArray(t.files) && t.files.length) break;
-      await sleep(2000);
+    // TorBox refuse (forfait gratuit sans API…) : mis de côté pour que les listes suivantes proposent AllDebrid en premier
+    try {
+      return await watchPickTorbox(e);
+    } catch (err) {
+      const msg = String((err && err.message) || err);
+      torboxOffUntil = Date.now() + (/plan|upgrade|paid|subscription/i.test(msg) ? 6 * 3600e3 : 10 * 60e3);
+      console.log(`Streaming : TorBox refuse (${msg.replace(/^TorBox : /, '')}), mis de côté`);
+      throw err;
     }
-    const file = watchPickVideo((t && t.files) || [], type, season, episode, (f) => f.name || f.short_name || '');
-    if (!file) throw new Error('fichier vidéo introuvable dans le torrent');
-    const url = await tb('/torrents/requestdl', { query: { token: torboxKey(), torrent_id: id, file_id: file.id } });
-    if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new Error('TorBox n’a pas donné de lien');
-    return { url, service: 'torbox', name: file.name || null };
   }
   if (e.kind === 'alldebrid') {
     const u = await ad('/v4/magnet/upload', { magnets: [`magnet:?xt=urn:btih:${e.hash}`] });
@@ -4040,7 +4053,7 @@ async function watchProbe(user, b) {
     const r0 = { torbox: false, alldebrid: false, wawacity: wawa.some((l) => resOf(l) === q) };
     const cands = await watchCands(type, tmdbId, season, episode, b.title, [], q).catch(() => null);
     if (cands && cands.length) {
-      if (torboxKey()) {
+      if (torboxKey() && Date.now() > torboxOffUntil) {
         try {
           const d = await tb('/torrents/checkcached', { query: { hash: cands.map((c) => c.hash).join(','), format: 'list', list_files: 'false' } });
           const cached = new Set((Array.isArray(d) ? d.map((x) => x && x.hash) : Object.keys(d || {})).map((h) => String(h || '').toLowerCase()));
