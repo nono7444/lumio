@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.303 — 18 décembre 2026
+
 - Lecture : plus d’intro animée. Un écran simple (affiche, titre, roue de chargement) s’affiche le temps de trouver le lien, puis la vidéo démarre.
 - Streaming plus rapide : quand TorBox refuse (forfait gratuit), le serveur passe tout de suite à AllDebrid puis Wawacity au lieu d’abandonner, aussi sur Lumio TV (serveur 3.253).
 
