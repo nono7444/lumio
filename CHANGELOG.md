@@ -6,11 +6,14 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.302 — 18 décembre 2026
+
 - Lecture : après l’intro « L », le film apparaît directement (l’affiche floutée ne revient plus entre l’intro et le film).
 - Lecture : si la connexion se coupe en plein film, le lecteur reprend au même endroit au lieu de se fermer. Serveur 3.251 : le relais IPTV reprend tout seul un flux coupé.
 - Serveur 3.250 : relais du jeu Ballon Libre, pour jouer ensemble en ligne de 2 à 4.
 - Réglages (admin) : bloc « Terminal de Claude » (à ajouter avec le crayon) pour couper en urgence le terminal de Claude.
 - Streaming : une version de l’abonnement IPTV marquée dans une autre langue (allemand, anglais…) n’est plus lancée, Lumio prend une source en français.
+
 ## 1.0.301 — 16 décembre 2026
 
 - Mangas et BD : les tomes parus en France sont aussi comptés avec Google Books (ex. Ripper : le tome 5 apparaît comme manquant), et le prochain tome annoncé s’affiche avec sa date.
