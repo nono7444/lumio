@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.257.0';
+const VERSION = '3.258.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -13272,7 +13272,8 @@ setInterval(jfLumioOnlyTick, 20e3);
 // ces fichiers en H.265 avec la puce Intel (Quick Sync / VAAPI) : l'AV1 est décodé par le processeur, le H.265 encodé
 // par la puce (~2,5× la vitesse de lecture sur l'OptiPlex). Audio, sous-titres et chapitres sont recopiés tels quels.
 // Le fichier converti remplace l'original au même endroit (Jellyfin garde vu / pas vu), seulement s'il dure pareil.
-// Un fichier à la fois, en priorité basse ; vérification toutes les 6 h. Réglage : config.av1Convert (vrai par défaut).
+// Un fichier à la fois, en priorité basse, la nuit (nouveau fichier lancé entre 3 h et 7 h, heure de Paris).
+// Réglage : config.av1Convert (vrai par défaut).
 const av1 = { queue: [], current: null, done: [], failed: [], at: 0 };
 const AV1_DEV = '/dev/dri/renderD128';
 async function av1Scan() {
@@ -13327,9 +13328,16 @@ async function av1Convert(job) {
   await fs.promises.rename(tmp, src);
   job.sizes = { before, after: (await fs.promises.stat(src)).size };
 }
+// Heure de Paris (le serveur tourne en UTC)
+const parisHour = () => Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' }).format(new Date()));
 async function av1Tick(force = false) {
   if (config.av1Convert === false && !force) return;
   if (av1.current) return;
+  // La nuit seulement, quand personne ne regarde : un nouveau fichier ne démarre qu'entre 3 h et 7 h (heure de Paris)
+  if (!force && !av1.forced) {
+    const h = parisHour();
+    if (h < 3 || h >= 7) return;
+  }
   if (!av1.queue.length && (force || Date.now() - av1.at > 6 * 3600e3)) {
     av1.at = Date.now();
     if (!fs.existsSync(AV1_DEV)) return;
@@ -13353,11 +13361,12 @@ async function av1Tick(force = false) {
     av1.current = null;
     av1.done = av1.done.slice(0, 50);
     av1.failed = av1.failed.slice(0, 50);
+    if (!av1.queue.length) av1.forced = false;
     setTimeout(() => av1Tick().catch(() => {}), 5000);
   }
 }
 setTimeout(() => av1Tick().catch(() => {}), 3 * 60e3);
-setInterval(() => av1Tick().catch(() => {}), 30 * 60e3);
+setInterval(() => av1Tick().catch(() => {}), 10 * 60e3);
 
 async function autoSummaryTick() {
   const q = autoCfg().qbit || {};
@@ -14125,6 +14134,7 @@ async function autoRoutes(req, res, p, q, user) {
     send(res, 200, {
       on: config.av1Convert !== false,
       chip: fs.existsSync(AV1_DEV),
+      hours: 'de 3 h à 7 h',
       current: c ? { title: c.title, pct: c.pct || 0, minutes: Math.round((Date.now() - c.started) / 60e3) } : null,
       queue: av1.queue.map((x) => x.title),
       done: av1.done.map(({ title, at, minutes, sizes }) => ({ title, at, minutes, sizes })),
@@ -14140,7 +14150,8 @@ async function autoRoutes(req, res, p, q, user) {
     }
     if (b.retry) av1.failed = [];
     if (b.cancel && av1.current && av1.current.proc) (av1.current.cancelled = true), av1.current.proc.kill('SIGTERM');
-    if (b.start) av1Tick(true).catch(() => {});
+    // « start » : lance tout de suite (et enchaîne la file), sans attendre la nuit
+    if (b.start) (av1.forced = true), av1Tick(true).catch(() => {});
     send(res, 200, { ok: true, on: config.av1Convert !== false, message: b.start ? 'Conversion lancée' : 'Réglé' });
     return true;
   }
