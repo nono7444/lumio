@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.258.0';
+const VERSION = '3.259.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5957,6 +5957,36 @@ async function bookFolderize(full) {
   return moved;
 }
 
+// Scans en cours (Scanner un tome) : en mémoire ; un scan abandonné est effacé au bout de 24 h
+const scanJobs = new Map();
+async function scanFinish(job) {
+  job.state = 'building';
+  try {
+    const files = (await fs.promises.readdir(job.work)).filter((f) => /^\d{4}\.(jpg|png)$/.test(f)).sort();
+    if (files.length < job.total) throw new Error(`${files.length} pages reçues sur ${job.total}`);
+    // CBZ = zip des images dans l'ordre, sans recompression (les JPEG le sont déjà)
+    const part = `${job.target}.part`;
+    await run('bsdtar', ['--format', 'zip', '--options', 'zip:compression=store', '-cf', part, '-C', job.work, ...files], { timeout: 10 * 60_000 });
+    if (fs.existsSync(job.target)) throw new Error('Un tome du même nom est apparu entre-temps');
+    await fs.promises.rename(part, job.target);
+    await fs.promises.rm(job.work, { recursive: true, force: true });
+    job.state = 'done';
+    console.log(`Livres : tome scanné ${path.basename(job.target)} (${files.length} pages, par ${job.by})`);
+    notify({ title: '📖 Tome scanné', message: `${job.series} — tome ${job.tome} (${files.length} pages) est dans Lumio Livres`, tags: 'books' }).catch(() => {});
+  } catch (e) {
+    job.state = 'error';
+    job.error = String(e.message || e);
+    console.log(`Livres : scan de ${job.series} T${job.tome} en échec — ${job.error}`);
+  }
+}
+setInterval(() => {
+  for (const [id, j] of scanJobs) {
+    if (Date.now() - j.at < 24 * 3600e3) continue;
+    scanJobs.delete(id);
+    fs.promises.rm(j.work, { recursive: true, force: true }).catch(() => {});
+  }
+}, 3600e3);
+
 async function bookLibrary() {
   const dir = booksDir();
   if (!dir) return { dir: null, books: [] };
@@ -7130,6 +7160,62 @@ async function bookRoutesMore(req, res, p, q, user) {
     return true;
   }
   // Admin : couverture choisie à la main (lien d'image ou image envoyée depuis le téléphone)
+  // ——— Scanner un tome (admin) : le téléphone scanne les pages, le serveur en fait un CBZ rangé avec la série ———
+  // start { folder, series, tome, total } → { id } ; puis chaque page part seule (POST /api/books/scan/page?id=&n=,
+  // corps = l'image JPEG brute) : l'appli les envoie en arrière-plan, téléphone verrouillé compris. Dès que les
+  // « total » pages sont là, le tome est assemblé tout seul (l'appli n'a pas besoin de rester ouverte).
+  if (req.method === 'POST' && p === '/api/books/scan/start') {
+    if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
+    const b = await readBody(req);
+    const dir = booksDir();
+    if (!dir) throw new HttpError(400, 'Aucun disque pour les livres');
+    const series = String(b.series || '').replace(/[\/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const tome = Math.floor(Number(b.tome));
+    const total = Math.floor(Number(b.total));
+    if (!series || !(tome >= 0 && tome < 10000)) throw new HttpError(400, 'Série ou numéro de tome manquant');
+    if (!(total >= 1 && total <= 2000)) throw new HttpError(400, 'Nombre de pages invalide');
+    const { full } = safePath(dir.root, path.posix.join(dir.folder || '', String(b.folder || '')));
+    await fs.promises.mkdir(full, { recursive: true });
+    const target = path.join(full, `${series} - T${String(tome).padStart(2, '0')}.cbz`);
+    if (fs.existsSync(target)) throw new HttpError(409, `Le tome ${tome} de ${series} est déjà sur le serveur`);
+    const id = crypto.randomBytes(8).toString('hex');
+    const work = path.join(DATA_DIR, 'scans', id);
+    await fs.promises.mkdir(work, { recursive: true });
+    scanJobs.set(id, { id, target, total, got: new Set(), series, tome, by: user.name, at: Date.now(), work, state: 'receiving' });
+    send(res, 200, { id, name: path.basename(target) });
+    return true;
+  }
+  if (req.method === 'POST' && p === '/api/books/scan/page') {
+    if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
+    const job = scanJobs.get(String(q.get('id') || ''));
+    const n = Math.floor(Number(q.get('n')));
+    if (!job) throw new HttpError(404, 'Scan inconnu ou expiré');
+    if (!(n >= 1 && n <= job.total)) throw new HttpError(400, 'Numéro de page invalide');
+    // Image brute (JPEG du scanner), 25 Mo au plus
+    const chunks = [];
+    let size = 0;
+    for await (const c of req) {
+      size += c.length;
+      if (size > 25 * 1024 * 1024) throw new HttpError(413, 'Page trop lourde');
+      chunks.push(c);
+    }
+    const buf = Buffer.concat(chunks);
+    const jpg = buf[0] === 0xff && buf[1] === 0xd8;
+    const png = buf[0] === 0x89 && buf[1] === 0x50;
+    if (!jpg && !png) throw new HttpError(400, 'Ce n’est pas une image');
+    await fs.promises.writeFile(path.join(job.work, `${String(n).padStart(4, '0')}${png ? '.png' : '.jpg'}`), buf);
+    job.got.add(n);
+    job.at = Date.now();
+    if (job.got.size >= job.total && job.state === 'receiving') scanFinish(job).catch(() => {});
+    send(res, 200, { ok: true, got: job.got.size, total: job.total });
+    return true;
+  }
+  if (req.method === 'GET' && p === '/api/books/scan/status') {
+    const job = scanJobs.get(String(q.get('id') || ''));
+    if (!job) throw new HttpError(404, 'Scan inconnu ou expiré');
+    send(res, 200, { state: job.state, got: job.got.size, total: job.total, name: path.basename(job.target), error: job.error || null });
+    return true;
+  }
   if (req.method === 'POST' && p === '/api/books/cover') {
     if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
     const b = await readBody(req, 15 * 1024 * 1024);

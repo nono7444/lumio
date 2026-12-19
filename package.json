@@ -44,6 +44,7 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
+    "react-native-document-scanner-plugin": "2.0.4",
     "react-native-gesture-handler": "~2.32.0",
     "react-native-google-cast": "^4.9.1",
     "react-native-reanimated": "4.5.1",

@@ -84,8 +84,14 @@
         "expo-image-picker",
         {
           "photosPermission": "Lumio utilise une photo de ta galerie comme fond de l'accueil, seulement si tu en choisis une.",
-          "cameraPermission": false,
+          "cameraPermission": "Lumio utilise l’appareil photo pour scanner les pages d’un tome que tu possèdes, seulement quand tu appuies sur « Scanner un tome ».",
           "microphonePermission": false
+        }
+      ],
+      [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "Lumio utilise l’appareil photo pour scanner les pages d’un tome que tu possèdes, seulement quand tu appuies sur « Scanner un tome »."
         }
       ],
       [
