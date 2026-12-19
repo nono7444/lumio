@@ -6,7 +6,10 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.306 — 19 décembre 2026
+
 - Livres : on peut aussi scanner un manga ou une BD qu’on n’a pas encore (bouton scanner en haut de l’onglet Livres) : nom de la série, Mangas ou BD, numéro du tome.
+
 ## 1.0.305 — 19 décembre 2026
 
 - Livres : « Scanner un tome » dans une collection de mangas ou BD. Le scanner du téléphone recadre et redresse chaque page, puis le tome se crée tout seul sur le serveur, même téléphone verrouillé pendant l’envoi (serveur 3.259).
