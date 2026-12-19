@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.255.0';
+const VERSION = '3.256.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -10916,6 +10916,9 @@ function autoScore(rel, item, want) {
   if (p.langs.includes('vff') || p.langs.includes('truefrench')) out.score += 15;
   // H.265 de préférence : passe devant tout le reste (freeleech, VFF confirmée, sources actives) à langue acceptée égale
   if (p.codec === 'h265') out.score += pf.h265 === 'any' ? 5 : 70;
+  // AV1 : beaucoup de box TV (Chromecast, anciennes Shield) n'ont pas de puce pour le décoder → micro-saccades.
+  // Pris seulement s'il n'y a rien d'autre
+  if (p.codec === 'av1') out.score -= 120;
   out.score += { bluray: 12, webdl: 10, webrip: 8, hdtv: 3 }[p.source] || 0;
   if (p.resolution === pf.resolution) out.score += 20;
   out.score += Math.min(rel.seeders || 0, 50) / 5;
