@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.253.0';
+const VERSION = '3.254.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7431,12 +7431,27 @@ const AUDIO_SAGAS = [
   { name: 'Le Seigneur des Anneaux', re: /seigneur des anneaux|lord of the rings/i, vols: ['La Fraternité de l\'Anneau', 'Les Deux Tours', 'Le Retour du Roi'], match: [/fraternit[ée] de l.?anneau|communaut[ée] de l.?anneau|fellowship/i, /deux tours|two towers/i, /retour du roi|return of the king/i] },
   { name: 'Harry Potter', re: /harry potter/i, vols: ['à l\'école des sorciers', 'et la Chambre des secrets', 'et le Prisonnier d\'Azkaban', 'et la Coupe de feu', 'et l\'Ordre du phénix', 'et le Prince de sang-mêlé', 'et les Reliques de la Mort'], match: [/[ée]cole des sorciers|philosopher/i, /chambre des secrets|chamber of secrets/i, /prisonnier d.?azkaban|prisoner of azkaban/i, /coupe de feu|goblet of fire/i, /ordre du ph[ée]nix|order of the phoenix/i, /prince de sang|half.blood/i, /reliques de la mort|deathly hallows/i] },
   { name: 'Hunger Games', re: /hunger games/i, vols: ['Hunger Games', 'L\'Embrasement', 'La Révolte'], match: [/^hunger games$/i, /embrasement|catching fire/i, /r[ée]volte|mockingjay/i] },
+  {
+    name: 'The Witcher (Le Sorceleur)',
+    re: /witcher|sorceleur/i,
+    vols: ['Le Dernier Vœu', 'L\'Épée de la Providence', 'Le Sang des elfes', 'Le Temps du mépris', 'Le Baptême du feu', 'La Tour de l\'Hirondelle', 'La Dame du lac', 'La Saison des orages', 'La Croisée des corbeaux'],
+    match: [/dernier v(œ|oe)ux?|last wish/i, /[ée]p[ée]e de la providence|sword of destiny/i, /sang des elfes|blood of elves/i, /temps du m[ée]pris|time of contempt/i, /bapt[êe]me du feu|baptism of fire/i, /tour de l.?hirondelle|tower of (the )?swallow/i, /dame du lac|lady of the lake/i, /saison des orages|season of storms/i, /crois[ée]e des corbeaux|crossroads of ravens/i],
+  },
+  {
+    name: 'Dune',
+    re: /\bdune\b/i,
+    vols: ['Dune', 'Le Messie de Dune', 'Les Enfants de Dune', 'L\'Empereur-Dieu de Dune', 'Les Hérétiques de Dune', 'La Maison des Mères'],
+    match: [/^dune$/i, /messie de dune|dune messiah/i, /enfants de dune|children of dune/i, /empereur.dieu|god emperor/i, /h[ée]r[ée]tiques de dune|heretics of dune/i, /maison des m[èe]res|chapterhouse/i],
+  },
 ];
 /** Collection d'un livre audio : { name, index } ; le titre devient celui du tome quand il est connu. */
 function audioSeriesOf(b) {
   const title = b.title || '';
+  // Nom du dossier du livre (« The Witcher T08 La Saison Des Orages… ») : sert quand le titre seul ne suffit pas
+  const top = audioPretty(audioClean(String(b.path || '').split('/').filter(Boolean)[0] || ''));
   for (const g of AUDIO_SAGAS) {
-    const i = g.match.findIndex((re) => re.test(title));
+    let i = g.match.findIndex((re) => re.test(title));
+    if (i < 0 && g.re.test(top)) i = g.match.findIndex((re) => re.test(top));
     if (i >= 0) return { name: g.name, index: i + 1, title: g.vols[i] === g.name ? title : g.vols[i] };
     if (g.re.test(title)) {
       const n = Number((title.match(/(?:\b(?:t(?:ome)?|vol(?:ume)?|livre)\s*|\s)(\d{1,2})\b/i) || [])[1] || 0);

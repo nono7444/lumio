@@ -6,6 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Livres audio : The Witcher (Le Sorceleur) et Dune sont rangés en collection, chaque tome à son numéro (serveur 3.254).
 ## 1.0.304 — 18 décembre 2026
 
 - Lire : le lecteur s’ouvre tout de suite et cherche lui-même quoi lire, sans écran intermédiaire ni retour sur la fiche.
