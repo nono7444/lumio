@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -52,6 +53,7 @@ import {
   pickLogo,
   tmdb,
   tmdbImg,
+  trailerKey,
   upcomingRelease,
   type TmdbMovie,
   type TmdbTv,
@@ -196,6 +198,13 @@ export default function MediaScreen() {
   );
 
   const tmdbId = Number(id);
+  // Bande-annonce YouTube (en français si possible)
+  const [trailer, setTrailer] = useState<string | null>(null);
+  useEffect(() => {
+    if (Platform.isTV || !tmdbId) return;
+    trailerKey(settings, type === "tv" ? "tv" : "movie", tmdbId).then(setTrailer).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tmdbId, type]);
   const isTv = type === "tv";
   const service = isTv ? settings.sonarr : settings.radarr;
   const serviceName = isTv ? "Sonarr" : "Radarr";
@@ -737,6 +746,15 @@ export default function MediaScreen() {
                   <Pill icon="star">{d.vote_average.toFixed(1)}</Pill>
                 ) : null}
                 {d.genres?.[0] ? <Pill>{d.genres[0].name}</Pill> : null}
+                {trailer && !Platform.isTV ? (
+                  <Pressable
+                    onPress={() => (tap(), Linking.openURL(`https://www.youtube.com/watch?v=${trailer}`).catch(() => {}))}
+                    hitSlop={8}
+                    accessibilityLabel="Voir la bande-annonce"
+                  >
+                    <Pill icon="play-circle-outline">Bande-annonce</Pill>
+                  </Pressable>
+                ) : null}
               </View>
               {upcoming ? (
                 <View style={styles.upcoming}>

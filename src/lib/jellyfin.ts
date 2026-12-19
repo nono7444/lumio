@@ -507,6 +507,28 @@ export const jf = {
     return p;
   },
 
+  /** Vignettes d'aperçu (trickplay) d'un fichier : la plus petite taille ≥ 240 px, sinon la plus grande */
+  trickplay: async (s: Settings, itemId: string) => {
+    const { j, get } = api(s);
+    type Info = { Width: number; Height: number; TileWidth: number; TileHeight: number; ThumbnailCount: number; Interval: number };
+    const r = await get<{ Trickplay?: Record<string, Record<string, Info>> }>(`/Users/${j.userId}/Items/${itemId}?Fields=Trickplay`).catch(() => null);
+    const bySource = r?.Trickplay ? Object.entries(r.Trickplay)[0] : null;
+    if (!bySource) return null;
+    const [source, sizes] = bySource;
+    const list = Object.values(sizes).sort((a, b) => a.Width - b.Width);
+    const t = list.find((x) => x.Width >= 240) ?? list[list.length - 1];
+    if (!t || !t.ThumbnailCount || !t.Interval) return null;
+    return {
+      tile: (i: number) => `${j.url}/Videos/${itemId}/Trickplay/${t.Width}/${i}.jpg?MediaSourceId=${source}&api_key=${j.token}`,
+      width: t.Width,
+      height: t.Height,
+      tileWidth: t.TileWidth,
+      tileHeight: t.TileHeight,
+      interval: t.Interval,
+      count: t.ThumbnailCount,
+    };
+  },
+
   /** Intro, récap, générique détectés par Jellyfin (extension « Intro Skipper », Jellyfin 10.10+) */
   mediaSegments: async (s: Settings, itemId: string) => {
     const { get } = api(s);
@@ -667,6 +689,15 @@ export const jf = {
   setPlayed: (s: Settings, id: string, played: boolean) => {
     const { j } = api(s);
     return call(j.url, devId(s), j.token, `/Users/${j.userId}/PlayedItems/${id}`, { method: played ? 'POST' : 'DELETE' });
+  },
+  /** Retire un titre de « Continuer à regarder » (position remise à zéro, sans le marquer vu) */
+  clearResume: (s: Settings, id: string) => {
+    const { j } = api(s);
+    return call(j.url, devId(s), j.token, `/UserItems/${id}/UserData?userId=${j.userId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ PlaybackPositionTicks: 0 }),
+    });
   },
 };
 

@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.259.0';
+const VERSION = '3.260.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5987,6 +5987,88 @@ setInterval(() => {
   }
 }, 3600e3);
 
+// ——— Passer l'intro / le résumé / le générique pour le streaming (et les fichiers sans repères Jellyfin) ———
+// Repères partagés par la communauté : IntroDB (api.introdb.app), puis SkipDB (api.skipdb.tv), par identifiant IMDb.
+// Gardés 7 jours (« rien trouvé » : 1 jour). Format renvoyé : [{ type: intro|recap|outro|preview, start, end }] en secondes.
+const segCache = new Map();
+function segParse(j) {
+  const out = [];
+  const kindOf = (k) => {
+    k = String(k || '').toLowerCase();
+    if (/intro|opening/.test(k)) return 'intro';
+    if (/recap/.test(k)) return 'recap';
+    if (/outro|credit|ending/.test(k)) return 'outro';
+    if (/preview/.test(k)) return 'preview';
+    return null;
+  };
+  const num = (o, keys, div) => {
+    for (const k of keys) if (o[k] != null && o[k] !== '') {
+      const v = o[k];
+      if (typeof v === 'string' && v.includes(':')) return v.split(':').reduce((a, x) => a * 60 + Number(x), 0);
+      return Number(v) / div;
+    }
+    return NaN;
+  };
+  const walk = (o, key) => {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)) return o.forEach((x) => walk(x, key));
+    const ms = o.start_ms != null || o.end_ms != null;
+    const start = ms ? num(o, ['start_ms'], 1000) : num(o, ['start_sec', 'start', 'startTime', 'start_time'], 1);
+    const end = ms ? num(o, ['end_ms'], 1000) : num(o, ['end_sec', 'end', 'endTime', 'end_time'], 1);
+    const type = kindOf(o.segment_type || o.type || o.kind || key);
+    if (type && Number.isFinite(start) && Number.isFinite(end) && end > start && end - start < 900) return void out.push({ type, start, end });
+    for (const [k, v] of Object.entries(o)) walk(v, kindOf(k) ? k : key);
+  };
+  walk(j, '');
+  // Un repère par type (le premier)
+  const seen = new Set();
+  return out.filter((x) => (seen.has(x.type) ? false : (seen.add(x.type), true)));
+}
+async function segmentsFor({ type, tmdbId, imdb, season, episode, duration, item }) {
+  // Fichier Jellyfin sans repères (Intro Skipper pas encore passé) : identifiants lus sur l'élément
+  if (item && (jfIndexToken || jfAdminToken)) {
+    const it = await fetch(`${JELLYFIN_URL}/Items?Ids=${encodeURIComponent(item)}&Fields=ProviderIds`, { headers: jfHeaders(jfAdminToken || jfIndexToken) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j && j.Items && j.Items[0])
+      .catch(() => null);
+    if (it) {
+      duration = duration || (it.RunTimeTicks ? it.RunTimeTicks / 1e7 : null);
+      if (it.Type === 'Episode') {
+        type = 'tv';
+        season = it.ParentIndexNumber;
+        episode = it.IndexNumber;
+        const sh = it.SeriesId && (await fetch(`${JELLYFIN_URL}/Items?Ids=${it.SeriesId}&Fields=ProviderIds`, { headers: jfHeaders(jfAdminToken || jfIndexToken) }).then((r) => r.json()).catch(() => null));
+        const pid = (sh && sh.Items && sh.Items[0] && sh.Items[0].ProviderIds) || {};
+        imdb = pid.Imdb || null;
+        tmdbId = Number(pid.Tmdb) || null;
+      } else {
+        type = 'movie';
+        imdb = (it.ProviderIds || {}).Imdb || null;
+        tmdbId = Number((it.ProviderIds || {}).Tmdb) || null;
+      }
+    }
+  }
+  if (!imdb && tmdbId) {
+    const ext = await tmdbGet(`/${type === 'tv' ? 'tv' : 'movie'}/${tmdbId}/external_ids`).catch(() => null);
+    imdb = ext && ext.imdb_id;
+  }
+  if (!imdb || !/^tt\d+$/.test(imdb)) return [];
+  const key = `${imdb}:${season || 0}:${episode || 0}`;
+  const hit = segCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.list;
+  const qs = new URLSearchParams({ imdb_id: imdb, ...(type === 'tv' && season ? { season: String(season), episode: String(episode || 1) } : {}), ...(duration ? { duration: String(Math.round(duration)) } : {}) });
+  let list = [];
+  for (const url of [`https://api.introdb.app/segments?${qs}`, `https://api.skipdb.tv/api/segments?${qs}`]) {
+    const j = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': `Lumio/${VERSION}` }, signal: AbortSignal.timeout(6000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    list = j ? segParse(j) : [];
+    if (list.length) break;
+  }
+  segCache.set(key, { list, until: Date.now() + (list.length ? 7 : 1) * 864e5 });
+  return list;
+}
+
 async function bookLibrary() {
   const dir = booksDir();
   if (!dir) return { dir: null, books: [] };
@@ -7214,6 +7296,20 @@ async function bookRoutesMore(req, res, p, q, user) {
     const job = scanJobs.get(String(q.get('id') || ''));
     if (!job) throw new HttpError(404, 'Scan inconnu ou expiré');
     send(res, 200, { state: job.state, got: job.got.size, total: job.total, name: path.basename(job.target), error: job.error || null });
+    return true;
+  }
+  // Repères intro / résumé / générique (IntroDB, SkipDB) : ?type=movie|tv&tmdbId=&season=&episode=&duration=
+  if (req.method === 'GET' && p === '/api/segments') {
+    const list = await segmentsFor({
+      type: q.get('type') === 'tv' ? 'tv' : 'movie',
+      tmdbId: Number(q.get('tmdbId')) || null,
+      imdb: q.get('imdb') || null,
+      season: Number(q.get('season')) || null,
+      episode: Number(q.get('episode')) || null,
+      duration: Number(q.get('duration')) || null,
+      item: q.get('item') || null,
+    }).catch(() => []);
+    send(res, 200, { segments: list });
     return true;
   }
   if (req.method === 'POST' && p === '/api/books/cover') {
@@ -14816,8 +14912,10 @@ function trailSummary(id, u) {
 }
 
 // ——— Jellyfin : connexion depuis l'appli (le serveur parle à Jellyfin en interne) ———
-async function trailJellyfinLogin(username, password) {
-  const auth = `MediaBrowser Client="Lumio Trail", Device="iPhone", DeviceId="lumio-trail-${crypto.createHash('sha1').update(String(username)).digest('hex').slice(0, 12)}", Version="${VERSION}"`;
+// app : appareil Jellyfin propre à chaque usage. Jellyfin ne garde qu'une session par appareil : si Claude et
+// Lumio Trail partageaient le même, chaque connexion de l'un déconnectait l'autre (connecteur Claude à refaire)
+async function trailJellyfinLogin(username, password, app = { client: 'Lumio Trail', device: 'iPhone', id: 'lumio-trail' }) {
+  const auth = `MediaBrowser Client="${app.client}", Device="${app.device}", DeviceId="${app.id}-${crypto.createHash('sha1').update(String(username)).digest('hex').slice(0, 12)}", Version="${VERSION}"`;
   const r = await fetch(`${JELLYFIN_URL}/Users/AuthenticateByName`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: auth, 'X-Emby-Authorization': auth },
@@ -16104,7 +16202,7 @@ async function mcpRoutes(req, res, url) {
     tries.push(now);
     loginTries.set(`mcp:${ip}`, tries);
     let login;
-    try { login = await trailJellyfinLogin(q.username, q.password); } catch (e) { return html(401, MCP_LOGIN_PAGE(q, e.message || 'Connexion impossible')); }
+    try { login = await trailJellyfinLogin(q.username, q.password, { client: 'Claude (Lumio)', device: 'Claude', id: 'lumio-mcp' }); } catch (e) { return html(401, MCP_LOGIN_PAGE(q, e.message || 'Connexion impossible')); }
     const who = await whoAmI(login.token);
     if (!who || !who.admin) return html(403, MCP_LOGIN_PAGE(q, 'Ce compte n’est pas administrateur : seul l’admin peut connecter Claude au serveur.'));
     const code = crypto.randomBytes(24).toString('base64url');
@@ -16148,7 +16246,14 @@ async function mcpRoutes(req, res, url) {
   const tok = bearer && mcpStore.tokens[mcpHash(bearer)];
   if (!tok || tok.kind !== 'access' || tok.until < Date.now()) { unauthorized(); return true; }
   const who = await whoAmI(tok.jf);
-  if (!who || !who.admin) { unauthorized(); return true; } // jeton Jellyfin révoqué ou plus admin : reconnecter
+  if (!who) {
+    // Jellyfin injoignable un instant (redémarrage, mise à jour) : erreur passagère, pas une reconnexion à refaire
+    const up = await fetch(`${JELLYFIN_URL}/System/Info/Public`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok).catch(() => false);
+    if (!up) { mcpJson(res, 503, { error: 'Jellyfin redémarre, réessaie dans un instant' }, { 'Retry-After': '20' }); return true; }
+    unauthorized();
+    return true;
+  }
+  if (!who.admin) { unauthorized(); return true; } // plus admin : reconnecter
   if (req.method === 'GET') { mcpJson(res, 405, { error: 'Pas de flux SSE : envoie les messages en POST' }, { Allow: 'POST' }); return true; }
   if (req.method === 'DELETE') { res.writeHead(204); res.end(); return true; }
   if (req.method !== 'POST') { mcpJson(res, 405, { error: 'POST attendu' }); return true; }

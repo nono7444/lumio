@@ -23,7 +23,7 @@ import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { getPlayback, jf, jfImage, playback, QUALITIES, type PlaybackTarget } from '@/lib/jellyfin';
 import { QualitySheet } from '@/components/players/quality';
-import { INTERRUPTED, type SkipSegment, type SubtitleFinder } from '@/components/players/types';
+import { INTERRUPTED, type SkipSegment, type SubtitleFinder, type Trickplay } from '@/components/players/types';
 import { serverCall } from '@/lib/chat';
 import { reportError } from '@/lib/errors';
 import { watchNowApi } from '@/lib/watch-now';
@@ -629,13 +629,31 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
     DirectStream: 'Flux direct (remuxé par le serveur)',
     Transcode: 'Conversion par le serveur',
   };
-  // Intro / générique à passer (segments Jellyfin)
-  const [segments, setSegments] = useState<SkipSegment[]>([]);
+  // Vignettes d'aperçu pendant qu'on fait glisser la barre (fichiers du serveur, si Jellyfin les a générées)
+  const [trickplay, setTrickplay] = useState<Trickplay | null>(null);
   useEffect(() => {
     if (p.kind !== 'jellyfin' || !p.itemId) return;
-    jf.mediaSegments(settings, p.itemId).then(setSegments).catch(() => {});
+    jf.trickplay(settings, p.itemId).then(setTrickplay).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.itemId]);
+  // Intro / résumé / générique à passer : repères Jellyfin (Intro Skipper), sinon repères partagés (IntroDB, SkipDB)
+  // demandés au serveur Lumio — aussi pour le streaming
+  const [segments, setSegments] = useState<SkipSegment[]>([]);
+  useEffect(() => {
+    const shared = (q: Record<string, string>) =>
+      settings.chatUrl
+        ? serverCall<{ segments: SkipSegment[] }>(settings, `/api/segments?${new URLSearchParams(q)}`).then((r) => r.segments ?? []).catch(() => [])
+        : Promise.resolve([] as SkipSegment[]);
+    if (p.kind === 'jellyfin' && p.itemId) {
+      jf.mediaSegments(settings, p.itemId)
+        .then((list) => (list.length ? list : shared({ item: p.itemId! })))
+        .then(setSegments)
+        .catch(() => {});
+    } else if (p.tmdbId) {
+      shared({ type: p.season ? 'tv' : 'movie', tmdbId: String(p.tmdbId), ...(p.season ? { season: String(p.season), episode: String(p.episode ?? 1) } : {}) }).then(setSegments);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.itemId, p.tmdbId, p.season, p.episode]);
 
   // Sous-titres français à télécharger (Jellyfin + plugin Open Subtitles, via le serveur Lumio)
   const subtitleFinder: SubtitleFinder | undefined =
@@ -738,6 +756,7 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
             statsInfo={statsInfo}
             subtitleFinder={subtitleFinder}
             segments={segments}
+            trickplay={trickplay ?? undefined}
             hold={intro}
             onPip={
               Platform.OS === 'ios' && !p.audio

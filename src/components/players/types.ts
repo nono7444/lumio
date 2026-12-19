@@ -29,6 +29,8 @@ export type PlayerProps = {
   subtitleFinder?: SubtitleFinder;
   /** Intro, récap, générique détectés par Jellyfin (extension « Intro Skipper ») : bouton « Passer » */
   segments?: SkipSegment[];
+  /** Vignettes d'aperçu (Jellyfin « trickplay ») : image affichée au-dessus de la barre pendant qu'on la fait glisser */
+  trickplay?: Trickplay;
   /** Intro Lumio en cours : la vidéo se charge mais reste en pause jusqu'à la fin de l'intro */
   hold?: boolean;
 };
@@ -53,3 +55,6 @@ export function formatTime(sec: number) {
 
 /** Message d'erreur envoyé quand la lecture s'arrête bien avant la fin (connexion coupée) : le lecteur se reconnecte. */
 export const INTERRUPTED = 'Lecture interrompue (connexion coupée)';
+
+/** Planches de vignettes Jellyfin : chaque image regroupe tileWidth × tileHeight vignettes, une toutes les « interval » ms */
+export type Trickplay = { tile: (index: number) => string; width: number; height: number; tileWidth: number; tileHeight: number; interval: number; count: number };

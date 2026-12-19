@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ExpoMpvView, type ExpoMpvViewRef, type MediaInfo, type TrackInfo } from 'expo-mpv';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Image } from 'expo-image';
 import { ActivityIndicator, PanResponder, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import * as Brightness from 'expo-brightness';
 import { FocusPressable as Pressable, IS_TV, useTVRemote } from '@/components/tv';
@@ -10,7 +11,7 @@ import { tap } from '@/components/ui';
 import { C } from '@/constants/theme';
 
 import { SkipButton } from './skip-button';
-import { formatTime, INTERRUPTED, type PlayerProps, type RemoteSubtitle } from './types';
+import { formatTime, INTERRUPTED, type PlayerProps, type RemoteSubtitle, type Trickplay } from './types';
 
 const HIDE_AFTER_MS = 3500;
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
@@ -25,7 +26,7 @@ function trackLabel(t: TrackInfo) {
 }
 
 /** Lecteur mpv avec contrôles maison (lecture, barre de progression, pistes, vitesse, zoom). */
-export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onReady, onError, onClose, onEnded, extra, statsInfo, onPip, audioUri, subtitleFinder, segments, hold }: PlayerProps) {
+export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onReady, onError, onClose, onEnded, extra, statsInfo, onPip, audioUri, subtitleFinder, segments, hold, trickplay }: PlayerProps) {
   const insets = useSafeAreaInsets();
   const ref = useRef<ExpoMpvViewRef>(null);
   const [source, setSource] = useState<string | undefined>();
@@ -489,6 +490,8 @@ export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onRe
               </View>
               <View style={[styles.knob, { left: `${duration ? Math.min(100, (shown / duration) * 100) : 0}%` }, scrub != null && styles.knobActive]} />
             </View>
+            {/* Aperçu : la vignette du moment visé, au-dessus du doigt */}
+            {scrub != null && trickplay && duration ? <TrickThumb t={trickplay} at={scrub} x={(scrub / duration) * barWidth} barWidth={barWidth} offset={insets.left + 18} /> : null}
             <View style={styles.times}>
               <Text style={styles.time}>{formatTime(shown)}</Text>
               <Text style={styles.time}>-{formatTime(Math.max(0, duration - shown))}</Text>
@@ -594,6 +597,7 @@ export function MpvPlayer({ uri, headers, title, subtitle, startAt, onTime, onRe
 }
 
 const styles = StyleSheet.create({
+  thumb: { position: 'absolute', borderRadius: 8, overflow: 'hidden', backgroundColor: '#000', borderWidth: 2, borderColor: 'rgba(255,255,255,0.9)' },
   hud: { position: 'absolute', top: '42%', width: 120, paddingVertical: 12, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', gap: 4 },
   hudText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   stats: {
@@ -644,3 +648,24 @@ const styles = StyleSheet.create({
   trackRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
   trackText: { color: C.text, fontSize: 14, flex: 1 },
 });
+
+/** Vignette trickplay : on affiche une case de la planche (image de tileWidth × tileHeight vignettes) */
+function TrickThumb({ t, at, x, barWidth, offset }: { t: Trickplay; at: number; x: number; barWidth: number; offset: number }) {
+  const W = 168;
+  const H = Math.round((W * t.height) / t.width);
+  const i = Math.min(t.count - 1, Math.max(0, Math.floor((at * 1000) / t.interval)));
+  const per = t.tileWidth * t.tileHeight;
+  const sheet = Math.floor(i / per);
+  const cell = i % per;
+  const left = Math.min(Math.max(0, x - W / 2), Math.max(0, barWidth - W));
+  return (
+    <View pointerEvents="none" style={[styles.thumb, { width: W, height: H, left: offset + left, top: -H - 12 }]}>
+      <Image
+        source={{ uri: t.tile(sheet) }}
+        cachePolicy="memory-disk"
+        style={{ position: 'absolute', width: W * t.tileWidth, height: H * t.tileHeight, left: -(cell % t.tileWidth) * W, top: -Math.floor(cell / t.tileWidth) * H }}
+        contentFit="fill"
+      />
+    </View>
+  );
+}

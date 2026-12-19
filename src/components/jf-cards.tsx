@@ -78,6 +78,16 @@ export function jfItemMenu(settings: Settings, item: JfItem) {
           .catch((e) => toast(String(e?.message ?? e), 'error')),
     });
   }
+  if (playable && started && !played) {
+    actions.push({
+      label: 'Retirer de Continuer à regarder',
+      destructive: true,
+      run: () =>
+        jf.clearResume(settings, item.Id)
+          .then(() => (jf.invalidateIndex?.(), toast('Retiré de Continuer à regarder')))
+          .catch((e) => toast(String(e?.message ?? e), 'error')),
+    });
+  }
   if (item.Type === 'Episode' && item.SeriesId) {
     actions.push({ label: 'Voir la série', run: () => router.push({ pathname: '/jellyfin/[id]', params: { id: item.SeriesId! } }) });
   } else if (item.Type === 'Movie' || item.Type === 'Series') {
