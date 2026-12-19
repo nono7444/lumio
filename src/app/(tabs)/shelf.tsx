@@ -119,6 +119,9 @@ function Shelf() {
                     </View>
                   ) : null}
                 </Pressable>
+                <Pressable onPress={() => (tap(), router.push('/book-scan'))} hitSlop={8} accessibilityLabel="Scanner un tome" style={styles.autoBtn}>
+                  <Ionicons name="scan-outline" size={20} color={C.text} />
+                </Pressable>
                 <Pressable onPress={() => (tap(), router.push('/books-auto'))} hitSlop={8} accessibilityLabel="Séries à compléter" style={styles.autoBtn}>
                   <Ionicons name="sparkles-outline" size={20} color={C.text} />
                 </Pressable>

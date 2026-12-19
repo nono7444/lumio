@@ -14,7 +14,6 @@ import { Image } from 'expo-image';
 import { toast } from '@/components/toast';
 import { ebookApi, loadEbooks, groupSeries, JOB_ACTIVE, jobForTome, seriesByKey, tomeOf, useEbooks, type BooksAuto, type Ebook, type EbookJob, type SeriesInfo } from '@/lib/ebooks';
 import { useSettings } from '@/lib/settings';
-import { scanPages, scanStatus, sendTome } from '@/lib/book-scan';
 
 export default function SeriesScreen() {
   const { key } = useLocalSearchParams<{ key: string }>();
@@ -25,9 +24,6 @@ export default function SeriesScreen() {
   const [info, setInfo] = useState<SeriesInfo | null>(null);
   const [jobs, setJobs] = useState<EbookJob[]>([]);
   const [fetching, setFetching] = useState(false);
-  // Scanner un tome : numéro choisi, puis envoi (progression) et assemblage par le serveur
-  const [scanTome, setScanTome] = useState<number | null>(null);
-  const [scanMsg, setScanMsg] = useState<string | null>(null);
   const seriesName = (lib ? groupSeries(lib.books).series.find((x) => x.key === key) : null)?.name ?? seriesByKey(String(key))?.name ?? '';
   useFocusEffect(
     useCallback(() => {
@@ -111,62 +107,14 @@ export default function SeriesScreen() {
             />
           ) : null}
           {lib?.admin && s.books.some((b) => b.format === 'bd') ? (
-            scanTome == null ? (
-              <Button
-                title={scanMsg ?? 'Scanner un tome'}
-                icon="scan-outline"
-                variant="secondary"
-                loading={Boolean(scanMsg)}
-                onPress={() => (tap(), setScanTome(holes[0] ?? Math.max(0, ...have) + 1))}
-              />
-            ) : (
-              <View style={styles.scanRow}>
-                <Pressable onPress={() => (tap(), setScanTome(Math.max(0, scanTome - 1)))} hitSlop={10} style={styles.stepper}>
-                  <Ionicons name="remove" size={20} color={C.text} />
-                </Pressable>
-                <Text style={styles.scanTome}>Tome {scanTome}</Text>
-                <Pressable onPress={() => (tap(), setScanTome(scanTome + 1))} hitSlop={10} style={styles.stepper}>
-                  <Ionicons name="add" size={20} color={C.text} />
-                </Pressable>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Scanner"
-                    icon="camera-outline"
-                    onPress={async () => {
-                      const tome = scanTome;
-                      if (have.has(tome)) return toast(`Le tome ${tome} est déjà là`, 'error');
-                      setScanTome(null);
-                      try {
-                        const pages = await scanPages();
-                        if (!pages) return;
-                        setScanMsg(`Envoi de ${pages.length} pages…`);
-                        toast('Envoi lancé : tu peux verrouiller ton téléphone, le tome se crée tout seul sur le serveur');
-                        const job = await sendTome(settings, { folder: s.books[0]?.folder ?? '', series: s.name, tome, pages }, (n, t) => setScanMsg(`Envoi : ${n} / ${t} pages`));
-                        setScanMsg('Création du tome…');
-                        // Assemblage par le serveur (quelques secondes)
-                        for (let i = 0; i < 60; i++) {
-                          const st = await scanStatus(settings, job.id).catch(() => null);
-                          if (st?.state === 'done') {
-                            toast(`Tome ${tome} ajouté (${st.total} pages)`);
-                            break;
-                          }
-                          if (st?.state === 'error') throw new Error(st.error ?? 'Création du tome impossible');
-                          await new Promise((r) => setTimeout(r, 2000));
-                        }
-                        loadEbooks(settings).catch(() => {});
-                      } catch (e) {
-                        toast((e as Error)?.message ?? String(e), 'error');
-                      } finally {
-                        setScanMsg(null);
-                      }
-                    }}
-                  />
-                </View>
-                <Pressable onPress={() => (tap(), setScanTome(null))} hitSlop={10} style={styles.stepper}>
-                  <Ionicons name="close" size={20} color={C.textDim} />
-                </Pressable>
-              </View>
-            )
+            <Button
+              title="Scanner un tome"
+              icon="scan-outline"
+              variant="secondary"
+              onPress={() =>
+                (tap(), router.push({ pathname: '/book-scan', params: { series: s.name, folder: s.books[0]?.folder ?? '', tome: String(holes[0] ?? Math.max(0, ...have) + 1) } }))
+              }
+            />
           ) : null}
           {lib?.admin && s.books.some((b) => b.format === 'bd') ? (
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -256,9 +204,7 @@ export default function SeriesScreen() {
 }
 
 const styles = StyleSheet.create({
-  scanRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  scanTome: { color: C.text, fontSize: 17, fontWeight: '700', minWidth: 76, textAlign: 'center' },
-  stepper: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+
   s: { color: C.textDim, fontSize: 13 },
   t: { color: C.text, fontWeight: '600', fontSize: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, gap: 14 },
