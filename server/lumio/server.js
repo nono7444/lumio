@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.261.0';
+const VERSION = '3.262.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7312,6 +7312,32 @@ async function bookRoutesMore(req, res, p, q, user) {
       item: q.get('item') || null,
     }).catch(() => []);
     send(res, 200, { segments: list });
+    return true;
+  }
+  // Aperçus d'images (trickplay Jellyfin) pour Lumio TV : infos, puis planches JPEG relayées (le jeton reste ici)
+  if (req.method === 'GET' && p === '/api/trickplay') {
+    const id = String(q.get('item') || '');
+    if (!/^[0-9a-f]{32}$/i.test(id)) throw new HttpError(400, 'Élément invalide');
+    const r = await fetch(`${JELLYFIN_URL}/Items?Ids=${id}&Fields=Trickplay`, { headers: jfHeaders(user.token), signal: AbortSignal.timeout(10000) }).catch(() => null);
+    const it = r && r.ok ? ((await r.json()).Items || [])[0] : null;
+    const bySource = (it && it.Trickplay) || {};
+    const msId = Object.keys(bySource)[0];
+    const widths = msId ? Object.keys(bySource[msId]).map(Number).sort((a, b) => a - b) : [];
+    const w = widths.find((x) => x >= 240) || widths[widths.length - 1];
+    if (!w) { send(res, 200, { available: false }); return true; }
+    const t = bySource[msId][String(w)];
+    send(res, 200, { available: true, mediaSourceId: msId, width: t.Width, height: t.Height, tileWidth: t.TileWidth, tileHeight: t.TileHeight, count: t.ThumbnailCount, interval: t.Interval });
+    return true;
+  }
+  if (req.method === 'GET' && p === '/api/trickplay/tile') {
+    const id = String(q.get('item') || ''), ms = String(q.get('ms') || id);
+    const w = Number(q.get('w')), i = Number(q.get('i'));
+    if (!/^[0-9a-f]{32}$/i.test(id) || !/^[0-9a-f]{32}$/i.test(ms) || !(w > 0 && w <= 1920) || !(i >= 0 && i < 100000)) throw new HttpError(400, 'Paramètres invalides');
+    const r = await fetch(`${JELLYFIN_URL}/Videos/${id}/Trickplay/${w}/${i}.jpg?MediaSourceId=${ms}`, { headers: jfHeaders(user.token), signal: AbortSignal.timeout(15000) }).catch(() => null);
+    if (!r || !r.ok) throw new HttpError(404, 'Aperçu introuvable');
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=86400' });
+    res.end(buf);
     return true;
   }
   if (req.method === 'POST' && p === '/api/books/cover') {
