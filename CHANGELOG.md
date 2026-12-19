@@ -6,10 +6,13 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.305 — 19 décembre 2026
+
 - Livres : « Scanner un tome » dans une collection de mangas ou BD. Le scanner du téléphone recadre et redresse chaque page, puis le tome se crée tout seul sur le serveur, même téléphone verrouillé pendant l’envoi (serveur 3.259).
 - Lumio Auto : les films et épisodes en AV1 sont convertis en H.265 par la puce vidéo du serveur, un à la fois, puis remplacent l’original (vu / pas vu gardé). La nuit seulement, à partir de 3 h (serveur 3.258).
 - Lumio Auto : les versions AV1 ne sont plus choisies s’il existe une autre version (micro-saccades sur beaucoup de box TV) (serveur 3.256).
 - Livres audio : The Witcher (Le Sorceleur), Dune et Tolkien (Le Hobbit, Le Seigneur des Anneaux, Le Silmarillion) sont rangés en collection, chaque tome à son numéro (serveur 3.255).
+
 ## 1.0.304 — 18 décembre 2026
 
 - Lire : le lecteur s’ouvre tout de suite et cherche lui-même quoi lire, sans écran intermédiaire ni retour sur la fiche.
