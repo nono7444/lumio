@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.254.0';
+const VERSION = '3.255.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7428,7 +7428,14 @@ function audioPretty(v) {
 }
 // Grandes séries connues : le tome se reconnaît à son titre seul (« Le Retour du Roi » sans le nom de la série)
 const AUDIO_SAGAS = [
-  { name: 'Le Seigneur des Anneaux', re: /seigneur des anneaux|lord of the rings/i, vols: ['La Fraternité de l\'Anneau', 'Les Deux Tours', 'Le Retour du Roi'], match: [/fraternit[ée] de l.?anneau|communaut[ée] de l.?anneau|fellowship/i, /deux tours|two towers/i, /retour du roi|return of the king/i] },
+  // Tolkien : Le Hobbit, puis Le Seigneur des Anneaux (« Seigneur des Anneaux 2 » = tome 3 de la collection), puis Le Silmarillion
+  {
+    name: 'Tolkien – Terre du Milieu',
+    re: /seigneur des anneaux|lord of the rings/i,
+    offset: 1,
+    vols: ['Le Hobbit', 'La Fraternité de l\'Anneau', 'Les Deux Tours', 'Le Retour du Roi', 'Le Silmarillion'],
+    match: [/\bhobbit\b/i, /fraternit[ée] de l.?anneau|communaut[ée] de l.?anneau|fellowship/i, /deux tours|two towers/i, /retour du roi|return of the king/i, /silmarillion/i],
+  },
   { name: 'Harry Potter', re: /harry potter/i, vols: ['à l\'école des sorciers', 'et la Chambre des secrets', 'et le Prisonnier d\'Azkaban', 'et la Coupe de feu', 'et l\'Ordre du phénix', 'et le Prince de sang-mêlé', 'et les Reliques de la Mort'], match: [/[ée]cole des sorciers|philosopher/i, /chambre des secrets|chamber of secrets/i, /prisonnier d.?azkaban|prisoner of azkaban/i, /coupe de feu|goblet of fire/i, /ordre du ph[ée]nix|order of the phoenix/i, /prince de sang|half.blood/i, /reliques de la mort|deathly hallows/i] },
   { name: 'Hunger Games', re: /hunger games/i, vols: ['Hunger Games', 'L\'Embrasement', 'La Révolte'], match: [/^hunger games$/i, /embrasement|catching fire/i, /r[ée]volte|mockingjay/i] },
   {
@@ -7445,6 +7452,7 @@ const AUDIO_SAGAS = [
   },
 ];
 /** Collection d'un livre audio : { name, index } ; le titre devient celui du tome quand il est connu. */
+const n0 = (t) => /(?:\b(?:t(?:ome)?|vol(?:ume)?|livre)\s*|\s)\d{1,2}\b/i.test(t);
 function audioSeriesOf(b) {
   const title = b.title || '';
   // Nom du dossier du livre (« The Witcher T08 La Saison Des Orages… ») : sert quand le titre seul ne suffit pas
@@ -7454,7 +7462,7 @@ function audioSeriesOf(b) {
     if (i < 0 && g.re.test(top)) i = g.match.findIndex((re) => re.test(top));
     if (i >= 0) return { name: g.name, index: i + 1, title: g.vols[i] === g.name ? title : g.vols[i] };
     if (g.re.test(title)) {
-      const n = Number((title.match(/(?:\b(?:t(?:ome)?|vol(?:ume)?|livre)\s*|\s)(\d{1,2})\b/i) || [])[1] || 0);
+      const n = Number((title.match(/(?:\b(?:t(?:ome)?|vol(?:ume)?|livre)\s*|\s)(\d{1,2})\b/i) || [])[1] || 0) + (n0(title) ? g.offset || 0 : 0);
       if (n >= 1 && n <= g.vols.length) return { name: g.name, index: n, title: g.vols[n - 1] };
     }
   }
