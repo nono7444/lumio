@@ -6,11 +6,14 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.307 — 20 décembre 2026
+
 - Lecture : « Passer l’intro / le résumé / le générique » aussi en streaming et sur les fichiers sans repères, grâce aux repères partagés IntroDB et SkipDB (serveur 3.260).
 - Lecture : en faisant glisser la barre, une vignette montre le moment visé (fichiers du serveur, quand Jellyfin a préparé les aperçus).
 - Fiche : bouton « Bande-annonce » (YouTube, en français si possible).
 - Appui long sur un titre commencé : « Retirer de Continuer à regarder ».
 - Connecteur Claude : il ne se déconnecte plus quand Lumio Trail se reconnecte (serveur 3.260).
+
 ## 1.0.306 — 19 décembre 2026
 
 - Livres : on peut aussi scanner un manga ou une BD qu’on n’a pas encore (bouton scanner en haut de l’onglet Livres) : nom de la série, Mangas ou BD, numéro du tome.
