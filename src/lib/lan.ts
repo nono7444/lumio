@@ -1,7 +1,8 @@
 // À la maison, la Live TV est lue directement sur le serveur (192.168.x.x) au lieu de passer par internet
 // et le tunnel Cloudflare (partagé avec les spectateurs à distance). Le serveur donne son adresse locale
 // dans /health ; on vérifie qu'elle répond (seulement possible à la maison).
-const MARK = '/api/iptv/r/';
+// Chaînes relayées (/api/iptv/r/), abonnement perso par le VPN (/api/iptv/v/), lectures relayées (/watch/s/)
+const MARKS = ['/api/iptv/', '/watch/s/'];
 let cache: { pub: string; lan: string | null; at: number } | null = null;
 
 async function getJson(url: string, ms: number): Promise<any | null> {
@@ -19,7 +20,7 @@ async function getJson(url: string, ms: number): Promise<any | null> {
 
 /** Lien de chaîne relayée par le serveur → même lien en adresse locale si on est à la maison. */
 export async function lanRewrite(url: string): Promise<string> {
-  const i = url.indexOf(MARK);
+  const i = MARKS.map((m) => url.indexOf(m)).find((x) => x > 0) ?? -1;
   if (i <= 0) return url;
   const pub = url.slice(0, i);
   if (/^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(pub)) return url;
