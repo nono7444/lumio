@@ -9,7 +9,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FocusPressable as Pressable } from '@/components/tv';
 import { tap } from '@/components/ui';
 import { C, R } from '@/constants/theme';
-import { ANDROID_APK_URL, MAC_DMG_URL, APP_VERSION, cleanNotes, useAppUpdate } from '@/lib/app-update';
+import { installUpdate, iosDirectInstall, useServerUpdate } from '@/lib/app-install';
+import { MAC_DMG_URL, APP_VERSION, cleanNotes, useAppUpdate } from '@/lib/app-update';
+import { useSettings } from '@/lib/settings';
+import { toast } from '@/components/toast';
 
 /** Fermée pour cette session seulement */
 let dismissedThisSession: string | null = null;
@@ -17,10 +20,13 @@ let dismissedThisSession: string | null = null;
 export function UpdateBanner() {
   const insets = useSafeAreaInsets();
   const update = useAppUpdate();
+  const { settings } = useSettings();
+  const server = useServerUpdate(settings);
   const [dismissed, setDismissed] = useState<string | null>(dismissedThisSession);
 
   if (Platform.isTV || !update || dismissed === update.version) return null;
   const notes = cleanNotes(update.notes);
+  const iosDirect = iosDirectInstall(server, update.version);
   const close = () => {
     dismissedThisSession = update.version;
     setDismissed(update.version);
@@ -32,9 +38,12 @@ export function UpdateBanner() {
         onPress={() => {
           tap();
           close();
-          if (Platform.OS === 'android') Linking.openURL(ANDROID_APK_URL).catch(() => {});
-          else if (Platform.OS === 'web') Linking.openURL(MAC_DMG_URL).catch(() => {});
-          else router.push('/settings');
+          if (Platform.OS === 'web') Linking.openURL(MAC_DMG_URL).catch(() => {});
+          else if (Platform.OS === 'android' || iosDirect) {
+            // Téléchargement (Android) ou installation directe de la version signée par le serveur (iPhone)
+            if (Platform.OS === 'android') toast('Téléchargement de la mise à jour…', 'info', 3000);
+            installUpdate(settings).then((msg) => msg && toast(msg, 'info', 5000)).catch(() => router.push('/settings'));
+          } else router.push('/settings');
         }}
         style={styles.banner}>
         <View style={styles.icon}>
@@ -43,7 +52,7 @@ export function UpdateBanner() {
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Lumio {update.version} est disponible</Text>
           <Text style={styles.text} numberOfLines={2}>
-            {notes ? `${notes} · ` : ''}Tu as la {APP_VERSION}. {Platform.OS === 'android' ? 'Touche pour la télécharger.' : Platform.OS === 'web' ? 'Clique pour la télécharger.' : 'Mets à jour depuis FlareStore.'}
+            {notes ? `${notes} · ` : ''}Tu as la {APP_VERSION}. {Platform.OS === 'android' || iosDirect ? 'Touche pour l’installer.' : Platform.OS === 'web' ? 'Clique pour la télécharger.' : 'Mets à jour depuis FlareStore.'}
           </Text>
         </View>
         <Pressable onPress={close} hitSlop={12} style={styles.close}>

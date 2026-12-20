@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.262.0';
+const VERSION = '3.263.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -1713,11 +1713,125 @@ async function checkAppRelease() {
     saveConfig();
     if (first) return; // premier démarrage : on mémorise sans prévenir
     const notes = v.localizedDescription && !/^Build build-\d+$/.test(v.localizedDescription) ? `\n${v.localizedDescription}` : '';
-    notify({ title: `Lumio ${version} est disponible`, message: `Mets à jour depuis FlareStore.${notes}`, tags: ['arrow_down'], click: 'lumio://settings' });
+    // iPhone : avec un certificat sur le serveur, la version est signée puis installée depuis Lumio (Profil → Mise à jour)
+    if (signConfigured()) iosSignLatest().catch(() => {});
+    notify({ title: `Lumio ${version} est disponible`, message: `${signConfigured() ? 'Mets à jour depuis Lumio' : 'Mets à jour depuis FlareStore'}.${notes}`, tags: ['arrow_down'], click: 'lumio://settings' });
   } catch {}
 }
 setTimeout(checkAppRelease, 20_000);
 setInterval(checkAppRelease, 30 * 60 * 1000);
+
+// ——— Mises à jour iPhone / iPad depuis l'appli : le serveur signe chaque version (certificat de l'admin, zsign) ———
+// Le certificat (.p12 + .mobileprovision) et son mot de passe restent sur le serveur (dossier data/signing, config.json) :
+// jamais dans Git ni dans l'appli. L'appli reçoit seulement un lien itms-services:// (jeton secret dans l'adresse).
+const SIGN_DIR = path.join(DATA_DIR, 'signing');
+const SIGN_P12 = path.join(SIGN_DIR, 'cert.p12');
+const SIGN_PROV = path.join(SIGN_DIR, 'profile.mobileprovision');
+const SIGN_OUT = path.join(SIGN_DIR, 'lumio-signed.ipa');
+const iosSign = { state: 'idle', error: null, at: 0, progress: null };
+const signCfg = () => (config.iosSigning && config.iosSigning.password != null ? config.iosSigning : null);
+const signConfigured = () => Boolean(signCfg() && fs.existsSync(SIGN_P12) && fs.existsSync(SIGN_PROV));
+
+/** Infos lisibles du profil (.mobileprovision = plist signé) : nom, équipe, date d'expiration, identifiant d'appli. */
+function provisionInfo(buf) {
+  const t = buf.toString('latin1');
+  const xml = t.slice(t.indexOf('<?xml'), t.indexOf('</plist>') + 8);
+  const val = (key, tag = 'string') => {
+    const m = xml.match(new RegExp(`<key>${key}</key>\\s*<${tag}>([^<]*)</${tag}>`));
+    return m ? m[1] : null;
+  };
+  const appId = (xml.match(/<key>application-identifier<\/key>\s*<string>([^<]*)<\/string>/) || [])[1] || null;
+  return { name: val('Name'), team: val('TeamName'), expires: val('ExpirationDate', 'date'), appId };
+}
+
+async function downloadTo(url, file) {
+  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10 * 60_000) });
+  if (!r.ok || !r.body) throw new Error(`téléchargement impossible (HTTP ${r.status})`);
+  const total = Number(r.headers.get('content-length')) || 0;
+  const { Readable } = require('stream');
+  const { pipeline } = require('stream/promises');
+  let done = 0;
+  const src = Readable.fromWeb(r.body);
+  src.on('data', (c) => {
+    done += c.length;
+    if (total) iosSign.progress = Math.round((done / total) * 100);
+  });
+  await pipeline(src, fs.createWriteStream(file));
+}
+
+/** Dernière version publiée (source AltStore) → IPA signée avec le certificat de l'admin. */
+async function iosSignLatest(force = false) {
+  if (!signConfigured() || iosSign.state === 'downloading' || iosSign.state === 'signing') return;
+  if (!iosSign.zsign) return Object.assign(iosSign, { state: 'error', error: 'outil de signature absent du serveur (zsign) : mets le serveur à jour', at: Date.now() });
+  const c = signCfg();
+  try {
+    const r = await fetch(`${APP_SOURCE}?t=${Date.now()}`);
+    if (!r.ok) throw new Error(`source de l'appli illisible (HTTP ${r.status})`);
+    const app = ((await r.json()).apps || []).find((a) => a.bundleIdentifier === 'lol.wawanono.lumio') || {};
+    const v = (app.versions || [])[0] || {};
+    const version = v.version || app.version;
+    const url = v.downloadURL || app.downloadURL;
+    if (!version || !url) throw new Error('aucune version publiée');
+    if (!force && c.signedVersion === version && fs.existsSync(SIGN_OUT)) return;
+    fs.mkdirSync(SIGN_DIR, { recursive: true });
+    const input = path.join(SIGN_DIR, 'lumio-unsigned.ipa');
+    Object.assign(iosSign, { state: 'downloading', error: null, progress: 0, at: Date.now() });
+    await downloadTo(url, input);
+    Object.assign(iosSign, { state: 'signing', progress: null });
+    // Profil « joker » (TEAMID.*) : on garde l'identifiant de Lumio ; sinon celui du profil (obligatoire pour iOS)
+    const prov = provisionInfo(fs.readFileSync(SIGN_PROV));
+    const fixedId = prov.appId && !prov.appId.endsWith('*') ? prov.appId.replace(/^[^.]+\./, '') : null;
+    const tmp = `${SIGN_OUT}.tmp`;
+    const args = ['-k', SIGN_P12, '-p', String(c.password), '-m', SIGN_PROV, ...(fixedId ? ['-b', fixedId] : []), '-o', tmp, input];
+    await run('zsign', args, { timeout: 15 * 60_000 });
+    fs.renameSync(tmp, SIGN_OUT);
+    fs.rmSync(input, { force: true });
+    c.signedVersion = version;
+    c.signedAt = new Date().toISOString();
+    c.bundleId = fixedId || 'lol.wawanono.lumio';
+    c.notes = v.localizedDescription && !/^Build build-\d+$/.test(v.localizedDescription) ? v.localizedDescription : null;
+    saveConfig();
+    Object.assign(iosSign, { state: 'ready', error: null, at: Date.now() });
+    console.log(`Mise à jour iPhone : Lumio ${version} signé, prêt à installer depuis l'appli`);
+  } catch (e) {
+    Object.assign(iosSign, { state: 'error', error: String((e && e.message) || e).replace(String(c.password || '\u0000'), '•••'), progress: null, at: Date.now() });
+    console.log(`Mise à jour iPhone : signature impossible — ${iosSign.error}`);
+  }
+}
+setTimeout(() => iosSignLatest().catch(() => {}), 60_000);
+setInterval(() => iosSignLatest().catch(() => {}), 30 * 60 * 1000);
+
+/** Adresse publique en https (obligatoire pour l'installation iOS). */
+const httpsBase = (req) => {
+  const pub = publicUrl();
+  if (/^https:\/\//.test(pub)) return pub;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  return host && !/^(\d+\.\d+\.\d+\.\d+|localhost)(:\d+)?$/.test(host) ? `https://${host}` : null;
+};
+function iosInstallLink(req) {
+  const c = signCfg();
+  if (!c || !c.token || !c.signedVersion || !fs.existsSync(SIGN_OUT)) return null;
+  const base = httpsBase(req);
+  if (!base) return null;
+  return `itms-services://?action=download-manifest&url=${encodeURIComponent(`${base}/app/ios/${c.token}/manifest.plist`)}`;
+}
+/** Pour l'admin : état de la signature (jamais le mot de passe). */
+function iosSignStatus() {
+  const c = signCfg();
+  let profile = null;
+  if (fs.existsSync(SIGN_PROV)) try { profile = provisionInfo(fs.readFileSync(SIGN_PROV)); } catch {}
+  return {
+    configured: signConfigured(),
+    zsign: iosSign.zsign,
+    state: iosSign.state,
+    progress: iosSign.progress,
+    error: iosSign.error,
+    version: c ? c.signedVersion || null : null,
+    signedAt: c ? c.signedAt || null : null,
+    profile: profile && { name: profile.name, team: profile.team, expires: profile.expires, wildcard: Boolean(profile.appId && profile.appId.endsWith('*')) },
+  };
+}
+try { iosSign.zsign = fs.statSync('/usr/local/bin/zsign').size > 0; } catch { iosSign.zsign = false; }
 
 /** État du téléchargement dans la file Radarr / Sonarr (pour voir ce qui bloque). */
 function trackOf(rec) {
@@ -7313,6 +7427,60 @@ async function bookRoutesMore(req, res, p, q, user) {
     }).catch(() => []);
     send(res, 200, { segments: list });
     return true;
+  }
+  // Mise à jour de l'appli depuis l'appli : iPhone (IPA signée par le serveur) et Android (APK)
+  if (req.method === 'GET' && p === '/api/app/update') {
+    const c = signCfg();
+    send(res, 200, {
+      ios: {
+        version: c && fs.existsSync(SIGN_OUT) ? c.signedVersion || null : null,
+        notes: c ? c.notes || null : null,
+        install: iosInstallLink(req),
+        signing: signConfigured() ? iosSign.state : 'off',
+        progress: iosSign.progress,
+      },
+      android: { apk: `${reqBase(req)}/android.apk` },
+    });
+    return true;
+  }
+  if (p === '/api/app/signing') {
+    if (!user.admin) throw new HttpError(403, 'Réservé à l’admin');
+    if (req.method === 'GET') {
+      send(res, 200, iosSignStatus());
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      fs.rmSync(SIGN_DIR, { recursive: true, force: true });
+      delete config.iosSigning;
+      saveConfig();
+      Object.assign(iosSign, { state: 'idle', error: null, progress: null });
+      send(res, 200, iosSignStatus());
+      return true;
+    }
+    if (req.method === 'POST') {
+      const b = await readBody(req, 2 * 1024 * 1024);
+      if (b.action === 'resign') {
+        iosSignLatest(true).catch(() => {});
+        send(res, 200, { ...iosSignStatus(), state: 'downloading' });
+        return true;
+      }
+      const p12 = b.p12 ? Buffer.from(String(b.p12).replace(/^data:[^,]*,/, ''), 'base64') : null;
+      const prov = b.mobileprovision ? Buffer.from(String(b.mobileprovision).replace(/^data:[^,]*,/, ''), 'base64') : null;
+      if (!p12 || p12.length < 500 || !prov || prov.length < 1000) throw new HttpError(400, 'Choisis le fichier .p12 et le fichier .mobileprovision');
+      const info = provisionInfo(prov);
+      if (!info.name && !info.appId) throw new HttpError(400, 'Le fichier .mobileprovision n’est pas valide');
+      if (info.expires && Date.parse(info.expires) < Date.now()) throw new HttpError(400, `Ce profil a expiré le ${new Date(info.expires).toLocaleDateString('fr-FR')}`);
+      // Le mot de passe est vérifié par la première signature (message d'erreur sinon)
+      fs.mkdirSync(SIGN_DIR, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(SIGN_P12, p12, { mode: 0o600 });
+      fs.writeFileSync(SIGN_PROV, prov, { mode: 0o600 });
+      config.iosSigning = { password: String(b.password || ''), token: crypto.randomBytes(24).toString('hex') };
+      saveConfig();
+      fs.rmSync(SIGN_OUT, { force: true });
+      iosSignLatest(true).catch(() => {});
+      send(res, 200, { ...iosSignStatus(), state: 'downloading' });
+      return true;
+    }
   }
   // Aperçus d'images (trickplay Jellyfin) pour Lumio TV : infos, puis planches JPEG relayées (le jeton reste ici)
   if (req.method === 'GET' && p === '/api/trickplay') {
@@ -16368,6 +16536,39 @@ const server = http.createServer(async (req, res) => {
     if (!okKey) return send(res, 401, { error: 'clé du widget invalide' });
     const x = await widgetExtrasCached();
     return send(res, 200, { ...(await publicStatusBody()), ...x, watchingCount: x.watching ? x.watching.length : undefined });
+  }
+
+  // Mise à jour iPhone / iPad signée par le serveur : manifeste et IPA (lus par iOS, sans compte ; jeton secret dans l'adresse)
+  {
+    const m = url.pathname.match(/^\/app\/ios\/([a-f0-9]{48})\/(manifest\.plist|lumio\.ipa)$/);
+    if (m) {
+      const c = signCfg();
+      const ok = c && c.token && m[1].length === c.token.length && crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(c.token));
+      if (!ok || !fs.existsSync(SIGN_OUT)) return send(res, 404, { error: 'introuvable' });
+      if (m[2] === 'manifest.plist') {
+        const base = httpsBase(req);
+        const x = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch]);
+        const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>items</key><array><dict>
+<key>assets</key><array><dict><key>kind</key><string>software-package</string><key>url</key><string>${x(`${base}/app/ios/${c.token}/lumio.ipa?v=${c.signedVersion}`)}</string></dict>
+<dict><key>kind</key><string>display-image</string><key>url</key><string>https://raw.githubusercontent.com/nono7444/lumio/main/assets/images/icon.png</string></dict></array>
+<key>metadata</key><dict><key>bundle-identifier</key><string>${x(c.bundleId || 'lol.wawanono.lumio')}</string><key>bundle-version</key><string>${x(c.signedVersion)}</string><key>kind</key><string>software</string><key>title</key><string>Lumio</string></dict>
+</dict></array></dict></plist>`;
+        res.writeHead(200, { 'Content-Type': 'application/xml', 'Cache-Control': 'no-store' });
+        return res.end(plist);
+      }
+      const size = fs.statSync(SIGN_OUT).size;
+      const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+      if (range && (range[1] || range[2])) {
+        const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+        const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+        res.writeHead(206, { 'Content-Type': 'application/octet-stream', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes' });
+        return fs.createReadStream(SIGN_OUT, { start, end }).pipe(res);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' });
+      return fs.createReadStream(SIGN_OUT).pipe(res);
+    }
   }
 
   // Raccourci pour installer l'appli Android (téléphone)

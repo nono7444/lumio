@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Linking, Platform, StyleSheet, Text, View } from "react-native";
 
 import { toast } from "@/components/toast";
+import { installUpdate, iosDirectInstall, useServerUpdate } from "@/lib/app-install";
+import { useSettings } from "@/lib/settings";
 import { Button, Section } from "@/components/ui";
 import { C, R } from "@/constants/theme";
 import {
-  ANDROID_APK_URL,
   MAC_DMG_URL,
   APP_VERSION,
   checkForUpdate,
@@ -18,8 +19,25 @@ import {
 
 export function AppVersionSection() {
   const update = useAppUpdate();
+  const { settings } = useSettings();
+  const server = useServerUpdate(settings);
   const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState<number | null>(null);
   const notes = cleanNotes(update?.notes);
+  // iPhone : version signée par le serveur Lumio → installation directe depuis l'appli
+  const iosDirect = iosDirectInstall(server, update?.version);
+  const canInstall = Platform.OS === "android" ? !Platform.isTV : iosDirect;
+  const doInstall = async () => {
+    setInstalling(0);
+    try {
+      const msg = await installUpdate(settings, (p) => setInstalling(p));
+      if (msg) toast(msg, "info", 5000);
+    } catch (e: any) {
+      toast(e?.message ?? "Mise à jour impossible", "error");
+    } finally {
+      setInstalling(null);
+    }
+  };
 
   return (
     <Section title="Application">
@@ -53,17 +71,27 @@ export function AppVersionSection() {
             ) : null}
             <Text style={styles.dim}>
               {Platform.OS === "android"
-                ? "Touche « Télécharger », puis ouvre le fichier pour l’installer par-dessus. Tes réglages et ta connexion sont conservés."
+                ? "Touche « Installer la mise à jour » : Lumio la télécharge puis Android te demande de l’installer par-dessus. Tes réglages et ta connexion sont conservés."
                 : Platform.OS === "web"
                 ? "Clique sur « Télécharger », ouvre le fichier .dmg et glisse Lumio dans Applications (remplacer). Tes réglages et ta connexion sont conservés."
+                : iosDirect
+                ? "Touche « Installer la mise à jour », puis « Installer » : Lumio se ferme, se met à jour et réapparaît sur l’écran d’accueil. Tes réglages et ta connexion sont conservés."
                 : "Ouvre FlareStore, onglet des mises à jour (ou la source Lumio), puis « Mettre à jour ». Tes réglages et ta connexion sont conservés."}
             </Text>
-            {Platform.OS === "android" || Platform.OS === "web" ? (
+            {canInstall ? (
               <Button
-                title="Télécharger la mise à jour"
+                title={
+                  installing != null && Platform.OS === "android"
+                    ? `Téléchargement… ${Math.round(installing * 100)} %`
+                    : "Installer la mise à jour"
+                }
                 icon="download-outline"
-                onPress={() => Linking.openURL(Platform.OS === "web" ? MAC_DMG_URL : ANDROID_APK_URL)}
+                loading={installing != null && Platform.OS !== "android"}
+                disabled={installing != null}
+                onPress={doInstall}
               />
+            ) : Platform.OS === "web" ? (
+              <Button title="Télécharger la mise à jour" icon="download-outline" onPress={() => Linking.openURL(MAC_DMG_URL)} />
             ) : null}
           </View>
         ) : null}
@@ -73,7 +101,8 @@ export function AppVersionSection() {
             title="Installer la dernière version"
             icon="download-outline"
             variant="secondary"
-            onPress={() => Linking.openURL(ANDROID_APK_URL)}
+            disabled={installing != null}
+            onPress={doInstall}
           />
         ) : null}
         <View style={{ flexDirection: "row", gap: 10 }}>

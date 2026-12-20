@@ -392,6 +392,9 @@ function SettingsScreen() {
                 }
               />
             ) : null}
+            {isAdmin && !Platform.isTV && serverReq ? (
+              <ListItem icon="phone-portrait-outline" label="Mise à jour iPhone" value="certificat" onPress={() => router.push("/ios-signing")} />
+            ) : null}
           </ListGroup>
           {jf ? <ConnectTvButton /> : null}
 
