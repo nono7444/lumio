@@ -5,6 +5,9 @@ Les nouveautés en préparation s'écrivent sous « À venir » : à la publicat
 automatiquement avec le numéro de version et la date, et sert de notes dans l'appli, dans FlareStore et sur la Release GitHub.
 
 ## À venir
+
+## 1.0.309 — 20 décembre 2026
+
 - Mise à jour depuis l'appli : sur iPhone et iPad, « Installer la mise à jour » installe directement la nouvelle version signée par le serveur (plus besoin de FlareStore) ; sur Android, Lumio télécharge la mise à jour puis ouvre l'installation.
 - Admin : Profil → Mise à jour iPhone, pour envoyer le certificat de signature au serveur.
 
