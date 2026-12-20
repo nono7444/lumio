@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.264.0';
+const VERSION = '3.265.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -1745,18 +1745,24 @@ function provisionInfo(buf) {
 }
 
 async function downloadTo(url, file) {
-  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10 * 60_000) });
+  const r = await fetch(url, { redirect: 'follow' });
   if (!r.ok || !r.body) throw new Error(`téléchargement impossible (HTTP ${r.status})`);
   const total = Number(r.headers.get('content-length')) || 0;
-  const { Readable } = require('stream');
-  const { pipeline } = require('stream/promises');
+  const out = fs.createWriteStream(file);
+  const reader = r.body.getReader();
   let done = 0;
-  const src = Readable.fromWeb(r.body);
-  src.on('data', (c) => {
-    done += c.length;
-    if (total) iosSign.progress = Math.round((done / total) * 100);
-  });
-  await pipeline(src, fs.createWriteStream(file));
+  try {
+    for (;;) {
+      const { value, done: end } = await reader.read();
+      if (end) break;
+      done += value.length;
+      if (total) iosSign.progress = Math.round((done / total) * 100);
+      if (!out.write(Buffer.from(value))) await new Promise((ok) => out.once('drain', ok));
+    }
+  } finally {
+    await new Promise((ok) => out.end(ok));
+  }
+  if (total && done < total) throw new Error('téléchargement interrompu');
 }
 
 /** Dernière version publiée (source AltStore) → IPA signée avec le certificat de l'admin. */
