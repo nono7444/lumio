@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.263.0';
+const VERSION = '3.264.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -16774,7 +16774,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     const q = url.searchParams;
     // Book (livres, BD, mangas, audio)
     if (await bookRoutes(req, res, p, q, user)) return;
-    if (p.startsWith('/api/books') && (await bookRoutesMore(req, res, p, q, user))) return;
+    if ((p.startsWith('/api/books') || p === '/api/segments' || p.startsWith('/api/trickplay') || p.startsWith('/api/app/')) && (await bookRoutesMore(req, res, p, q, user))) return;
     if (await audioRoutes(req, res, p, q, user)) return;
     if (await twitchRoutes(req, res, p, q, user)) return;
     if (p.startsWith('/api/iptv/') && (await iptvAdminRoutes(req, res, p, user))) return;
