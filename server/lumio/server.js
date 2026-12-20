@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.265.0';
+const VERSION = '3.266.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -1744,7 +1744,7 @@ function provisionInfo(buf) {
   return { name: val('Name'), team: val('TeamName'), expires: val('ExpirationDate', 'date'), appId };
 }
 
-async function downloadTo(url, file) {
+async function iosDownload(url, file) {
   const r = await fetch(url, { redirect: 'follow' });
   if (!r.ok || !r.body) throw new Error(`téléchargement impossible (HTTP ${r.status})`);
   const total = Number(r.headers.get('content-length')) || 0;
@@ -1782,7 +1782,7 @@ async function iosSignLatest(force = false) {
     fs.mkdirSync(SIGN_DIR, { recursive: true });
     const input = path.join(SIGN_DIR, 'lumio-unsigned.ipa');
     Object.assign(iosSign, { state: 'downloading', error: null, progress: 0, at: Date.now() });
-    await downloadTo(url, input);
+    await iosDownload(url, input);
     Object.assign(iosSign, { state: 'signing', progress: null });
     // Profil « joker » (TEAMID.*) : on garde l'identifiant de Lumio ; sinon celui du profil (obligatoire pour iOS)
     const prov = provisionInfo(fs.readFileSync(SIGN_PROV));
