@@ -5,6 +5,9 @@ Les nouveautés en préparation s'écrivent sous « À venir » : à la publicat
 automatiquement avec le numéro de version et la date, et sert de notes dans l'appli, dans FlareStore et sur la Release GitHub.
 
 ## À venir
+
+## 1.0.308 — 20 décembre 2026
+
 - À la maison, la TV en direct et les lectures relayées par le serveur passent par le réseau local (plus par Internet), y compris l'abonnement IPTV perso.
 
 ## 1.0.307 — 20 décembre 2026
