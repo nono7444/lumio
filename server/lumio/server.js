@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.266.0';
+const VERSION = '3.267.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -7441,8 +7441,9 @@ async function bookRoutesMore(req, res, p, q, user) {
       ios: {
         version: c && fs.existsSync(SIGN_OUT) ? c.signedVersion || null : null,
         notes: c ? c.notes || null : null,
-        install: iosInstallLink(req),
-        signing: signConfigured() ? iosSign.state : 'off',
+        // Certificat de l'admin (FlareStore, son compte) : installation directe réservée à l'admin
+        install: user.admin ? iosInstallLink(req) : null,
+        signing: user.admin && signConfigured() ? iosSign.state : 'off',
         progress: iosSign.progress,
       },
       android: { apk: `${reqBase(req)}/android.apk` },

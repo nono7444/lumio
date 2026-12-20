@@ -135,8 +135,9 @@ export default function IosSigning() {
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, gap: 16 }}>
         <ScreenTitle title="Mise à jour iPhone" />
         <Text style={styles.dim}>
-          Le serveur signe chaque nouvelle version de Lumio avec ton certificat. Toi et la famille l’installez ensuite depuis Lumio
-          (Profil → Application), sans passer par FlareStore. Le certificat et son mot de passe restent sur le serveur.
+          Le serveur signe chaque nouvelle version de Lumio avec ton certificat. Tu l’installes ensuite depuis Lumio
+          (Profil → Application), sans passer par FlareStore. Réservé à ton compte : les autres membres gardent FlareStore.
+          Le certificat et son mot de passe restent sur le serveur.
         </Text>
 
         {status ? (
