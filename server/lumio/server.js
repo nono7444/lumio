@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.267.0';
+const VERSION = '3.268.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -1698,13 +1698,250 @@ async function arrSeasons(tvdbId) {
     .sort((a, b) => a.seasonNumber - b.seasonNumber);
 }
 
+// ——— Applis données par le serveur (dépôts GitHub privés) ———
+// Le serveur va chercher la dernière Release de chaque appli et la garde dans data/releases : la famille télécharge
+// toujours ici (/tvnuvio, /android, /dl/…), sans compte GitHub, même quand les dépôts sont invisibles.
+// Le jeton GitHub (lecture seule) est dans data/github-token : jamais dans Git, dans un message ni dans une réponse.
+const RELEASES_DIR = path.join(DATA_DIR, 'releases');
+const GH_TOKEN_FILE = path.join(DATA_DIR, 'github-token');
+const GH_API = process.env.GITHUB_API_URL || 'https://api.github.com';
+const APPS = {
+  lumio: { repo: 'nono7444/lumio', icon: 'assets/images/icon.png', name: 'Lumio' },
+  'lumio-tv': { repo: 'nono7444/lumio-tv', name: 'Lumio TV' },
+  'lumio-trail': { repo: 'nono7444/-lumio-trail', icon: 'resources/icon.png', name: 'Lumio Trail' },
+};
+const APP_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(apk|ipa|dmg|json)$/;
+const ghToken = () => {
+  if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN.trim();
+  try { return fs.readFileSync(GH_TOKEN_FILE, 'utf8').trim(); } catch { return ''; }
+};
+/** Appel GitHub (avec le jeton s'il y en a un). fetch retire le jeton tout seul quand GitHub redirige vers son stockage. */
+function ghFetch(p, accept = 'application/vnd.github+json', timeout = 30_000) {
+  const t = ghToken();
+  return fetch(`${GH_API}${p}`, {
+    headers: { Accept: accept, 'User-Agent': 'Lumio', ...(t ? { Authorization: `Bearer ${t}` } : {}) },
+    signal: AbortSignal.timeout(timeout),
+  });
+}
+async function ghJson(p) {
+  const r = await ghFetch(p);
+  if (!r.ok) throw new Error(`GitHub : HTTP ${r.status}${r.status === 401 || r.status === 404 ? ' (jeton absent, expiré ou sans accès à ce dépôt)' : ''}`);
+  return r.json();
+}
+const appMeta = new Map(); // appli → contenu de meta.json
+const appSync = {}; // appli → { at, error }
+for (const id of Object.keys(APPS)) {
+  const m = readJson(path.join(RELEASES_DIR, id, 'meta.json'), null);
+  if (m && m.dir && Array.isArray(m.files)) appMeta.set(id, m);
+}
+/** Fichier de la dernière version, s'il est bien sur le disque : { file, size, version } ou null. */
+function appFile(id, name) {
+  const m = appMeta.get(id);
+  const f = m && m.files.find((x) => x.name === name);
+  if (!f) return null;
+  const file = path.join(RELEASES_DIR, id, m.dir, f.name);
+  try { return fs.statSync(file).size === f.size ? { file, size: f.size, version: m.version } : null; } catch { return null; }
+}
+async function appDownload(id, asset, dest) {
+  const r = await ghFetch(`/repos/${APPS[id].repo}/releases/assets/${asset.id}`, 'application/octet-stream', 30 * 60_000);
+  if (!r.ok || !r.body) throw new Error(`${asset.name} : HTTP ${r.status}`);
+  const hash = crypto.createHash('sha256');
+  let size = 0;
+  const { Readable, Transform } = require('stream');
+  const check = new Transform({ transform(c, _, cb) { hash.update(c); size += c.length; cb(null, c); } });
+  await require('stream/promises').pipeline(Readable.fromWeb(r.body), check, fs.createWriteStream(dest));
+  if (size !== asset.size) throw new Error(`${asset.name} : téléchargement incomplet`);
+  if (/^sha256:/.test(asset.digest || '') && asset.digest !== `sha256:${hash.digest('hex')}`) throw new Error(`${asset.name} : fichier abîmé`);
+}
+/** Récupère la dernière Release. La nouvelle version ne remplace l'ancienne qu'une fois tous ses fichiers vérifiés. */
+async function syncApp(id) {
+  const { repo, icon } = APPS[id];
+  const root = path.join(RELEASES_DIR, id);
+  const rel = await ghJson(`/repos/${repo}/releases/latest`);
+  const assets = (rel.assets || []).filter((a) => APP_FILE.test(a.name) && a.state !== 'starter');
+  if (!assets.length) throw new Error('Release sans fichier');
+  const key = `${rel.tag_name}|${assets.map((a) => a.id).sort().join(',')}`;
+  const old = appMeta.get(id);
+  if (old && old.key === key && old.files.every((f) => appFile(id, f.name))) return false;
+  const version = /\.\d+/.test(rel.tag_name) ? rel.tag_name.replace(/^v/, '') : `1.0.${(rel.tag_name.match(/(\d+)$/) || [0, '0'])[1]}`;
+  const dir = `${version}-${crypto.createHash('sha1').update(key).digest('hex').slice(0, 8)}`;
+  const tmp = path.join(root, `${dir}.tmp`);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  try {
+    for (const a of assets) {
+      const same = old && old.files.some((f) => f.name === a.name && f.id === a.id) && appFile(id, a.name);
+      if (same) await fs.promises.copyFile(same.file, path.join(tmp, a.name)); // inchangé : pas de nouveau téléchargement
+      else await appDownload(id, a, path.join(tmp, a.name));
+    }
+    if (icon) {
+      const r = await ghFetch(`/repos/${repo}/contents/${icon}`, 'application/vnd.github.raw+json').catch(() => null);
+      if (r && r.ok) fs.writeFileSync(path.join(tmp, 'icon.png'), Buffer.from(await r.arrayBuffer()));
+    }
+    // Nouveautés de Lumio TV : les changements, avec le numéro de la version qui les a apportés
+    const changes = await appChanges(repo, rel.tag_name).catch(() => (old && old.changes) || []);
+    fs.rmSync(path.join(root, dir), { recursive: true, force: true });
+    fs.renameSync(tmp, path.join(root, dir));
+    const meta = { key, dir, version, tag: rel.tag_name, date: rel.published_at || null, files: assets.map((a) => ({ name: a.name, size: a.size, id: a.id })), changes, previous: old && old.dir !== dir ? old.dir : (old && old.previous) || null };
+    writeJson(path.join(root, 'meta.json'), meta);
+    appMeta.set(id, meta);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  // On garde la version d'avant (téléchargements en cours), le reste est effacé
+  const m = appMeta.get(id);
+  for (const n of fs.readdirSync(root)) if (n !== 'meta.json' && n !== m.dir && n !== m.previous) fs.rmSync(path.join(root, n), { recursive: true, force: true });
+  console.log(`Applis : ${APPS[id].name} ${version} prête à télécharger`);
+  return true;
+}
+async function appChanges(repo, tag) {
+  const [rels, commits] = await Promise.all([ghJson(`/repos/${repo}/releases?per_page=40`), ghJson(`/repos/${repo}/commits?per_page=100&sha=${encodeURIComponent(tag)}`)]);
+  const bySha = new Map(rels.filter((r) => !r.draft && !r.prerelease).map((r) => [r.target_commitish, Number((r.tag_name.match(/(\d+)$/) || [])[1]) || 0]));
+  let n = 0;
+  const out = [];
+  for (const c of commits) {
+    if (bySha.has(c.sha)) n = bySha.get(c.sha);
+    const text = String((c.commit && c.commit.message) || '').split('\n')[0].replace(/\s*\[skip ci]/, '').trim();
+    if (n && text && !/^(build|merge)/i.test(text)) out.push({ n, text });
+  }
+  return out;
+}
+let appsSyncing = null;
+function syncApps() {
+  if (!appsSyncing)
+    appsSyncing = (async () => {
+      for (const id of Object.keys(APPS)) {
+        try {
+          const changed = await syncApp(id);
+          appSync[id] = { at: Date.now(), error: null };
+          if (changed && id === 'lumio') checkAppRelease();
+        } catch (e) {
+          if (!appSync[id] || appSync[id].error !== e.message) {
+            console.log(`Applis : ${APPS[id].name} — ${e.message}`);
+            // Jeton expiré ou retiré : la version déjà là reste téléchargeable, mais les suivantes n'arriveront plus
+            if (id === 'lumio' && /HTTP (401|404)/.test(e.message)) notify({ title: 'Jeton GitHub à refaire', message: 'Le serveur Lumio ne peut plus récupérer les nouvelles versions. La famille garde la dernière.', tags: ['key'] });
+          }
+          appSync[id] = { at: Date.now(), error: e.message };
+        }
+      }
+    })().finally(() => { appsSyncing = null; });
+  return appsSyncing;
+}
+if (process.env.LUMIO_APPS_SYNC !== '0') {
+  setTimeout(syncApps, 5_000);
+  setInterval(syncApps, 15 * 60_000);
+}
+/** Source FlareStore / SideStore avec les adresses du serveur à la place de celles de GitHub (les autres applis restent telles quelles). */
+function appSource(id, base) {
+  const f = appFile(id, 'altstore.json');
+  if (!f) return null;
+  const src = readJson(f.file, null);
+  if (!src) return null;
+  const { repo } = APPS[id];
+  const swap = (u) => {
+    const s = String(u || '');
+    if (s.startsWith(`https://raw.githubusercontent.com/${repo}/`)) return `${base}/dl/${id}/icon.png`;
+    const m = s.startsWith(`https://github.com/${repo}/releases/`) && s.match(/\/([^/]+)$/);
+    return m && appFile(id, m[1]) ? `${base}/dl/${id}/${m[1]}?v=${encodeURIComponent(f.version)}` : u;
+  };
+  src.sourceURL = `${base}/dl/${id}/altstore.json`;
+  src.iconURL = swap(src.iconURL);
+  for (const a of src.apps || []) {
+    if (a.iconURL) a.iconURL = swap(a.iconURL);
+    if (a.downloadURL) a.downloadURL = swap(a.downloadURL);
+    for (const v of a.versions || []) if (v.downloadURL) v.downloadURL = swap(v.downloadURL);
+  }
+  return src;
+}
+/** Envoie un fichier d'appli (reprise possible). Pas encore sur le serveur : GitHub, tant que le dépôt est public. */
+function sendAppFile(req, res, id, name) {
+  const icon = name === 'icon.png';
+  const m = appMeta.get(id);
+  let f = icon ? null : appFile(id, name);
+  if (icon && m) try { const file = path.join(RELEASES_DIR, id, m.dir, 'icon.png'); f = { file, size: fs.statSync(file).size }; } catch {}
+  if (!f) {
+    if (icon || (m && !m.files.some((x) => x.name === name)) || !APP_FILE.test(name)) return send(res, 404, { error: 'fichier introuvable' });
+    res.writeHead(302, { Location: `https://github.com/${APPS[id].repo}/releases/latest/download/${name}`, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  const type = icon ? 'image/png' : name.endsWith('.apk') ? 'application/vnd.android.package-archive' : 'application/octet-stream';
+  const etag = `"${m.dir}"`;
+  const h = { 'Content-Type': type, 'Accept-Ranges': 'bytes', ETag: etag, 'Cache-Control': 'no-store', ...(icon ? {} : { 'Content-Disposition': `attachment; filename="${name}"` }) };
+  const ifRange = req.headers['if-range'];
+  const r = (!ifRange || ifRange === etag) && /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+  let start = 0;
+  let end = f.size - 1;
+  const partial = Boolean(r && (r[1] || r[2]));
+  if (partial) {
+    start = r[1] ? Number(r[1]) : Math.max(0, f.size - Number(r[2]));
+    if (r[1] && r[2]) end = Math.min(Number(r[2]), end);
+    if (start > end) {
+      res.writeHead(416, { 'Content-Range': `bytes */${f.size}` });
+      return res.end();
+    }
+    h['Content-Range'] = `bytes ${start}-${end}/${f.size}`;
+  }
+  res.writeHead(partial ? 206 : 200, { ...h, 'Content-Length': end - start + 1 });
+  if (req.method === 'HEAD') return res.end();
+  const s = fs.createReadStream(f.file, { start, end });
+  s.on('error', () => res.destroy());
+  res.on('close', () => s.destroy());
+  return s.pipe(res);
+}
+/** /dl/<appli>/<fichier> · /dl/<appli>/latest.json?from=<build> · /dl/<appli>/altstore.json · /apps (page de la famille) */
+function appRoutes(req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (url.pathname === '/apps') return appsPage(res), true;
+  const m = url.pathname.match(/^\/dl\/([a-z-]+)\/([^/]+)$/);
+  if (!m || !Object.hasOwn(APPS, m[1])) return false;
+  const [, id, name] = m;
+  const base = httpsBase(req) || reqBase(req);
+  if (name === 'latest.json') {
+    const meta = appMeta.get(id);
+    if (!meta) return send(res, 503, { error: 'version pas encore récupérée, réessaie dans quelques minutes' }), true;
+    const from = Number(url.searchParams.get('from')) || 0;
+    const notes = [...new Set((meta.changes || []).filter((c) => c.n > from).map((c) => c.text))].slice(0, 5);
+    res.setHeader('Cache-Control', 'no-store');
+    send(res, 200, { version: meta.version, tag: meta.tag, date: meta.date, notes, files: meta.files.filter((f) => f.name !== 'altstore.json').map((f) => ({ name: f.name, size: f.size, url: `${base}/dl/${id}/${f.name}?v=${encodeURIComponent(meta.version)}` })) });
+    return true;
+  }
+  if (name === 'altstore.json') {
+    const src = appSource(id, base);
+    if (src) { res.setHeader('Cache-Control', 'no-store'); send(res, 200, src); return true; }
+  }
+  sendAppFile(req, res, id, name);
+  return true;
+}
+function appsPage(res) {
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const v = (id) => (appMeta.get(id) ? ` <small>${esc(appMeta.get(id).version)}</small>` : '');
+  const src = readJson((appFile('lumio', 'altstore.json') || {}).file || '', null);
+  const app = src && (src.apps || []).find((a) => a.bundleIdentifier === 'lol.wawanono.lumio');
+  const notes = (app && app.versions && app.versions[0] && app.versions[0].localizedDescription) || '';
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+  res.end(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Applis Lumio</title><style>
+body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:linear-gradient(160deg,#16243d,#0B0D12 60%);background-attachment:fixed;color:#fff}main{max-width:460px;margin:auto;padding:36px 24px}h1{font-size:30px;margin:0 0 20px}h2{font-size:20px;margin:30px 0 6px}small{color:#A1A1A6;font-weight:400}p{color:#C7C7CC;line-height:1.5;margin:6px 0 12px;white-space:pre-line}b{color:#fff}a{display:block;padding:15px;border-radius:14px;background:#fff;color:#000;text-decoration:none;font-weight:700;text-align:center}</style></head><body><main>
+<h1>Applis Lumio</h1>
+<h2>Lumio TV${v('lumio-tv')}</h2><p>Sur la télé, dans l'appli <b>Downloader</b>, tape l'adresse de cette page en remplaçant <b>/apps</b> par <b>/tvnuvio</b>.</p><a href="/tvnuvio">Télécharger pour Android TV</a>
+<h2>Lumio${v('lumio')}</h2>${notes ? `<p>${esc(notes)}</p>` : ''}<a href="/android">Télécharger pour téléphone Android</a>
+<h2>Lumio Trail${v('lumio-trail')}</h2><a href="/dl/lumio-trail/lumio-trail.apk">Télécharger pour téléphone Android</a>
+</main></body></html>`);
+}
+
 // Nouvelle version de l'appli iOS publiée → notification push à l'admin (ntfy)
-const APP_SOURCE = process.env.APP_SOURCE_URL || 'https://github.com/nono7444/lumio/releases/latest/download/altstore.json';
+/** Source de Lumio : la copie du serveur (les fichiers signés sont lus sur le disque), sinon APP_SOURCE_URL. */
+async function lumioSource() {
+  if (process.env.APP_SOURCE_URL) {
+    const r = await fetch(process.env.APP_SOURCE_URL);
+    if (!r.ok) throw new Error(`source de l'appli illisible (HTTP ${r.status})`);
+    return r.json();
+  }
+  const f = appFile('lumio', 'altstore.json');
+  return f ? readJson(f.file, null) : null;
+}
 async function checkAppRelease() {
   try {
-    const r = await fetch(APP_SOURCE);
-    if (!r.ok) return;
-    const app = ((await r.json()).apps || [])[0] || {};
+    const app = (((await lumioSource()) || {}).apps || [])[0] || {};
     const v = (app.versions || [])[0] || {};
     const version = v.version || app.version;
     if (!version || version === config.lastAppVersion) return;
@@ -1771,9 +2008,9 @@ async function iosSignLatest(force = false) {
   if (!iosSign.zsign) return Object.assign(iosSign, { state: 'error', error: 'outil de signature absent du serveur (zsign) : mets le serveur à jour', at: Date.now() });
   const c = signCfg();
   try {
-    const r = await fetch(`${APP_SOURCE}?t=${Date.now()}`);
-    if (!r.ok) throw new Error(`source de l'appli illisible (HTTP ${r.status})`);
-    const app = ((await r.json()).apps || []).find((a) => a.bundleIdentifier === 'lol.wawanono.lumio') || {};
+    const source = await lumioSource();
+    if (!source) return; // version pas encore récupérée depuis GitHub : nouvel essai dès qu'elle est là
+    const app = (source.apps || []).find((a) => a.bundleIdentifier === 'lol.wawanono.lumio') || {};
     const v = (app.versions || [])[0] || {};
     const version = v.version || app.version;
     const url = v.downloadURL || app.downloadURL;
@@ -1782,7 +2019,9 @@ async function iosSignLatest(force = false) {
     fs.mkdirSync(SIGN_DIR, { recursive: true });
     const input = path.join(SIGN_DIR, 'lumio-unsigned.ipa');
     Object.assign(iosSign, { state: 'downloading', error: null, progress: 0, at: Date.now() });
-    await iosDownload(url, input);
+    const local = !process.env.APP_SOURCE_URL && appFile('lumio', url.split('/').pop());
+    if (local) await fs.promises.copyFile(local.file, input);
+    else await iosDownload(url, input);
     Object.assign(iosSign, { state: 'signing', progress: null });
     // Profil « joker » (TEAMID.*) : on garde l'identifiant de Lumio ; sinon celui du profil (obligatoire pour iOS)
     const prov = provisionInfo(fs.readFileSync(SIGN_PROV));
@@ -3069,13 +3308,14 @@ async function installSecourEngine() {
     if (done.version !== VERSION || !fs.existsSync(path.join(SECOUR_VENV, 'bin', 'python'))) {
       console.log(`Lumio Secour : téléchargement du moteur (serveur ${VERSION})…`);
       const ref = process.env.LUMIO_SECOUR_REF || 'main';
-      const r = await fetch(`https://codeload.github.com/nono7444/lumio/tar.gz/refs/heads/${ref}`);
+      const r = await ghFetch(`/repos/nono7444/lumio/tarball/${encodeURIComponent(ref)}`, undefined, 5 * 60_000);
       if (!r.ok) throw new Error(`GitHub : HTTP ${r.status}`);
       const tgz = Buffer.from(await r.arrayBuffer());
       const src = path.join(dir, 'src');
       fs.rmSync(src, { recursive: true, force: true });
       fs.mkdirSync(src, { recursive: true });
-      await run('tar', ['-xz', '-C', src, '--strip-components=4', `lumio-${ref}/server/lumio/secour`], { input: tgz });
+      const top = String(await run('tar', ['-tz'], { input: tgz })).split('/')[0]; // dossier « nono7444-lumio-<commit> »
+      await run('tar', ['-xz', '-C', src, '--strip-components=4', `${top}/server/lumio/secour`], { input: tgz });
       if (!fs.existsSync(path.join(src, 'pyproject.toml'))) throw new Error('code du moteur introuvable dans l’archive GitHub');
       fs.rmSync(SECOUR_VENV, { recursive: true, force: true });
       await run('python3', ['-m', 'venv', SECOUR_VENV]);
@@ -16064,7 +16304,7 @@ function lanAddress() {
   if (lanCache !== undefined) return lanCache;
   if (process.env.LUMIO_LAN_URL) return (lanCache = process.env.LUMIO_LAN_URL.replace(/\/$/, ''));
   lanCache = null;
-  // Même machine que Jellyfin en local (LOCAL_JELLYFIN_URL), sinon l'adresse du serveur maison (comme l'appli)
+  // Même machine que Jellyfin en local (LOCAL_JELLYFIN_URL), sinon l'adresse de la carte réseau
   try {
     const j = process.env.LOCAL_JELLYFIN_URL && new URL(process.env.LOCAL_JELLYFIN_URL);
     if (j && /^(192\.168\.|10\.)/.test(j.hostname)) return (lanCache = `http://${j.hostname}:${PORT}`);
@@ -16074,8 +16314,7 @@ function lanAddress() {
       for (const a of list || [])
         if (a.family === 'IPv4' && !a.internal && /^(192\.168\.|10\.)/.test(a.address)) return (lanCache = `http://${a.address}:${PORT}`);
   } catch {}
-  // Dans Docker, l'adresse de la machine n'est pas visible : adresse habituelle du serveur maison
-  return (lanCache = 'http://192.168.1.71:3456');
+  return lanCache; // Docker sans LOCAL_JELLYFIN_URL ni LUMIO_LAN_URL : adresse locale inconnue
 }
 
 // ── Serveur MCP Lumio : Claude parle directement au serveur Lumio ─────────────────────────────────────
@@ -16559,7 +16798,7 @@ const server = http.createServer(async (req, res) => {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>items</key><array><dict>
 <key>assets</key><array><dict><key>kind</key><string>software-package</string><key>url</key><string>${x(`${base}/app/ios/${c.token}/lumio.ipa?v=${c.signedVersion}`)}</string></dict>
-<dict><key>kind</key><string>display-image</string><key>url</key><string>https://raw.githubusercontent.com/nono7444/lumio/main/assets/images/icon.png</string></dict></array>
+<dict><key>kind</key><string>display-image</string><key>url</key><string>${x(`${base}/dl/lumio/icon.png`)}</string></dict></array>
 <key>metadata</key><dict><key>bundle-identifier</key><string>${x(c.bundleId || 'lol.wawanono.lumio')}</string><key>bundle-version</key><string>${x(c.signedVersion)}</string><key>kind</key><string>software</string><key>title</key><string>Lumio</string></dict>
 </dict></array></dict></plist>`;
         res.writeHead(200, { 'Content-Type': 'application/xml', 'Cache-Control': 'no-store' });
@@ -16578,10 +16817,12 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Applis données par le serveur : /apps, /dl/…
+  if (appRoutes(req, res, url)) return;
+
   // Raccourci pour installer l'appli Android (téléphone)
   if (url.pathname === '/android' || url.pathname === '/android.apk') {
-    res.writeHead(302, { Location: process.env.ANDROID_APK_URL || 'https://github.com/nono7444/lumio/releases/latest/download/lumio-android.apk' });
-    return res.end();
+    return sendAppFile(req, res, 'lumio', 'lumio-android.apk');
   }
 
   // Page d'invitation : lien cliquable partout (WhatsApp, SMS…), qui ouvre Lumio et le configure
@@ -16590,7 +16831,7 @@ const server = http.createServer(async (req, res) => {
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     const name = url.searchParams.get('name');
     const flare = process.env.FLARESTORE_URL || config.flarestoreUrl || '';
-    const SOURCE = 'https://github.com/nono7444/lumio/releases/latest/download/altstore.json';
+    const SOURCE = `${httpsBase(req) || reqBase(req)}/dl/lumio/altstore.json`;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Invitation Lumio</title><style>
@@ -16633,8 +16874,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
   // Raccourci pour installer l'appli TV : taper « lumio.tondomaine/tv » dans Downloader → Lumio TV (32 bits, toutes les box).
   // L'ancienne appli TV (React Native) n'existe plus.
   if (url.pathname === '/tv' || url.pathname === '/tv.apk') {
-    res.writeHead(302, { Location: process.env.TV_APK_URL || 'https://github.com/nono7444/lumio-tv/releases/latest/download/lumio-tv-armeabi-v7a.apk' });
-    return res.end();
+    return sendAppFile(req, res, 'lumio-tv', 'lumio-tv-armeabi-v7a.apk');
   }
 
   // Streaming AllDebrid relayé : /watch/s/<jeton>/video.mkv (jeton au hasard, 12 h), lecture par morceaux (Range)
@@ -16654,8 +16894,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
   // Lumio TV (fork de NuvioTV, dépôt nono7444/lumio-tv) : /tvnuvio ou /nuviotv = 32 bits (toutes les box), …64 = 64 bits
   if (['/tvnuvio', '/tvnuvio.apk', '/tvnuvio64', '/nuviotv', '/nuviotv.apk', '/nuviotv64'].includes(url.pathname)) {
     const file = url.pathname.endsWith('64') ? 'lumio-tv-arm64-v8a.apk' : 'lumio-tv-armeabi-v7a.apk';
-    res.writeHead(302, { Location: `https://github.com/nono7444/lumio-tv/releases/latest/download/${file}` });
-    return res.end();
+    return sendAppFile(req, res, 'lumio-tv', file);
   }
 
   // Affiche TMDB d'un titre (Lumio TV) : redirection vers image.tmdb.org, sans jeton (ce n'est qu'une image publique).
@@ -16714,7 +16953,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       // Adresse locale (réseau de la maison) : la TV lit les vidéos en direct, sans passer par le tunnel
       localJellyfinUrl: process.env.LOCAL_JELLYFIN_URL || null,
       // Adresse locale du serveur Lumio : à la maison, les rediffusions et fichiers se lisent sans le tunnel
-      localLumioUrl: process.env.LOCAL_LUMIO_URL || null,
+      localLumioUrl: process.env.LOCAL_LUMIO_URL || lanAddress(),
     });
   }
 
