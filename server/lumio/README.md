@@ -153,3 +153,14 @@ STRAVA_CLIENT_ID=...        # https://www.strava.com/settings/api
 STRAVA_CLIENT_SECRET=...    # « Authorization Callback Domain » = lumio.wawanono.lol
 ANTHROPIC_API_KEY=...       # analyse des séances par IA (sinon analyse automatique simple)
 ```
+
+## Applis données par le serveur (dépôts GitHub privés)
+
+Toutes les 15 minutes, le serveur récupère la dernière Release de Lumio, Lumio TV et Lumio Trail dans `/data/releases`,
+vérifie les fichiers et les donne à la famille, sans compte GitHub :
+
+- `/tvnuvio` : Lumio TV (Downloader) · `/android` : Lumio · `/apps` : page avec les trois applis ;
+- `/dl/lumio/altstore.json` et `/dl/lumio-trail/altstore.json` : sources FlareStore ;
+- `/dl/lumio-tv/latest.json` : dernière version, lue par Lumio TV.
+
+Dépôts privés : mets un jeton GitHub en lecture seule (Contents) dans `/data/github-token` (jamais dans Git).
