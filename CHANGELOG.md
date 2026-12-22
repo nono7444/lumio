@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.310 — 22 décembre 2026
+
 - Les mises à jour se téléchargent depuis le serveur Lumio (plus depuis GitHub).
 - iPhone / iPad : nouvelle adresse FlareStore, `lumio.wawanono.lol/dl/lumio/altstore.json`.
 
