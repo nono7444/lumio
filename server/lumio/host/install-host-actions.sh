@@ -35,7 +35,11 @@ DIR="$1"; CODE="$2"; COMPOSE_DIR="$3"
 rm -f "$DIR/update"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-curl -fsSL https://codeload.github.com/nono7444/lumio/tar.gz/refs/heads/main | tar -xz -C "$TMP" --strip-components=3 lumio-main/server/lumio
+# Dépôt privé : jeton GitHub en lecture seule dans data/github-token (jamais affiché ni passé en argument)
+TOKEN="$(dirname "$DIR")/github-token"
+{ if [ -s "$TOKEN" ]; then printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '\r\n ' < "$TOKEN")"; fi; } \
+ | curl -fsSL -K - https://api.github.com/repos/nono7444/lumio/tarball/main \
+ | tar -xz -C "$TMP" --strip-components=3 --wildcards --no-wildcards-match-slash '*/server/lumio'
 test -s "$TMP/server.js"
 cp "$TMP/server.js" "$CODE/server.js"
 cp "$TMP/Dockerfile" "$CODE/Dockerfile"

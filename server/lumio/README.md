@@ -84,9 +84,9 @@ monte les disques dans le conteneur et liste-les dans `LUMIO_DISKS` (« Nom:/che
       - LUMIO_DISKS=jellyfin1:/media/jellyfin1,jellyfin2:/media/jellyfin2,jellyfin3:/media/jellyfin3
     volumes:
       - ./lumio-server/data:/data
-      - /media/norman/jellyfin1:/media/jellyfin1
-      - /media/norman/jellyfin2:/media/jellyfin2
-      - /media/norman/jellyfin3:/media/jellyfin3
+      - /media/disques/jellyfin1:/media/jellyfin1
+      - /media/disques/jellyfin2:/media/jellyfin2
+      - /media/disques/jellyfin3:/media/jellyfin3
 ```
 
 La clé API AllDebrid se saisit dans l'appli (Accueil → icône Téléchargements) : elle est enregistrée sur le serveur seulement.

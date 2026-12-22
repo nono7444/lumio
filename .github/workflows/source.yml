@@ -1,10 +1,10 @@
 # Met à jour la source FlareStore « Lumio » avec la dernière Lumio iOS (dépôt lumio-ios), Wawa TV (dépôt wawa-tv) et Calisthénie (dépôt mon-programme-calisthenie),
-# sans reconstruire l'appli : toutes les 2 heures, ou à la main (Actions → Source Lumio iOS → Run).
+# sans reconstruire l'appli : une fois par jour, ou à la main (Actions → Source Lumio iOS → Run).
 name: Source Lumio iOS
 
 on:
   schedule:
-    - cron: '17 */2 * * *'
+    - cron: '17 5 * * *'
   workflow_dispatch:
 
 permissions:

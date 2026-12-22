@@ -1,4 +1,5 @@
-// Version de l'appli et détection des mises à jour : on lit la source FlareStore/AltStore publiée à chaque build.
+// Version de l'appli et détection des mises à jour : on lit la source FlareStore/AltStore donnée par le serveur Lumio
+// (le dépôt GitHub est privé : les fichiers se téléchargent sur le serveur, sans compte GitHub).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
@@ -7,17 +8,19 @@ import { AppState, Platform } from 'react-native';
 import { IS_AUTO } from './variant';
 
 export const APP_VERSION = Constants.expoConfig?.version ?? '0.0.0';
-export const SOURCE_URL = 'https://github.com/nono7444/lumio/releases/latest/download/altstore.json';
-export const RELEASES_URL = 'https://github.com/nono7444/lumio/releases/latest';
+const HOME_LUMIO = 'https://lumio.wawanono.lol';
+export const SOURCE_URL = `${HOME_LUMIO}/dl/lumio/altstore.json`;
+/** Page des applis : dernière version et nouveautés. */
+export const RELEASES_URL = `${HOME_LUMIO}/apps`;
 /** Android : l'APK de la dernière version (s'installe par-dessus, réglages conservés). */
 export const ANDROID_APK_URL = Platform.isTV
-  ? 'https://github.com/nono7444/lumio/releases/latest/download/lumio-tv.apk'
+  ? `${HOME_LUMIO}/dl/lumio-tv/lumio-tv.apk`
   : IS_AUTO
-    ? 'https://github.com/nono7444/lumio/releases/latest/download/lumio-auto-android.apk'
-    : 'https://github.com/nono7444/lumio/releases/latest/download/lumio-android.apk';
+    ? `${HOME_LUMIO}/dl/lumio/lumio-auto-android.apk`
+    : `${HOME_LUMIO}/dl/lumio/lumio-android.apk`;
 const BUNDLE_ID = IS_AUTO ? 'lol.wawanono.lumio.auto' : 'lol.wawanono.lumio';
 /** Mac : l'image disque de la dernière version (glisser Lumio dans Applications pour remplacer l'ancienne). */
-export const MAC_DMG_URL = 'https://github.com/nono7444/lumio/releases/latest/download/lumio-mac.dmg';
+export const MAC_DMG_URL = `${HOME_LUMIO}/dl/lumio/lumio-mac.dmg`;
 
 export type UpdateInfo = { version: string; date?: string; notes?: string };
 

@@ -27,7 +27,7 @@ export const serverBase = (u: string) => {
 // ——— Lecture en local (même réseau que le serveur) ———
 // Par le tunnel Cloudflare, une vidéo lourde fait travailler cloudflared à fond (un cœur entier).
 // À la maison, on lit directement sur l'adresse locale du serveur Lumio si elle répond et que c'est bien le même.
-const LUMIO_LAN = ['http://192.168.1.71:3456'];
+// L'adresse locale est donnée par le serveur (/tv/setup) : elle n'est pas écrite dans l'appli.
 let lumioLan: { key: string; at: number; base: string | null } | null = null;
 
 async function health(base: string, ms: number): Promise<{ version?: string } | null> {
@@ -48,13 +48,13 @@ export async function lumioPlayBase(s: Settings): Promise<string> {
   const remote = serverBase(s.chatUrl ?? '');
   if (/^http:\/\/(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.|localhost|127\.)/.test(remote)) return remote;
   if (lumioLan && lumioLan.key === remote && Date.now() - lumioLan.at < 5 * 60_000) return lumioLan.base ?? remote;
-  let candidates = [...LUMIO_LAN];
+  let candidates: string[] = [];
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 2500);
     const r = await fetch(`${remote}/tv/setup`, { signal: ctrl.signal }).finally(() => clearTimeout(t));
     const cfg = r.ok ? ((await r.json()) as { localLumioUrl?: string | null }) : null;
-    if (cfg?.localLumioUrl) candidates = [serverBase(cfg.localLumioUrl), ...candidates];
+    if (cfg?.localLumioUrl) candidates = [serverBase(cfg.localLumioUrl)];
   } catch {}
   const ref = await health(remote, 4000);
   let found: string | null = null;

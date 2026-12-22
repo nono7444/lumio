@@ -972,7 +972,7 @@ export const QUALITIES: Quality[] = [
 // ——— Lecture en local (même réseau que le serveur) ———
 // Par le tunnel Cloudflare, un film lourd se lit par à-coups (démarre, s'arrête, redémarre…).
 // À la maison, on lit directement sur l'adresse locale de Jellyfin si elle répond et que c'est bien le même serveur.
-const LAN_DEFAULTS = ['http://192.168.1.71:8096'];
+// L'adresse locale est donnée par le serveur Lumio (/tv/setup) : elle n'est pas écrite dans l'appli.
 let lanCache: { key: string; at: number; base: string | null } | null = null;
 
 async function probe(base: string, ms: number): Promise<{ Id?: string } | null> {
@@ -993,14 +993,14 @@ export async function playbackBase(s: Settings): Promise<string> {
   if (/^http:\/\/(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.|localhost|127\.)/.test(j.url)) return trimUrl(j.url);
   const key = `${j.url}|${s.chatUrl}`;
   if (lanCache && lanCache.key === key && Date.now() - lanCache.at < 5 * 60_000) return lanCache.base ?? trimUrl(j.url);
-  let candidates = [...LAN_DEFAULTS];
+  let candidates: string[] = [];
   try {
     if (s.chatUrl) {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 2500);
       const r = await fetch(`${trimUrl(s.chatUrl)}/tv/setup`, { signal: ctrl.signal }).finally(() => clearTimeout(t));
       const cfg = r.ok ? ((await r.json()) as { localJellyfinUrl?: string | null }) : null;
-      if (cfg?.localJellyfinUrl) candidates = [cfg.localJellyfinUrl, ...candidates];
+      if (cfg?.localJellyfinUrl) candidates = [cfg.localJellyfinUrl];
     }
   } catch {}
   let found: string | null = null;

@@ -87,7 +87,7 @@ Affiches btttr.cc avec note et tags, à partir de l'id IMDb (récupéré via TMD
 
 ### Configuration Radarr / Sonarr
 
-1. Colle l'URL (ex. `http://192.168.1.71:7878`) et la clé API (*Paramètres → Général*).
+1. Colle l'URL (ex. `http://192.168.1.10:7878`) et la clé API (*Paramètres → Général*).
 2. Appuie sur **Connecter** : l'appli récupère tes profils de qualité et dossiers racine.
 3. Choisis le profil (ex. ton profil VF), le dossier racine, et si la recherche doit partir dès l'ajout.
 4. Côté Radarr, règle aussi la disponibilité minimale. Côté Sonarr, choisis si tu veux un dossier par saison.

@@ -6,6 +6,9 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Les mises à jour se téléchargent depuis le serveur Lumio (plus depuis GitHub).
+- iPhone / iPad : nouvelle adresse FlareStore, `lumio.wawanono.lol/dl/lumio/altstore.json`.
+
 ## 1.0.309 — 20 décembre 2026
 
 - Mise à jour depuis l'appli : sur iPhone et iPad (compte admin), « Installer la mise à jour » installe directement la nouvelle version signée par le serveur (plus besoin de FlareStore) ; sur Android, Lumio télécharge la mise à jour puis ouvre l'installation.

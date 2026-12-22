@@ -11,7 +11,7 @@ Lumio est l'appli familiale de Norman pour regarder et demander des films / sér
 
 - **Jellyfin** (lecture), **Radarr** (films), **Sonarr** (séries), **rdt-client / AllDebrid** (téléchargements), **Prowlarr** (indexeurs).
 - Un **serveur Lumio** (Node.js, dans ce dépôt : `server/lumio/server.js`) fait le lien : demandes façon Seerr, notes de la famille, chat, notifications, état des serveurs, sagas, Live TV… Les clés Radarr / Sonarr / AllDebrid **restent sur ce serveur**, jamais dans les applis.
-- Domaine : `wawanono.lol` (Lumio : `https://lumio.wawanono.lol`, Jellyfin : `https://jellyfin.wawanono.lol`, en local `http://192.168.1.71:8096`).
+- Domaine : `wawanono.lol` (Lumio : `https://lumio.wawanono.lol`, Jellyfin : `https://jellyfin.wawanono.lol`, en local `http://<IP du serveur>:8096`).
 
 Trois applis :
 
@@ -100,7 +100,7 @@ Le « mode Lumio » (`com.nuvio.tv.lumio.LumioMode.ENABLED = true`) transforme N
 - **Menu** : Accueil, Recherche, Bibliothèque, Live TV, Demandes, Paramètres (`MainActivity.kt`, `drawerItems` + `rootRoutes`).
 - **Connexion** (`ui/screens/lumio/LumioSetupScreen.kt`) : adresse du serveur Lumio (défaut `lumio.wawanono.lol`) → `/tv/setup` donne l'adresse publique de Jellyfin → **QR code** (`/tvlink?code=…` → ouvre `lumio://connect-tv?code=…` sur le téléphone, qui valide le Quick Connect Jellyfin) ou code à taper, ou mot de passe.
 - **Client serveur** : `lumio/LumioClient.kt` (authentifié avec le jeton Jellyfin dans `X-Jellyfin-Token`) : media, request, list, approve/decline/retry/cancel, `recheck`, notes (`rating`, `rate`, `ratingSummary`), `publicStatus`, `tmdbKey`, `collections`, `liveSources`.
-- **Lecture en local** : `lumio/LumioLan.kt` — avant chaque lecture, si l'adresse locale de Jellyfin (`/tv/setup` → `localJellyfinUrl`, sinon `http://192.168.1.71:8096`) répond **et a le même identifiant de serveur**, la vidéo est lue en local (sinon par Internet). Branché dans `MediaBrowserProvider.preparePlayback`.
+- **Lecture en local** : `lumio/LumioLan.kt` — avant chaque lecture, si l'adresse locale de Jellyfin (`/tv/setup` → `localJellyfinUrl`, sinon `http://<IP du serveur>:8096`) répond **et a le même identifiant de serveur**, la vidéo est lue en local (sinon par Internet). Branché dans `MediaBrowserProvider.preparePlayback`.
 - **Qualité** dans le lecteur (`ui/screens/player/LumioQualityDialog.kt`) : le bouton « Sources » devient « Qualité » (Originale / 1080p 10 Mb/s / 720p 4 Mb/s / 480p) → `ServerPlayerCapabilities.maxBitrate` → transcodage Jellyfin ; `ServerPlayback.switchQuality` reprend à la même position.
 - **TMDB** : `lumio/LumioTmdb.kt` récupère la clé sur le serveur et l'ajoute aux requêtes (intercepteur OkHttp ; v3 = `api_key`, jeton v4 = `Authorization: Bearer`). Enrichissement TMDB activé et en français. Fiches Jellyfin : image de fond + logo TMDB (`MetaDetailsViewModel.lumioTmdbArtwork`).
 - **Recherche** : Jellyfin + TMDB (`lumio/LumioTmdbSearch.kt`, « addon » interne `lumio-tmdb://search`), plus Cinemeta.
@@ -139,8 +139,8 @@ Notifications : ntfy (sujet admin + `config.familyTopic`).
 
 ## 7. Infrastructure de Norman et commandes à lui donner
 
-- Serveur maison : Dell OptiPlex 3050 Micro, Ubuntu 26.04, IP `192.168.1.71`, utilisateur `norman`, pile Docker Compose dans `/data` (`/data/docker-compose.yaml`, secrets dans `/data/.env`). Services restants : jellyfin, sonarr, radarr, prowlarr, rdt-client, lumio, nginx-proxy-manager, cloudflared (tunnel par jeton).
-- Le serveur Lumio est le service `lumio`, code dans `/data/lumio-server` (`server.js` + `Dockerfile` qui **copie** le fichier dans l'image), variables dans `/data/lumio-server/.env` (dont `LOCAL_JELLYFIN_URL=http://192.168.1.71:8096`).
+- Serveur maison : Dell OptiPlex 3050 Micro, Ubuntu 26.04, IP `<IP du serveur>`, utilisateur du serveur, pile Docker Compose dans `/data` (`/data/docker-compose.yaml`, secrets dans `/data/.env`). Services restants : jellyfin, sonarr, radarr, prowlarr, rdt-client, lumio, nginx-proxy-manager, cloudflared (tunnel par jeton).
+- Le serveur Lumio est le service `lumio`, code dans `/data/lumio-server` (`server.js` + `Dockerfile` qui **copie** le fichier dans l'image), variables dans `/data/lumio-server/.env` (dont `LOCAL_JELLYFIN_URL=http://<IP du serveur>:8096`).
 - **Mettre à jour le serveur Lumio** (il faut reconstruire l'image, un simple redémarrage ne suffit pas) :
   ```bash
   cd /data/lumio-server && curl -fsSL -o server.js https://raw.githubusercontent.com/nono7444/lumio/main/server/lumio/server.js && cd /data && docker compose up -d --build --force-recreate lumio

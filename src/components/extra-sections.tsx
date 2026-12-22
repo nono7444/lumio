@@ -103,7 +103,7 @@ export function ChatSection() {
           />
           <Text style={{ color: C.textFaint, fontSize: 12, marginTop: 6, lineHeight: 17 }}>
             {hasArr
-              ? 'À refaire si tu changes d’adresse, de clé ou de profil de qualité. Les adresses doivent être joignables depuis le serveur (ex. http://192.168.1.71:7878).'
+              ? 'À refaire si tu changes d’adresse, de clé ou de profil de qualité. Les adresses doivent être joignables depuis le serveur (ex. http://192.168.1.10:7878).'
               : 'Connecte d’abord Radarr et/ou Sonarr plus bas.'}
           </Text>
         </View>

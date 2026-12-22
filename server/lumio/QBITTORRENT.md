@@ -25,8 +25,8 @@ PROTON_WG_KEY=la_clé_privée_ici
 Le lien dur ne marche que sur un même disque. qBittorrent télécharge donc sur le disque où le film sera rangé :
 
 ```sh
-mkdir -p /media/norman/jellyfin1/downloads/qbit /media/norman/jellyfin2/downloads/qbit /media/norman/jellyfin3/downloads/qbit
-sudo chown -R 1000:1000 /media/norman/jellyfin*/downloads/qbit
+mkdir -p /media/disques/jellyfin1/downloads/qbit /media/disques/jellyfin2/downloads/qbit /media/disques/jellyfin3/downloads/qbit
+sudo chown -R 1000:1000 /media/disques/jellyfin*/downloads/qbit
 ```
 
 Les noms `jellyfin1`, `jellyfin2`, `jellyfin3` doivent être **les mêmes que les noms des disques de Lumio**
@@ -71,9 +71,9 @@ Les noms `jellyfin1`, `jellyfin2`, `jellyfin3` doivent être **les mêmes que le
       - WEBUI_PORT=8080
     volumes:
       - ./qbittorrent/config:/config
-      - /media/norman/jellyfin1/downloads/qbit:/downloads/jellyfin1
-      - /media/norman/jellyfin2/downloads/qbit:/downloads/jellyfin2
-      - /media/norman/jellyfin3/downloads/qbit:/downloads/jellyfin3
+      - /media/disques/jellyfin1/downloads/qbit:/downloads/jellyfin1
+      - /media/disques/jellyfin2/downloads/qbit:/downloads/jellyfin2
+      - /media/disques/jellyfin3/downloads/qbit:/downloads/jellyfin3
 ```
 
 Puis :
@@ -84,7 +84,7 @@ docker logs gluetun 2>&1 | grep -i "port forward"   # doit afficher le port ouve
 docker logs qbittorrent 2>&1 | grep -i password      # mot de passe temporaire de l'interface web
 ```
 
-## 4. Réglages de qBittorrent (http://192.168.1.71:8080)
+## 4. Réglages de qBittorrent (http://192.168.1.10:8080)
 
 Connecte-toi avec `admin` et le mot de passe temporaire, puis dans **Outils → Options** :
 
