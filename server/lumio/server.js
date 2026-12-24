@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.268.0';
+const VERSION = '3.269.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -15680,6 +15680,71 @@ async function activityDetail(ownerId, source, id) {
 
 // Routes publiques (sans jeton) : connexion et retour Strava
 const loginTries = new Map(); // adresse → heures des derniers essais de connexion
+
+// ——— Lumio Code : la progression suit d'un appareil à l'autre (iPhone, ordinateur) ———
+// Un fichier par compte Jellyfin : { rev, at, device, state }. Les appareils n'envoient que ce qui a changé, avec le
+// numéro de la version qu'ils connaissent : si un autre appareil a écrit entre-temps (409), ils réunissent puis renvoient.
+const CODE_DIR = path.join(DATA_DIR, 'lumio-code');
+const CODE_MAX = 4 * 1024 * 1024;
+const CODE_BACKUPS = 14;
+const codeFile = (id, day = '') => path.join(CODE_DIR, `${String(id).replace(/[^\w-]/g, '')}${day && `.${day}`}.json`);
+function codeRead(user) {
+  const file = codeFile(user.id);
+  // Fichier abîmé : on s'arrête là, sinon le prochain envoi remplacerait toute la progression
+  const d = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { rev: 0, at: null, device: null, state: null };
+  return { ...d, name: user.name };
+}
+function codeSave(user, b) {
+  const patch = b && b.patch;
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch) || !Number.isInteger(b.rev)) throw new HttpError(400, 'progression manquante');
+  const old = codeRead(user);
+  if (b.rev !== old.rev) return { conflict: true, ...old };
+  const next = { rev: old.rev + 1, at: new Date().toISOString(), device: String(b.device || '').slice(0, 40), state: { ...old.state, ...patch } };
+  if (JSON.stringify(next.state).length > CODE_MAX) throw new HttpError(413, 'progression trop volumineuse');
+  fs.mkdirSync(CODE_DIR, { recursive: true });
+  // Une copie par jour, prise avant le premier changement du jour
+  const copy = codeFile(user.id, next.at.slice(0, 10));
+  if (old.state && !fs.existsSync(copy)) {
+    fs.copyFileSync(codeFile(user.id), copy);
+    const mine = path.basename(codeFile(user.id), '.json') + '.';
+    const days = fs.readdirSync(CODE_DIR).filter((f) => f.startsWith(mine) && /\.\d{4}-\d\d-\d\d\.json$/.test(f)).sort();
+    for (const f of days.slice(0, -CODE_BACKUPS)) fs.unlinkSync(path.join(CODE_DIR, f));
+  }
+  writeJson(codeFile(user.id), next);
+  return { rev: next.rev, at: next.at, name: user.name };
+}
+async function codePublicRoutes(req, res, url) {
+  if (req.method !== 'POST' || url.pathname !== '/code/login') return false;
+  // Même limite que les autres pages de connexion publiques : 8 essais par quart d'heure et par adresse
+  const ip = String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+  const now = Date.now();
+  const tries = (loginTries.get(`code:${ip}`) || []).filter((t) => now - t < 15 * 60_000);
+  if (tries.length >= 8) return send(res, 429, { error: 'Trop d’essais : réessaie dans un quart d’heure' }), true;
+  tries.push(now);
+  loginTries.set(`code:${ip}`, tries);
+  try {
+    const b = await readBody(req);
+    send(res, 200, await trailJellyfinLogin(b.username, b.password, { client: 'Lumio Code', device: String(b.name || 'iPhone').replace(/[^\w .-]/g, '').slice(0, 40) || 'iPhone', id: `lumio-code-${jfDevice(b.device)}` }));
+  } catch (e) {
+    send(res, e instanceof HttpError ? e.status : 502, { error: String(e.message || e) });
+  }
+  return true;
+}
+async function codeRoutes(req, res, p, q, user) {
+  if (p !== '/api/code/state') return false;
+  if (req.method === 'GET') {
+    const d = codeRead(user);
+    // Rien de nouveau depuis la dernière fois : réponse courte
+    send(res, 200, d.rev && Number(q.get('rev')) === d.rev ? { rev: d.rev, same: true, name: d.name } : d);
+    return true;
+  }
+  if (req.method === 'PUT') {
+    const r = codeSave(user, await readBody(req, CODE_MAX));
+    send(res, r.conflict ? 409 : 200, r);
+    return true;
+  }
+  return false;
+}
 async function trailPublicRoutes(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/trail/login') {
     // Sécurité : page publique → pas plus de 8 essais de mot de passe par quart d'heure et par adresse
@@ -16484,7 +16549,7 @@ function mcpShell(command, limit) {
 }
 
 // Routes cachées aux outils : réglages qui contiennent des clés ou des identifiants
-const MCP_BLOCKED = /^\/api\/(config\/tmdb|admin\/settings|auto\/settings|auto\/indexers|auto\/qbit\/prefs|iptv\/accounts|secour\/settings|secour\/torbox|alldebrid|widget\/key|twitch\/account|trail|messages)/;
+const MCP_BLOCKED = /^\/api\/(config\/tmdb|admin\/settings|auto\/settings|auto\/indexers|auto\/qbit\/prefs|iptv\/accounts|secour\/settings|secour\/torbox|alldebrid|widget\/key|twitch\/account|trail|code|messages)/;
 
 async function mcpApi(jf, method, apiPath, body) {
   const r = await fetch(`http://127.0.0.1:${PORT}${apiPath}`, {
@@ -16599,7 +16664,18 @@ const MCP_TOOLS = [
       // Réglages avec des clés : lisibles, mais clés et identifiants masqués
       return MCP_BLOCKED.test(p) ? mcpMask(await mcpApi(jf, 'GET', p), true) : mcpMask(await mcpApi(jf, 'GET', p));
     } },
+  // Page Lumio Code (claude.ai) : elle ne peut pas joindre ce serveur directement, elle passe par ce connecteur.
+  // raw : la progression part telle quelle. La nettoyer abîmerait le code écrit dans les exercices (fausses clés).
+  { name: 'lumio_code_get', description: 'Lit la progression de Norman dans Lumio Code, son appli pour apprendre à coder (leçons faites, leçon en cours). Sert à la page Lumio Code.', inputSchema: { type: 'object', properties: { rev: { type: 'number', description: 'Version déjà connue : réponse courte si rien n’a changé' } } }, raw: true,
+    run: async (jf, a) => { const user = await mcpUser(jf), d = codeRead(user); return d.rev && a.rev === d.rev ? { rev: d.rev, same: true, name: d.name } : d; } },
+  { name: 'lumio_code_save', description: 'Enregistre la progression de Lumio Code. Réservé à la page Lumio Code : ne pas l’appeler depuis une conversation.', inputSchema: { type: 'object', properties: { rev: { type: 'number' }, device: { type: 'string' }, patch: { type: 'object' } }, required: ['rev', 'patch'] }, raw: true, write: true, additive: true,
+    run: async (jf, a) => codeSave(await mcpUser(jf), a) },
 ];
+async function mcpUser(jf) {
+  const user = await whoAmI(jf);
+  if (!user) throw new Error('Jellyfin ne répond pas');
+  return user;
+}
 
 /** Routes OAuth et MCP. Renvoie true si la requête a été traitée. */
 async function mcpRoutes(req, res, url) {
@@ -16699,7 +16775,7 @@ async function mcpRoutes(req, res, url) {
   if (req.method === 'GET') { mcpJson(res, 405, { error: 'Pas de flux SSE : envoie les messages en POST' }, { Allow: 'POST' }); return true; }
   if (req.method === 'DELETE') { res.writeHead(204); res.end(); return true; }
   if (req.method !== 'POST') { mcpJson(res, 405, { error: 'POST attendu' }); return true; }
-  const raw = await mcpRawBody(req, 1024 * 1024);
+  const raw = await mcpRawBody(req, 4 * 1024 * 1024);
   let msg;
   try { msg = JSON.parse(raw); } catch { mcpJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON invalide' } }); return true; }
   const handle = async (m) => {
@@ -16717,14 +16793,14 @@ async function mcpRoutes(req, res, url) {
       case 'ping':
         return reply({});
       case 'tools/list':
-        return reply({ tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: !t.write, destructiveHint: Boolean(t.write) } })) });
+        return reply({ tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: !t.write, destructiveHint: Boolean(t.write && !t.additive) } })) });
       case 'tools/call': {
         const t = MCP_TOOLS.find((x) => x.name === m.params?.name);
         if (!t) return fail(-32602, `Outil inconnu : ${m.params?.name}`);
         const args = (m.params && m.params.arguments) || {};
         try {
-          if (t.write) console.log(`MCP : ${t.name} lancé par Claude (${who.name})`);
-          return reply({ content: [{ type: 'text', text: mcpText(await t.run(tok.jf, args)) }] });
+          if (t.write && !t.additive) console.log(`MCP : ${t.name} lancé par Claude (${who.name})`);
+          return reply({ content: [{ type: 'text', text: t.raw ? JSON.stringify(await t.run(tok.jf, args)) : mcpText(await t.run(tok.jf, args)) }] });
         } catch (e) {
           return reply({ isError: true, content: [{ type: 'text', text: errScrub(String(e.message || e), 500) }] });
         }
@@ -16989,6 +17065,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     }
   }
 
+  if (url.pathname.startsWith('/code/') && (await codePublicRoutes(req, res, url))) return;
   if (url.pathname.startsWith('/trail/') && (await trailPublicRoutes(req, res, url))) return;
   if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'introuvable' });
 
@@ -17026,6 +17103,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     if (p.startsWith('/api/iptv/') && (await iptvAdminRoutes(req, res, p, user))) return;
     if (await profileRoutes(req, res, p, q, user)) return;
     if (await trailRoutes(req, res, p, q, user)) return;
+    if (await codeRoutes(req, res, p, q, user)) return;
     if (await autoRoutes(req, res, p, q, user)) return;
 
     // ——— Moi : droits et quotas ———

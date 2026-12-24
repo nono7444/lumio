@@ -70,6 +70,8 @@ Si Radarr, Sonarr et Jellyfin sont dans le même compose, utilise les noms des s
 | GET | `/api/secour/health?refresh` | Admin : état des sources de Lumio Secour |
 | GET | `/api/alldebrid?check=1` | Admin : clé AllDebrid configurée, et état du compte (Premium, date de fin) |
 | GET / POST / DELETE | `/api/messages`… | Chat |
+| POST | `/code/login` | Lumio Code : connexion avec un compte Jellyfin, `{ username, password, device, name }` → `{ token, userId, name }` |
+| GET / PUT | `/api/code/state` | Lumio Code : progression du compte. GET `?rev=` (réponse courte si rien de neuf), PUT `{ rev, device, patch }`, 409 si un autre appareil a écrit entre-temps. Une copie par jour, 14 gardées (`/data/lumio-code/`) |
 
 L'authentification passe par l'en-tête `X-Jellyfin-Token`. C'est le jeton de session Jellyfin, vérifié via `/Users/Me`.
 
