@@ -5233,7 +5233,58 @@ function pumpManual() {
     if (!next) break;
     next.started = true;
     manualActive++;
-    Promise.resolve(runDownload(next)).catch(() => {}).finally(() => { manualActive--; pumpManual(); });
+    Promise.resolve(runDownload(next)).catch(() => {}).finally(() => { manualActive--; pumpManual(); if (manualActive === 0) extractManualDone(); });
+  }
+}
+// Extraction auto des archives téléchargées manuellement : .7z (y compris en plusieurs parties .7z.001/.002…),
+// .rar / .partN.rar et .zip. Se déclenche quand la file manuelle est vide, pour que toutes les parties soient là.
+const RE_7Z_PART = /\.7z\.(\d{2,})$/i;
+const RE_RAR_PART = /\.part(\d+)\.rar$/i;
+const archiveExtracted = new Set();
+async function extractManualDone() {
+  const busy = downloads.some((d) => d.manual && !d.extract && ['queued', 'debrid', 'downloading'].includes(d.status));
+  if (manualActive > 0 || busy) return;
+  const files = [];
+  for (const d of downloads) {
+    if (d.manual && !d.extract && d.status === 'done' && !d.extractScanned) {
+      d.extractScanned = true;
+      for (const f of d.written || []) files.push(f);
+    }
+  }
+  for (const f of files) await extractArchive(f).catch(() => {});
+}
+async function extractArchive(file) {
+  if (archiveExtracted.has(file) || !fs.existsSync(file)) return;
+  const name = path.basename(file);
+  const m7 = name.match(RE_7Z_PART);
+  const mr = name.match(RE_RAR_PART);
+  let kind, base;
+  if (m7) { if (Number(m7[1]) !== 1) return; kind = '7z'; base = name.replace(RE_7Z_PART, ''); }
+  else if (mr) { if (Number(mr[1]) !== 1) return; kind = 'rar'; base = name.replace(RE_RAR_PART, ''); }
+  else if (/\.7z$/i.test(name)) { kind = '7z'; base = name.slice(0, -3); }
+  else if (/\.rar$/i.test(name)) { kind = 'rar'; base = name.slice(0, -4); }
+  else if (/\.zip$/i.test(name)) { kind = 'zip'; base = name.slice(0, -4); }
+  else return;
+  const outDir = path.join(path.dirname(file), base);
+  if (fs.existsSync(outDir)) return;
+  archiveExtracted.add(file);
+  const job = { id: crypto.randomBytes(5).toString('hex'), manual: true, extract: true, status: 'downloading',
+    link: '', name: `Extraction : ${base}`, current: 'Décompression…', root: '', folder: '', size: 0, done: 0, speed: 0,
+    createdAt: new Date().toISOString() };
+  downloads.push(job);
+  try {
+    await fs.promises.mkdir(outDir, { recursive: true });
+    if (kind === '7z') await run('7z', ['x', '-y', '-bso0', '-bsp0', `-o${outDir}`, file], { input: '', timeout: 3 * 60 * 60_000 });
+    else if (kind === 'rar') await run('unrar', ['x', '-o+', '-y', '-p-', file, `${outDir}${path.sep}`], { timeout: 3 * 60 * 60_000 });
+    else await run('bsdtar', ['-xf', file, '-C', outDir], { timeout: 3 * 60 * 60_000 });
+    job.status = 'done';
+    job.finishedAt = new Date().toISOString();
+    console.log(`Extraction : ${name} → ${base}/`);
+  } catch (e) {
+    job.status = 'error';
+    job.error = `Extraction échouée : ${String((e && e.message) || e).slice(0, 180)}`;
+    await fs.promises.rm(outDir, { recursive: true, force: true }).catch(() => {});
+    console.log(`Extraction échouée : ${name} — ${(e && e.message) || e}`);
   }
 }
 async function runDownload(job) {
