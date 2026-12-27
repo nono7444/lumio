@@ -5218,6 +5218,24 @@ async function downloadTo(url, dest, job) {
   await fs.promises.rename(part, dest);
 }
 
+// File d'attente des téléchargements manuels (collés dans l'app) : lancés un par un,
+// ou MAX_MANUAL_DL à la fois (réglable via config.maxManualDownloads). N'affecte pas les téléchargements auto.
+const MAX_MANUAL_DL = Math.max(1, Number(config.maxManualDownloads) || 1);
+let manualActive = 0;
+function enqueueManual(job) {
+  job.manual = true;
+  downloads.push(job);
+  pumpManual();
+}
+function pumpManual() {
+  while (manualActive < MAX_MANUAL_DL) {
+    const next = downloads.find((d) => d.manual && d.status === 'queued' && !d.started && !d.cancelled);
+    if (!next) break;
+    next.started = true;
+    manualActive++;
+    Promise.resolve(runDownload(next)).catch(() => {}).finally(() => { manualActive--; pumpManual(); });
+  }
+}
 async function runDownload(job) {
   if (!job.quiet) notify({ title: '⬇️ Téléchargement AllDebrid lancé', message: job.name || job.link.slice(0, 120), tags: ['arrow_down'], click: 'lumio://downloads' });
   try {
@@ -18466,8 +18484,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         const created = links.map((link) => {
           const job = { id: crypto.randomBytes(5).toString('hex'), link, root: b.root, folder: b.folder || '', status: 'queued',
             name: '', size: 0, done: 0, speed: 0, token: user.token, createdAt: new Date().toISOString() };
-          downloads.push(job);
-          runDownload(job);
+          enqueueManual(job);
           return publicJob(job);
         });
         return send(res, 201, { downloads: created });
@@ -18492,8 +18509,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         if (!link) throw new HttpError(502, errs.join(' · ') || 'Aucun service de débridage configuré (AllDebrid ou TorBox)');
         const job = { id: crypto.randomBytes(5).toString('hex'), link, root: b.root, folder: b.folder || '', status: 'queued',
           name: jobName, size: 0, done: 0, speed: 0, token: user.token, createdAt: new Date().toISOString() };
-        downloads.push(job);
-        runDownload(job);
+        enqueueManual(job);
         return send(res, 201, { downloads: [publicJob(job)] });
       }
       const dl = p.match(/^\/api\/downloads\/([\w-]+)$/);
@@ -18503,6 +18519,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         const job = downloads[i];
         if (['queued', 'debrid', 'downloading'].includes(job.status)) {
           job.cancelled = true;
+          if (job.manual && job.status === 'queued' && !job.started) job.status = 'cancelled';
           if (job.abort) job.abort();
         } else downloads.splice(i, 1);
         return send(res, 200, { ok: true });
