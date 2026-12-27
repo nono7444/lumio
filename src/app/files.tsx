@@ -187,7 +187,12 @@ export default function Files() {
   const menu = (e: FileEntry) => {
     if (!root) return;
     const p = joinPath(path, e.name);
+    const extractBtn =
+      !e.dir && isArchiveEntry(e.name)
+        ? [{ text: 'Extraire', onPress: () => act(() => filesApi.extract(settings, root, path, e.name), 'Extraction lancée — à suivre dans Téléchargements') }]
+        : [];
     Alert.alert(e.name, e.dir ? 'Dossier' : formatSize(e.size), [
+      ...extractBtn,
       {
         text: 'Renommer',
         onPress: async () => {
@@ -477,6 +482,15 @@ export default function Files() {
 }
 
 const VIDEO = /\.(mkv|mp4|avi|mov|m4v|ts|webm)$/i;
+
+// Archive décompressable : .7z / .zip / .rar, ou la 1re partie d'un jeu de parties (.7z.001, .part1.rar)
+function isArchiveEntry(n: string) {
+  const m7 = n.match(/\.7z\.(\d{2,})$/i);
+  if (m7) return Number(m7[1]) === 1;
+  const mr = n.match(/\.part(\d+)\.rar$/i);
+  if (mr) return Number(mr[1]) === 1;
+  return /\.(7z|zip|rar)$/i.test(n);
+}
 
 /** Jaquette du film / de la série (sinon l'icône du dossier ou du fichier) */
 function Thumb({ uri, icon, color }: { uri: string | null; icon: keyof typeof Ionicons.glyphMap; color: string }) {

@@ -5236,11 +5236,91 @@ function pumpManual() {
     Promise.resolve(runDownload(next)).catch(() => {}).finally(() => { manualActive--; pumpManual(); if (manualActive === 0) extractManualDone(); });
   }
 }
-// Extraction auto des archives téléchargées manuellement : .7z (y compris en plusieurs parties .7z.001/.002…),
-// .rar / .partN.rar et .zip. Se déclenche quand la file manuelle est vide, pour que toutes les parties soient là.
+// Extraction des archives (bouton « Extraire » de l'app, ou auto après un téléchargement manuel) :
+// .7z (y compris en plusieurs parties .7z.001/.002…), .rar / .partN.rar et .zip.
 const RE_7Z_PART = /\.7z\.(\d{2,})$/i;
 const RE_RAR_PART = /\.part(\d+)\.rar$/i;
 const archiveExtracted = new Set();
+// Reconnaît une archive (ou sa 1re partie) à partir du nom ; renvoie { kind, base } ou null.
+function archiveEntry(name) {
+  const m7 = name.match(RE_7Z_PART);
+  const mr = name.match(RE_RAR_PART);
+  if (m7) return Number(m7[1]) === 1 ? { kind: '7z', base: name.replace(RE_7Z_PART, '') } : null;
+  if (mr) return Number(mr[1]) === 1 ? { kind: 'rar', base: name.replace(RE_RAR_PART, '') } : null;
+  if (/\.7z$/i.test(name)) return { kind: '7z', base: name.slice(0, -3) };
+  if (/\.rar$/i.test(name)) return { kind: 'rar', base: name.slice(0, -4) };
+  if (/\.zip$/i.test(name)) return { kind: 'zip', base: name.slice(0, -4) };
+  return null;
+}
+// Taille décompressée totale (pour le pourcentage) ; 0 si inconnue.
+async function archiveTotalSize(file) {
+  try {
+    const out = await run('7z', ['l', '-slt', file], { input: '', timeout: 120000 });
+    let t = 0;
+    for (const m of out.matchAll(/^Size = (\d+)/gm)) t += Number(m[1]);
+    if (t > 0) return t;
+  } catch {}
+  return 0;
+}
+async function dirSize(dir) {
+  let total = 0;
+  const walk = async (d) => {
+    let ents = [];
+    try { ents = await fs.promises.readdir(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const fp = path.join(d, e.name);
+      if (e.isDirectory()) await walk(fp);
+      else { try { total += (await fs.promises.stat(fp)).size; } catch {} }
+    }
+  };
+  await walk(dir);
+  return total;
+}
+// Lance l'extraction d'un fichier archive : crée un job visible dans l'onglet Téléchargements
+// (%, taille et durée restante) et décompresse dans un dossier à côté. Renvoie le job, ou null si ce n'est pas une archive.
+async function startExtract(file) {
+  if (archiveExtracted.has(file) || !fs.existsSync(file)) return null;
+  const name = path.basename(file);
+  const info = archiveEntry(name);
+  if (!info) return null;
+  const outDir = path.join(path.dirname(file), info.base);
+  if (fs.existsSync(outDir)) return null;
+  archiveExtracted.add(file);
+  const total = await archiveTotalSize(file);
+  const job = { id: crypto.randomBytes(5).toString('hex'), manual: true, extract: true, status: 'downloading',
+    link: '', name: `Extraction : ${info.base}`, current: 'Décompression…', root: '', folder: '',
+    size: total, done: 0, speed: 0, createdAt: new Date().toISOString() };
+  downloads.push(job);
+  let lastB = 0, lastT = Date.now();
+  const poll = setInterval(async () => {
+    const b = await dirSize(outDir).catch(() => 0);
+    const now = Date.now();
+    if (now > lastT) job.speed = Math.max(0, Math.round(((b - lastB) * 1000) / (now - lastT)));
+    job.done = total ? Math.min(total - 1, b) : b;
+    lastB = b;
+    lastT = now;
+  }, 2000);
+  try {
+    await fs.promises.mkdir(outDir, { recursive: true });
+    if (info.kind === '7z') await run('7z', ['x', '-y', '-bso0', '-bsp0', `-o${outDir}`, file], { input: '', timeout: 6 * 60 * 60_000 });
+    else if (info.kind === 'rar') await run('unrar', ['x', '-o+', '-y', '-p-', file, `${outDir}${path.sep}`], { timeout: 6 * 60 * 60_000 });
+    else await run('bsdtar', ['-xf', file, '-C', outDir], { timeout: 6 * 60 * 60_000 });
+    clearInterval(poll);
+    job.size = (await dirSize(outDir)) || total || job.done;
+    job.done = job.size;
+    job.speed = 0;
+    job.status = 'done';
+    job.finishedAt = new Date().toISOString();
+    console.log(`Extraction : ${name} → ${info.base}/`);
+  } catch (e) {
+    clearInterval(poll);
+    job.status = 'error';
+    job.error = `Extraction échouée : ${String((e && e.message) || e).slice(0, 180)}`;
+    await fs.promises.rm(outDir, { recursive: true, force: true }).catch(() => {});
+    console.log(`Extraction échouée : ${name} — ${(e && e.message) || e}`);
+  }
+  return job;
+}
 async function extractManualDone() {
   const busy = downloads.some((d) => d.manual && !d.extract && ['queued', 'debrid', 'downloading'].includes(d.status));
   if (manualActive > 0 || busy) return;
@@ -5251,41 +5331,7 @@ async function extractManualDone() {
       for (const f of d.written || []) files.push(f);
     }
   }
-  for (const f of files) await extractArchive(f).catch(() => {});
-}
-async function extractArchive(file) {
-  if (archiveExtracted.has(file) || !fs.existsSync(file)) return;
-  const name = path.basename(file);
-  const m7 = name.match(RE_7Z_PART);
-  const mr = name.match(RE_RAR_PART);
-  let kind, base;
-  if (m7) { if (Number(m7[1]) !== 1) return; kind = '7z'; base = name.replace(RE_7Z_PART, ''); }
-  else if (mr) { if (Number(mr[1]) !== 1) return; kind = 'rar'; base = name.replace(RE_RAR_PART, ''); }
-  else if (/\.7z$/i.test(name)) { kind = '7z'; base = name.slice(0, -3); }
-  else if (/\.rar$/i.test(name)) { kind = 'rar'; base = name.slice(0, -4); }
-  else if (/\.zip$/i.test(name)) { kind = 'zip'; base = name.slice(0, -4); }
-  else return;
-  const outDir = path.join(path.dirname(file), base);
-  if (fs.existsSync(outDir)) return;
-  archiveExtracted.add(file);
-  const job = { id: crypto.randomBytes(5).toString('hex'), manual: true, extract: true, status: 'downloading',
-    link: '', name: `Extraction : ${base}`, current: 'Décompression…', root: '', folder: '', size: 0, done: 0, speed: 0,
-    createdAt: new Date().toISOString() };
-  downloads.push(job);
-  try {
-    await fs.promises.mkdir(outDir, { recursive: true });
-    if (kind === '7z') await run('7z', ['x', '-y', '-bso0', '-bsp0', `-o${outDir}`, file], { input: '', timeout: 3 * 60 * 60_000 });
-    else if (kind === 'rar') await run('unrar', ['x', '-o+', '-y', '-p-', file, `${outDir}${path.sep}`], { timeout: 3 * 60 * 60_000 });
-    else await run('bsdtar', ['-xf', file, '-C', outDir], { timeout: 3 * 60 * 60_000 });
-    job.status = 'done';
-    job.finishedAt = new Date().toISOString();
-    console.log(`Extraction : ${name} → ${base}/`);
-  } catch (e) {
-    job.status = 'error';
-    job.error = `Extraction échouée : ${String((e && e.message) || e).slice(0, 180)}`;
-    await fs.promises.rm(outDir, { recursive: true, force: true }).catch(() => {});
-    console.log(`Extraction échouée : ${name} — ${(e && e.message) || e}`);
-  }
+  for (const f of files) await startExtract(f).catch(() => {});
 }
 async function runDownload(job) {
   if (!job.quiet) notify({ title: '⬇️ Téléchargement AllDebrid lancé', message: job.name || job.link.slice(0, 120), tags: ['arrow_down'], click: 'lumio://downloads' });
@@ -18526,6 +18572,15 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       }
       if (req.method === 'GET' && p === '/api/downloads') {
         return send(res, 200, { downloads: downloads.map(publicJob).reverse() });
+      }
+      if (req.method === 'POST' && p === '/api/files/extract') {
+        const b = await readBody(req);
+        const rel = [b.folder, b.file].filter(Boolean).join('/');
+        const { full } = safePath(b.root, rel);
+        if (!archiveEntry(path.basename(full))) throw new HttpError(400, 'Choisis une archive : .7z, .7z.001 (1re partie), .rar ou .zip');
+        if (!fs.existsSync(full)) throw new HttpError(404, 'Fichier introuvable');
+        startExtract(full).catch(() => {});
+        return send(res, 201, { ok: true });
       }
       if (req.method === 'POST' && p === '/api/downloads') {
         const b = await readBody(req);

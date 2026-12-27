@@ -7,6 +7,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 ## À venir
 
 - Téléchargements : les liens VikingFile (et autres hébergeurs qu'AllDebrid ne lit pas) passent maintenant par TorBox, et les magnets / fichiers .torrent peuvent aussi être débridés par TorBox quand AllDebrid échoue.
+- Téléchargements : quand tu colles plusieurs liens, ils se téléchargent un par un (file d'attente) au lieu de tous en même temps.
+- Disques : bouton « Extraire » sur une archive (.7z, .7z.001 en plusieurs parties, .rar, .zip) — la progression (%, durée restante) s'affiche dans les téléchargements.
 
 ## 1.0.310 — 22 décembre 2026
 
