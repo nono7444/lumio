@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Téléchargements : les liens VikingFile (et autres hébergeurs qu'AllDebrid ne lit pas) passent maintenant par TorBox, et les magnets / fichiers .torrent peuvent aussi être débridés par TorBox quand AllDebrid échoue.
+
 ## 1.0.310 — 22 décembre 2026
 
 - Les mises à jour se téléchargent depuis le serveur Lumio (plus depuis GitHub).

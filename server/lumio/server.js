@@ -3176,8 +3176,11 @@ async function unlockLink(link, job) {
   const host = linkHost(link);
   const errs = [];
   const tries = [];
-  if (process.env.ALLDEBRID_KEY || config.alldebridKey) tries.push(['AllDebrid', adUnlock]);
-  if (torboxKey()) tries.push(['TorBox', tbUnlock]);
+  // Hébergeurs qu'AllDebrid ne lit pas : TorBox en premier (VikingFile…)
+  const tbFirst = /(^|\.)vikingfile\.com$/i.test(host);
+  const addAd = () => { if (process.env.ALLDEBRID_KEY || config.alldebridKey) tries.push(['AllDebrid', adUnlock]); };
+  const addTb = () => { if (torboxKey()) tries.push(['TorBox', tbUnlock]); };
+  if (tbFirst) { addTb(); addAd(); } else { addAd(); addTb(); }
   for (const [name, f] of tries) {
     if (job.cancelled) break;
     try {
@@ -5243,7 +5246,7 @@ async function runDownload(job) {
       files = [{ rel: name, direct: r.url }];
     } else if (/^magnet:\?/i.test(job.link) || /^[a-f0-9]{40}$/i.test(job.link) || /^adid:\d+$/.test(job.link)) {
       job.status = 'debrid';
-      files = await magnetFiles(job.link, job);
+      files = await resolveMagnet(job.link, job);
     } else if (/^tbid:\d+$/.test(job.link)) {
       job.status = 'debrid';
       job.via = 'torbox';
@@ -12011,6 +12014,77 @@ async function torboxFiles(id, job) {
   }
   return out;
 }
+/** Magnet (ou empreinte btih) → TorBox crée le torrent, attend qu'il soit prêt, renvoie les fichiers avec un lien direct chacun. */
+async function torboxMagnet(magnet, job) {
+  const link = /^[a-f0-9]{40}$/i.test(magnet) ? `magnet:?xt=urn:btih:${magnet}` : magnet;
+  const c = await tb('/torrents/createtorrent', { method: 'POST', form: { magnet: link, seed: 3, allow_zip: 'false' } });
+  const id = c && (c.torrent_id ?? c.id);
+  if (!id) throw new Error('TorBox : magnet refusé');
+  let t = null;
+  for (let i = 0; i < 2880 && !job.cancelled; i++) {
+    const d = await tb('/torrents/mylist', { query: { id, bypass_cache: 'true' } });
+    t = Array.isArray(d) ? d.find((x) => String(x.id) === String(id)) : d;
+    if (t) {
+      job.name = t.name || job.name;
+      job.size = Number(t.size) || job.size;
+      if (typeof t.progress === 'number') job.done = Math.round((t.progress <= 1 ? t.progress : t.progress / 100) * (job.size || 0));
+      job.speed = Number(t.download_speed) || 0;
+      if (t.download_finished && Array.isArray(t.files) && t.files.length) break;
+      if (/error|fail|dead/i.test(String(t.download_state || ''))) throw new Error(`TorBox : ${t.download_state}`);
+    }
+    await sleep(job.done ? 5000 : 3000);
+  }
+  if (job.cancelled) return [];
+  if (!t || !t.download_finished) throw new Error('TorBox : délai dépassé');
+  const out = [];
+  for (const f of t.files) {
+    const url = await tb('/torrents/requestdl', { query: { token: torboxKey(), torrent_id: id, file_id: f.id } });
+    if (typeof url === 'string') out.push({ rel: f.name || f.short_name, direct: url, size: Number(f.size) || 0 });
+  }
+  return out;
+}
+/** Fichier .torrent envoyé à TorBox (multipart) → identifiant du torrent TorBox. */
+async function torboxTorrentFile(name, buf) {
+  const key = torboxKey();
+  if (!key) throw new Error('clé TorBox non configurée');
+  const form = new FormData();
+  form.append('file', new Blob([buf], { type: 'application/x-bittorrent' }), name.endsWith('.torrent') ? name : `${name}.torrent`);
+  form.append('seed', '3');
+  form.append('allow_zip', 'false');
+  const r = await fetch(`${TB_API}/torrents/createtorrent`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(60000) });
+  const j = await r.json().catch(() => null);
+  if (!j || j.success === false) throw new Error(`TorBox : ${(j && (j.detail || j.error)) || `HTTP ${r.status}`}`);
+  const id = j.data && (j.data.torrent_id ?? j.data.id);
+  if (!id) throw new Error('TorBox : fichier .torrent refusé');
+  return { id, name: (j.data && j.data.name) || name.replace(/\.torrent$/i, '') };
+}
+/** Magnet / empreinte / .torrent déjà envoyé : AllDebrid d'abord, puis TorBox en secours (comme pour les liens d'hébergeurs). */
+async function resolveMagnet(link, job) {
+  if (/^adid:\d+$/.test(link)) return magnetFiles(link, job);
+  if (/^tbid:\d+$/.test(link)) return torboxFiles(link.slice(5), job);
+  const errs = [];
+  const tries = [];
+  if (process.env.ALLDEBRID_KEY || config.alldebridKey) tries.push(['AllDebrid', () => magnetFiles(link, job)]);
+  if (torboxKey()) tries.push(['TorBox', () => torboxMagnet(link, job)]);
+  for (const [name, f] of tries) {
+    if (job.cancelled) return [];
+    try {
+      const r = await f();
+      if (r && r.length) {
+        if (name === 'TorBox') job.via = 'torbox';
+        if (errs.length) console.log(`Magnet débridé par ${name} après refus (${errs.join(' ; ')})`);
+        return r;
+      }
+      errs.push(`${name} : aucun fichier`);
+    } catch (e) {
+      const msg = String((e && e.message) || e).replace(/^(AllDebrid|TorBox) : /, '');
+      errs.push(`${name} : ${msg}`);
+      console.log(`Magnet refusé par ${name} — ${msg}`);
+    }
+  }
+  if (!tries.length) throw new HttpError(400, 'Aucun service de débridage configuré (AllDebrid ou TorBox)');
+  throw new HttpError(502, errs.join(' · '));
+}
 /** Empreinte en cache ? Renvoie { via, link } (lien de téléchargement interne) ou null. Jamais d'erreur : sans cache, torrent normal. */
 async function cacheByHash(hash) {
   if (secourDebridKey()) {
@@ -18404,9 +18478,20 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         safePath(b.root, b.folder || '');
         const buf = Buffer.from(String(b.data || ''), 'base64');
         if (!buf.length || buf.length > 10 * 1024 * 1024) throw new HttpError(400, 'Fichier .torrent invalide');
-        const up = await uploadTorrentFile(String(b.name || 'fichier.torrent').slice(0, 200), buf);
-        const job = { id: crypto.randomBytes(5).toString('hex'), link: `adid:${up.id}`, root: b.root, folder: b.folder || '', status: 'queued',
-          name: up.name, size: 0, done: 0, speed: 0, token: user.token, createdAt: new Date().toISOString() };
+        const name0 = String(b.name || 'fichier.torrent').slice(0, 200);
+        let link, jobName;
+        const errs = [];
+        if (process.env.ALLDEBRID_KEY || config.alldebridKey) {
+          try { const up = await uploadTorrentFile(name0, buf); link = `adid:${up.id}`; jobName = up.name; }
+          catch (e) { errs.push(`AllDebrid : ${String((e && e.message) || e).replace(/^AllDebrid : /, '')}`); }
+        }
+        if (!link && torboxKey()) {
+          try { const up = await torboxTorrentFile(name0, buf); link = `tbid:${up.id}`; jobName = up.name; }
+          catch (e) { errs.push(`TorBox : ${String((e && e.message) || e).replace(/^TorBox : /, '')}`); }
+        }
+        if (!link) throw new HttpError(502, errs.join(' · ') || 'Aucun service de débridage configuré (AllDebrid ou TorBox)');
+        const job = { id: crypto.randomBytes(5).toString('hex'), link, root: b.root, folder: b.folder || '', status: 'queued',
+          name: jobName, size: 0, done: 0, speed: 0, token: user.token, createdAt: new Date().toISOString() };
         downloads.push(job);
         runDownload(job);
         return send(res, 201, { downloads: [publicJob(job)] });

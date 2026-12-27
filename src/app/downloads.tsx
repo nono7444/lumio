@@ -17,7 +17,7 @@ import { useSettings } from '@/lib/settings';
 
 const STATUS: Record<DownloadJob['status'], { label: string; color: string }> = {
   queued: { label: 'En attente', color: C.textDim },
-  debrid: { label: 'AllDebrid récupère le fichier…', color: '#FFB340' },
+  debrid: { label: 'Débridage en cours…', color: '#FFB340' },
   downloading: { label: 'Téléchargement', color: C.accent },
   done: { label: 'Terminé', color: C.success },
   error: { label: 'Erreur', color: C.danger },
@@ -161,7 +161,7 @@ export default function Downloads() {
             <TextInput
               value={link}
               onChangeText={setLink}
-              placeholder="Lien d'hébergeur, lien AllDebrid ou magnet (un par ligne)"
+              placeholder="Lien d'hébergeur (VikingFile…), lien AllDebrid/TorBox ou magnet (un par ligne)"
               placeholderTextColor={C.textFaint}
               autoCapitalize="none"
               autoCorrect={false}
