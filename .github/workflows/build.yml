@@ -8,6 +8,11 @@ on:
     # L'appli Mac native a son propre build (mac.yml)
     paths-ignore: ['mac/**', '.github/workflows/mac.yml']
   workflow_dispatch:
+    inputs:
+      ios_only:
+        description: "iPhone seulement (l'APK de la version d'avant est rejoint à la Release)"
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -94,6 +99,7 @@ jobs:
   # Appli Android (téléphones) : APK signé avec une clé fixe, pour pouvoir mettre à jour par-dessus
   android:
     needs: check
+    if: ${{ !inputs.ios_only }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -200,6 +206,11 @@ jobs:
       - name: APK Android non publié s'il plante au démarrage
         if: ${{ needs.android-smoke.result != 'success' }}
         run: rm -f lumio-android.apk lumio-auto-android.apk
+      - name: iPhone seulement — APK de la dernière Release (le lien Android de la famille reste valable)
+        if: ${{ inputs.ios_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download -R "$GITHUB_REPOSITORY" -p lumio-android.apk
       - name: Notes de version (section « À venir » du CHANGELOG, sinon message du commit)
         env:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
