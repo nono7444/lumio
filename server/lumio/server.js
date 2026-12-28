@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.271.0';
+const VERSION = '3.272.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5425,9 +5425,13 @@ async function runDownload(job) {
     for (const u of unlocked) {
       if (job.cancelled) break;
       let rel = String(u.rel || 'fichier').replace(/\.\.+/g, '_');
-      // Deux liens différents avec le même nom de fichier : le second ne doit pas écraser le premier
+      // Un autre fichier porte déjà ce nom dans le dossier (même d'avant un redémarrage) : on ne l'écrase pas.
+      // Seul le même lien recollé remplace son propre fichier (la taille ne prouve rien : les parties d'archive font toutes la même).
       if (job.manual) {
-        const taken = (x) => downloads.some((d) => d !== job && d.link !== job.link && (d.written || []).includes(path.join(full, x)));
+        const taken = (x) => {
+          const p = path.join(full, x);
+          return fs.existsSync(p) && !downloads.some((d) => d.link === job.link && (d.written || []).includes(p));
+        };
         const { dir, name, ext } = path.parse(rel);
         for (let n = 2; taken(rel); n++) rel = path.join(dir, `${name} (${n})${ext}`);
       }
