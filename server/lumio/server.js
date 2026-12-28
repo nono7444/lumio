@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.273.0';
+const VERSION = '3.274.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -18765,8 +18765,8 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         const buf = Buffer.from(String(b.data || ''), 'base64');
         if (!buf.length || buf.length > 10 * 1024 * 1024) throw new HttpError(400, 'Fichier .torrent invalide');
         const name0 = String(b.name || 'fichier.torrent').slice(0, 200);
-        // qBittorrent réglé : téléchargement direct, sans passer par le cache d'AllDebrid
-        if ((autoCfg().qbit || {}).url)
+        // Choix dans l'appli : en direct par qBittorrent (par défaut), ou « cache » → AllDebrid puis TorBox
+        if (b.cache !== true && (autoCfg().qbit || {}).url)
           return send(res, 201, { downloads: [publicJob(await directAdd({ name: name0, buf, root: b.root, folder: b.folder || '', token: user.token }))] });
         let link, jobName;
         const errs = [];

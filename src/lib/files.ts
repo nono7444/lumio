@@ -46,8 +46,9 @@ export const filesApi = {
   moveJobs: (s: Settings) => serverCall<{ jobs: MoveJob[] }>(s, '/api/files/jobs').then((r) => r.jobs),
   downloads: (s: Settings) => serverCall<{ downloads: DownloadJob[] }>(s, '/api/downloads').then((r) => r.downloads),
   startDownload: (s: Settings, link: string, root: string, folder: string) => post(s, '/api/downloads', { link, root, folder }),
-  /** Fichier .torrent (contenu en base64) → AllDebrid → disque choisi */
-  startTorrent: (s: Settings, name: string, data: string, root: string, folder: string) => post(s, '/api/downloads/torrent', { name, data, root, folder }),
+  /** Fichier .torrent (contenu en base64) → disque choisi. cache : par AllDebrid ; sinon en direct par qBittorrent. */
+  startTorrent: (s: Settings, name: string, data: string, root: string, folder: string, cache: boolean) =>
+    post(s, '/api/downloads/torrent', { name, data, root, folder, cache }),
   cancelDownload: (s: Settings, id: string) => serverCall(s, `/api/downloads/${id}`, { method: 'DELETE' }),
   /** Décompresse une archive (.7z / .7z.001 / .rar / .zip) du disque ; la progression apparaît dans les téléchargements. password facultatif pour une archive chiffrée. */
   extract: (s: Settings, root: string, folder: string, file: string, password?: string) =>

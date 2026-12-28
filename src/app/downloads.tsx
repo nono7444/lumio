@@ -1,5 +1,6 @@
 // Admin : téléchargements AllDebrid (liens d'hébergeurs, magnets ou fichiers .torrent) directement sur les disques du serveur.
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -24,6 +25,9 @@ const STATUS: Record<DownloadJob['status'], { label: string; color: string }> = 
   cancelled: { label: 'Annulé', color: C.textDim },
 };
 
+// Dernier choix pour les fichiers .torrent (« 1 » = cache AllDebrid), gardé sur l'appareil
+const TORRENT_CACHE_KEY = 'lumio.torrentCache';
+
 /** Temps restant lisible : « 3 min », « 1 h 12 » */
 function eta(sec: number) {
   if (!isFinite(sec) || sec <= 0) return '';
@@ -45,6 +49,17 @@ export default function Downloads() {
   const [busy, setBusy] = useState(false);
   const [jobs, setJobs] = useState<DownloadJob[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [torrentCache, setTorrentCache] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem(TORRENT_CACHE_KEY)
+      .then((v) => setTorrentCache(v === '1'))
+      .catch(() => {});
+  }, []);
+  const chooseCache = (on: boolean) => {
+    setTorrentCache(on);
+    AsyncStorage.setItem(TORRENT_CACHE_KEY, on ? '1' : '0').catch(() => {});
+  };
 
   useEffect(() => {
     filesApi
@@ -119,7 +134,7 @@ export default function Downloads() {
       if (!/\.torrent$/i.test(f.name)) return Alert.alert('Fichier .torrent', 'Choisis un fichier qui se termine par .torrent.');
       setBusy(true);
       const data = await FileSystem.readAsStringAsync(f.uri, { encoding: FileSystem.EncodingType.Base64 });
-      await filesApi.startTorrent(settings, f.name, data, root, folder);
+      await filesApi.startTorrent(settings, f.name, data, root, folder, torrentCache);
       toast('Téléchargement lancé');
       loadJobs();
     } catch (e: any) {
@@ -228,7 +243,16 @@ export default function Downloads() {
           ) : null}
 
           <Button title="Télécharger ici" icon="cloud-download-outline" onPress={start} loading={busy} disabled={!root || !link.trim() || configured === false} />
-          <Button title="Envoyer un fichier .torrent" icon="document-attach-outline" variant="secondary" onPress={pickTorrent} loading={busy} disabled={!root || configured === false} />
+
+          <Text style={styles.label}>Fichier .torrent</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <SegChip label="Direct" on={!torrentCache} onPress={() => chooseCache(false)} />
+            <SegChip label="Cache AllDebrid" on={torrentCache} onPress={() => chooseCache(true)} />
+          </View>
+          <Text style={styles.dim}>
+            {torrentCache ? 'Passe par AllDebrid : rapide si le fichier est déjà en cache.' : 'Passe par qBittorrent, derrière le VPN, sans AllDebrid.'}
+          </Text>
+          <Button title="Envoyer un fichier .torrent" icon="document-attach-outline" variant="secondary" onPress={pickTorrent} loading={busy} disabled={!root || (torrentCache && configured === false)} />
         </View>
 
         <Text style={styles.cardTitle}>En cours et récents</Text>
