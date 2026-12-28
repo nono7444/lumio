@@ -5,6 +5,9 @@ Les nouveautés en préparation s'écrivent sous « À venir » : à la publicat
 automatiquement avec le numéro de version et la date, et sert de notes dans l'appli, dans FlareStore et sur la Release GitHub.
 
 ## À venir
+
+## 1.0.314 — 28 décembre 2026
+
 - Téléchargements : un lien collé arrive directement dans le dossier choisi, sans sous-dossier en plus.
 - Disques : le bouton « Extraire » accepte un mot de passe (gardé pour l'archive suivante), sur iPhone et Android ; plusieurs extractions passent une par une et on peut réessayer après un mauvais mot de passe.
 
