@@ -5278,7 +5278,7 @@ async function dirSize(dir) {
 }
 // Lance l'extraction d'un fichier archive : crée un job visible dans l'onglet Téléchargements
 // (%, taille et durée restante) et décompresse dans un dossier à côté. Renvoie le job, ou null si ce n'est pas une archive.
-async function startExtract(file) {
+async function startExtract(file, password) {
   if (archiveExtracted.has(file) || !fs.existsSync(file)) return null;
   const name = path.basename(file);
   const info = archiveEntry(name);
@@ -5302,9 +5302,18 @@ async function startExtract(file) {
   }, 2000);
   try {
     await fs.promises.mkdir(outDir, { recursive: true });
-    if (info.kind === '7z') await run('7z', ['x', '-y', '-bso0', '-bsp0', `-o${outDir}`, file], { input: '', timeout: 6 * 60 * 60_000 });
-    else if (info.kind === 'rar') await run('unrar', ['x', '-o+', '-y', '-p-', file, `${outDir}${path.sep}`], { timeout: 6 * 60 * 60_000 });
-    else await run('bsdtar', ['-xf', file, '-C', outDir], { timeout: 6 * 60 * 60_000 });
+    const pw = (password || '').toString();
+    const T = 6 * 60 * 60_000;
+    if (info.kind === 'rar') {
+      await run('unrar', ['x', '-o+', '-y', pw ? `-p${pw}` : '-p-', file, `${outDir}${path.sep}`], { timeout: T });
+    } else if (info.kind === '7z' || (pw && info.kind === 'zip')) {
+      const args = ['x', '-y', '-bso0', '-bsp0'];
+      if (pw) args.push(`-p${pw}`);
+      args.push(`-o${outDir}`, file);
+      await run('7z', args, { input: '', timeout: T });
+    } else {
+      await run('bsdtar', ['-xf', file, '-C', outDir], { timeout: T });
+    }
     clearInterval(poll);
     job.size = (await dirSize(outDir)) || total || job.done;
     job.done = job.size;
@@ -18579,7 +18588,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         const { full } = safePath(b.root, rel);
         if (!archiveEntry(path.basename(full))) throw new HttpError(400, 'Choisis une archive : .7z, .7z.001 (1re partie), .rar ou .zip');
         if (!fs.existsSync(full)) throw new HttpError(404, 'Fichier introuvable');
-        startExtract(full).catch(() => {});
+        startExtract(full, b.password).catch(() => {});
         return send(res, 201, { ok: true });
       }
       if (req.method === 'POST' && p === '/api/downloads') {

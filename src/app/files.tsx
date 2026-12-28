@@ -189,7 +189,19 @@ export default function Files() {
     const p = joinPath(path, e.name);
     const extractBtn =
       !e.dir && isArchiveEntry(e.name)
-        ? [{ text: 'Extraire', onPress: () => act(() => filesApi.extract(settings, root, path, e.name), 'Extraction lancée — à suivre dans Téléchargements') }]
+        ? [
+            {
+              text: 'Extraire',
+              onPress: () =>
+                Alert.prompt(
+                  'Extraire',
+                  "Mot de passe de l'archive (laisse vide si aucun)",
+                  (pwd) => act(() => filesApi.extract(settings, root, path, e.name, pwd || ''), 'Extraction lancée — à suivre dans Téléchargements'),
+                  'plain-text',
+                  '',
+                ),
+            },
+          ]
         : [];
     Alert.alert(e.name, e.dir ? 'Dossier' : formatSize(e.size), [
       ...extractBtn,
