@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.270.0';
+const VERSION = '3.271.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5414,13 +5414,23 @@ async function runDownload(job) {
     for (const f of files) {
       if (job.cancelled) break;
       const u = f.direct ? { url: f.direct, name: f.rel, size: 0 } : await unlockLink(f.link, job);
-      unlocked.push({ ...u, rel: f.rel || u.name });
+      // Lien d'hébergeur : TorBox met parfois un dossier devant le nom (« Dossier/fichier.7z.001 ») → on ne garde que le fichier.
+      // Même chose pour un torrent d'un seul fichier lancé à la main. Les torrents à plusieurs fichiers gardent leurs dossiers.
+      const flat = !f.rel || (job.manual && !job.layout && files.length === 1);
+      const want = f.rel || u.name;
+      unlocked.push({ ...u, rel: flat && want ? path.basename(String(want).replace(/\\/g, '/')) : want });
     }
     job.size = unlocked.reduce((n, u) => n + (Number(u.size) || 0), 0) || job.size;
     if (unlocked.length === 1 && !job.name) job.name = unlocked[0].name;
     for (const u of unlocked) {
       if (job.cancelled) break;
-      const rel = String(u.rel || 'fichier').replace(/\.\.+/g, '_');
+      let rel = String(u.rel || 'fichier').replace(/\.\.+/g, '_');
+      // Deux liens différents avec le même nom de fichier : le second ne doit pas écraser le premier
+      if (job.manual) {
+        const taken = (x) => downloads.some((d) => d !== job && d.link !== job.link && (d.written || []).includes(path.join(full, x)));
+        const { dir, name, ext } = path.parse(rel);
+        for (let n = 2; taken(rel); n++) rel = path.join(dir, `${name} (${n})${ext}`);
+      }
       job.current = path.basename(rel);
       await downloadTo(u.url, path.join(full, rel), job);
       (job.written = job.written || []).push(path.join(full, rel));
