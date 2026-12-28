@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.272.0';
+const VERSION = '3.273.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5344,7 +5344,7 @@ async function runExtract(job, file, info, outDir, pw) {
   }
 }
 async function extractManualDone() {
-  const busy = downloads.some((d) => d.manual && !d.extract && ['queued', 'debrid', 'downloading'].includes(d.status));
+  const busy = downloads.some((d) => d.manual && !d.direct && !d.extract && ['queued', 'debrid', 'downloading'].includes(d.status));
   if (manualActive > 0 || busy) return;
   const files = [];
   for (const d of downloads) {
@@ -5497,6 +5497,133 @@ async function runMove(job, from, to, token) {
     if (i >= 0) moveJobs.splice(i, 1);
   }, 10 * 60 * 1000);
 }
+
+// ——— Fichier .torrent envoyé depuis « Téléchargements » : en direct par qBittorrent (derrière le VPN), sans AllDebrid ni TorBox ———
+// qBittorrent télécharge dans son dossier et partage ; une fois fini, les fichiers sont reliés (liens durs, aucune place en plus)
+// dans le dossier choisi. La liste est gardée sur le disque : un redémarrage de Lumio ne perd rien.
+const DIRECT_FILE = path.join(DATA_DIR, 'direct-torrents.json');
+const directActive = () => downloads.filter((d) => d.direct && d.status === 'downloading' && !d.cancelled);
+function directSave() {
+  const keep = directActive().map(({ id, link, name, root, folder, size, createdAt, direct }) => ({ id, link, name, root, folder, size, createdAt, direct }));
+  try {
+    fs.writeFileSync(`${DIRECT_FILE}.tmp`, JSON.stringify(keep));
+    fs.renameSync(`${DIRECT_FILE}.tmp`, DIRECT_FILE);
+  } catch (e) {
+    console.log(`Torrents directs : liste non enregistrée (${e.message})`);
+  }
+}
+const directPost = (p2, form) => qbitFetch(p2, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form) });
+// Torrent hybride v1/v2 : qBittorrent le range sous une autre empreinte, on compare aussi infohash_v1
+const directFind = (list, hash) => list.find((t) => [t.hash, t.infohash_v1].some((h) => String(h || '').toLowerCase() === hash));
+async function directAdd({ name, buf, root, folder, token }) {
+  let hash = null;
+  try { hash = torrentHash(buf); } catch {}
+  if (!hash) throw new HttpError(400, 'Fichier .torrent illisible');
+  if (directActive().some((d) => d.direct.hash === hash)) throw new HttpError(409, 'Ce torrent est déjà en cours de téléchargement');
+  let known;
+  try {
+    known = directFind(await (await qbitFetch('/api/v2/torrents/info')).json(), hash);
+    if (!known) {
+      const qc = autoCfg().qbit || {};
+      const fd = new FormData();
+      fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), /\.torrent$/i.test(name) ? name : `${name}.torrent`);
+      fd.append('category', qbitCategory());
+      fd.append('tags', 'lumio-direct');
+      fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${root}`);
+      const r = await qbitFetch('/api/v2/torrents/add', { method: 'POST', body: fd });
+      if (/fail/i.test(await r.text())) throw new Error('qBittorrent a refusé le torrent');
+    }
+  } catch (e) {
+    throw new HttpError(502, `Téléchargement direct impossible : ${e.message}`);
+  }
+  const job = { id: crypto.randomBytes(5).toString('hex'), link: `qbit:${hash}`, root, folder, status: 'downloading', manual: true, started: true,
+    name: (known && known.name) || name.replace(/\.torrent$/i, ''), size: (known && Number(known.size)) || 0, done: 0, speed: 0, token, createdAt: new Date().toISOString(),
+    current: 'connexion aux sources', direct: { hash, mine: !known, at: Date.now() } };
+  downloads.push(job);
+  directSave();
+  notify({ title: '⬇️ Torrent lancé en direct', message: job.name, tags: ['arrow_down'], click: 'lumio://downloads' }).catch(() => {});
+  return job;
+}
+/** Annulé dans l'appli : le torrent et son début de fichier sont retirés, sauf s'il était déjà dans qBittorrent avant. */
+async function directCancel(job) {
+  job.status = 'cancelled';
+  directSave();
+  if (job.direct.mine) await directPost('/api/v2/torrents/delete', { hashes: job.direct.qhash || job.direct.hash, deleteFiles: 'true' });
+}
+async function directFinish(job, t) {
+  const files = (await (await qbitFetch(`/api/v2/torrents/files?hash=${t.hash}`)).json()).filter((f) => f.priority !== 0);
+  if (!files.length) throw new Error('aucun fichier dans le torrent');
+  const remote = `${String((autoCfg().qbit || {}).remotePath || '/downloads').replace(/\/+$/, '')}/`;
+  const save = String(t.save_path || '');
+  const [disk, ...sub] = (save.startsWith(remote) ? save.slice(remote.length) : job.root).split('/').filter(Boolean);
+  const base = safePath(disk, [qbitLocalFolder(), ...sub].join('/')).full;
+  const { full } = safePath(job.root, job.folder);
+  const todo = files.map((f) => {
+    const name = String(f.name).replace(/\.\.+/g, '_');
+    return { src: path.join(base, f.name), rel: files.length === 1 ? path.basename(name) : name };
+  });
+  const missing = todo.find((x) => !fs.existsSync(x.src));
+  if (missing) throw new Error(`fichier introuvable : ${path.basename(missing.src)}`);
+  job.written = [];
+  for (const { src, rel } of todo) {
+    // Déjà ce fichier (même lien dur) : rien à faire. Un autre fichier du même nom : jamais écrasé, « nom (2) ».
+    const a = fs.statSync(src);
+    const same = (x) => { const b = fs.statSync(x); return a.ino === b.ino && a.dev === b.dev; };
+    const { dir, name, ext } = path.parse(rel);
+    let to = path.join(full, rel);
+    for (let n = 2; fs.existsSync(to) && !same(to); n++) to = path.join(full, dir, `${name} (${n})${ext}`);
+    if (!fs.existsSync(to)) await linkFile(src, to);
+    job.written.push(to);
+  }
+  job.status = 'done';
+  job.done = job.size;
+  job.speed = 0;
+  job.finishedAt = new Date().toISOString();
+  directSave();
+  const token = job.token || jfAdminToken || process.env.JELLYFIN_API_KEY;
+  if (token) fetch(`${JELLYFIN_URL}/Library/Refresh`, { method: 'POST', headers: jfHeaders(token) }).catch(() => {});
+  notify({ title: 'Téléchargement terminé', message: job.name || 'Fichier', tags: ['white_check_mark'] }).catch(() => {});
+  extractManualDone().catch(() => {});
+}
+let directBusy = false;
+async function directTick() {
+  const act = directActive();
+  if (directBusy || !act.length) return;
+  directBusy = true;
+  try {
+    const list = await (await qbitFetch('/api/v2/torrents/info')).json();
+    for (const job of act) {
+      if (job.cancelled) continue;
+      const t = directFind(list, job.direct.hash);
+      const fail = (why) => { job.status = 'error'; job.speed = 0; job.error = why; directSave(); };
+      if (!t) {
+        if (Date.now() - job.direct.at > 60e3) fail('qBittorrent n’a plus ce torrent');
+        continue;
+      }
+      const state = String(t.state || '');
+      job.direct.at = Date.now();
+      job.direct.qhash = t.hash;
+      job.name = t.name || job.name;
+      job.size = Number(t.size) || job.size;
+      job.done = Math.round((Number(t.progress) || 0) * job.size);
+      job.speed = Number(t.dlspeed) || 0;
+      job.current = /^(paused|stopped)/i.test(state) ? 'en pause dans qBittorrent' : /^queued/i.test(state) ? 'en attente dans qBittorrent'
+        : /checking/i.test(state) ? 'vérification' : /moving/i.test(state) ? 'rangement' : /stalledDL/i.test(state) ? 'aucune source pour le moment' : `${Number(t.num_seeds) || 0} source(s)`;
+      if (/^(error|missingFiles)$/i.test(state)) { fail(`qBittorrent : ${state === 'error' ? 'erreur (disque plein ?)' : 'fichiers manquants'}`); continue; }
+      if (!(Number(t.progress) >= 1) || /checking|moving|DL$/i.test(state)) continue;
+      try { await directFinish(job, t); } catch (e) { fail(`Rangement impossible : ${e.message}`); }
+    }
+  } catch {
+    // qBittorrent injoignable un instant : on réessaie au prochain tour
+  } finally {
+    directBusy = false;
+  }
+}
+try {
+  for (const j of JSON.parse(fs.readFileSync(DIRECT_FILE, 'utf8')))
+    downloads.push({ done: 0, speed: 0, ...j, status: 'downloading', manual: true, started: true, direct: { ...j.direct, at: Date.now() } });
+} catch {}
+setInterval(() => directTick().catch(() => {}), 4000);
 
 const publicJob = (j) => ({
   id: j.id, name: j.name, link: j.link.slice(0, 120), root: j.root, folder: j.folder, status: j.status,
@@ -18631,13 +18758,16 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         });
         return send(res, 201, { downloads: created });
       }
-      // Fichier .torrent (envoyé en base64 par l'appli) → AllDebrid → disque choisi
+      // Fichier .torrent (envoyé en base64 par l'appli) → qBittorrent en direct (sinon AllDebrid / TorBox) → disque choisi
       if (req.method === 'POST' && p === '/api/downloads/torrent') {
         const b = await readBody(req, 15 * 1024 * 1024);
         safePath(b.root, b.folder || '');
         const buf = Buffer.from(String(b.data || ''), 'base64');
         if (!buf.length || buf.length > 10 * 1024 * 1024) throw new HttpError(400, 'Fichier .torrent invalide');
         const name0 = String(b.name || 'fichier.torrent').slice(0, 200);
+        // qBittorrent réglé : téléchargement direct, sans passer par le cache d'AllDebrid
+        if ((autoCfg().qbit || {}).url)
+          return send(res, 201, { downloads: [publicJob(await directAdd({ name: name0, buf, root: b.root, folder: b.folder || '', token: user.token }))] });
         let link, jobName;
         const errs = [];
         if (process.env.ALLDEBRID_KEY || config.alldebridKey) {
@@ -18661,6 +18791,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         const job = downloads[i];
         if (['queued', 'debrid', 'downloading'].includes(job.status)) {
           job.cancelled = true;
+          if (job.direct) await directCancel(job).catch((e) => console.log(`Torrent direct : retrait de qBittorrent impossible (${e.message})`));
           if (job.manual && job.status === 'queued' && !job.started) job.status = 'cancelled';
           if (job.abort) job.abort();
         } else downloads.splice(i, 1);

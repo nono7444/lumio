@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Téléchargements : un fichier .torrent envoyé depuis l'appli se télécharge en direct par qBittorrent (derrière le VPN), sans passer par AllDebrid ; il est rangé dans le dossier choisi et continue d'être partagé.
+
 ## 1.0.314 — 28 décembre 2026
 
 - Téléchargements : un lien collé arrive directement dans le dossier choisi, sans sous-dossier en plus.
