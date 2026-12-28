@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.315 — 28 décembre 2026
+
 - Téléchargements : un fichier .torrent envoyé depuis l'appli se télécharge en direct par qBittorrent (derrière le VPN), sans passer par AllDebrid ; il est rangé dans le dossier choisi et continue d'être partagé.
 - Téléchargements : pour un fichier .torrent, tu choisis « Direct » ou « Cache AllDebrid » ; Lumio garde ton dernier choix.
 
