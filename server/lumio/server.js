@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.274.0';
+const VERSION = '3.275.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3172,6 +3172,25 @@ async function tbUnlock(link, job) {
  * Lien hébergeur (Wawacity…) → lien direct : AllDebrid d'abord, puis TorBox si AllDebrid refuse
  * (fichier supprimé chez lui, hébergeur non pris en charge…). L'erreur dit quel hébergeur ne passe pas.
  */
+/** Lien qui donne directement un fichier → { url, name, size } ; null si c'est une page web ou si le site refuse. */
+async function directLink(link) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch(link, { signal: ctrl.signal });
+    const type = r.headers.get('content-type') || '';
+    const disp = r.headers.get('content-disposition') || '';
+    if (!r.ok || (/text\/html|application\/xhtml/i.test(type) && !/attachment/i.test(disp))) return null;
+    const dec = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
+    const star = disp.match(/filename\*=(?:UTF-8'[^']*')?([^;]+)/i);
+    const plain = disp.match(/filename="?([^";]+)"?/i);
+    const name = path.basename((star ? dec(star[1].trim()) : plain ? plain[1].trim() : dec(new URL(r.url || link).pathname)).replace(/\\/g, '/')) || 'fichier';
+    return { url: link, name, size: Number(r.headers.get('content-length')) || 0 };
+  } finally {
+    clearTimeout(t);
+    ctrl.abort();
+  }
+}
 async function unlockLink(link, job) {
   const host = linkHost(link);
   const errs = [];
@@ -3192,6 +3211,11 @@ async function unlockLink(link, job) {
       errs.push(`${name} : ${msg}`);
       console.log(`Téléchargement : ${host || 'lien'} refusé par ${name} — ${msg}`);
     }
+  }
+  // Lien direct vers un fichier (pas une page web) : pris tel quel
+  if (job.manual && !job.cancelled && /^https?:\/\//i.test(link)) {
+    const r = await directLink(link).catch(() => null);
+    if (r) return r;
   }
   if (!tries.length) throw new HttpError(400, 'Aucun service de débridage configuré (AllDebrid ou TorBox)');
   throw new HttpError(502, `${errs.join(' · ')}${host ? ` (hébergeur : ${host})` : ''}`);
@@ -3266,10 +3290,10 @@ const secourWanted = () => !process.env.LUMIO_SECOUR_URL && process.env.LUMIO_SE
 const secourEmbedded = () => secourWanted() && fs.existsSync(secourPy());
 
 /** Lance une commande, renvoie sa sortie (erreur si le code de sortie n'est pas 0). */
-function run(cmd, args, { input, env, timeout = 15 * 60_000 } = {}) {
+function run(cmd, args, { input, env, signal, timeout = 15 * 60_000 } = {}) {
   const { spawn } = require('child_process');
   return new Promise((resolve, reject) => {
-    const c = spawn(cmd, args, { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: env ? { ...process.env, ...env } : process.env });
+    const c = spawn(cmd, args, { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: env ? { ...process.env, ...env } : process.env, ...(signal ? { signal, killSignal: 'SIGKILL' } : {}) });
     let out = '';
     c.stdout.on('data', (d) => (out += d));
     c.stderr.on('data', (d) => (out += d));
@@ -5306,11 +5330,15 @@ async function runExtract(job, file, info, outDir, pw) {
   const name = path.basename(file);
   let poll = null;
   let created = false;
+  // « Annuler » arrête vraiment l'extraction ; le dossier commencé est retiré, l'archive reste
+  const ctrl = new AbortController();
+  job.abort = () => ctrl.abort();
   try {
     job.status = 'downloading';
     job.current = 'Décompression…';
     const total = await archiveTotalSize(file, pw);
     job.size = total;
+    if (job.cancelled) throw new Error('annulé');
     await fs.promises.mkdir(outDir); // échoue si le dossier est apparu entre-temps : jamais de mélange ni d'effacement
     created = true;
     let lastB = 0, lastT = Date.now();
@@ -5324,9 +5352,9 @@ async function runExtract(job, file, info, outDir, pw) {
       lastT = now;
     }, 2000);
     const timeout = 6 * 60 * 60_000;
-    if (info.kind === 'rar') await run('unrar', ['x', '-o+', '-y', pw ? `-p${pw}` : '-p-', file, `${outDir}${path.sep}`], { env: EXTRACT_ENV, timeout });
-    else if (info.kind === '7z' || pw) await run('7z', ['x', '-y', '-bso0', '-bsp0', ...(pw ? [`-p${pw}`] : []), `-o${outDir}`, file], { env: EXTRACT_ENV, timeout });
-    else await run('bsdtar', ['-xf', file, '-C', outDir], { env: EXTRACT_ENV, timeout });
+    if (info.kind === 'rar') await run('unrar', ['x', '-o+', '-y', pw ? `-p${pw}` : '-p-', file, `${outDir}${path.sep}`], { env: EXTRACT_ENV, timeout, signal: ctrl.signal });
+    else if (info.kind === '7z' || pw) await run('7z', ['x', '-y', '-bso0', '-bsp0', ...(pw ? [`-p${pw}`] : []), `-o${outDir}`, file], { env: EXTRACT_ENV, timeout, signal: ctrl.signal });
+    else await run('bsdtar', ['-xf', file, '-C', outDir], { env: EXTRACT_ENV, timeout, signal: ctrl.signal });
     job.size = (await dirSize(outDir)) || total;
     job.done = job.size;
     job.speed = 0;
@@ -5334,11 +5362,11 @@ async function runExtract(job, file, info, outDir, pw) {
     job.finishedAt = new Date().toISOString();
     console.log(`Extraction : ${name} → ${info.base}/`);
   } catch (e) {
-    job.status = 'error';
+    job.status = job.cancelled ? 'cancelled' : 'error';
     job.speed = 0;
-    job.error = `Extraction échouée : ${extractError(String((e && e.message) || e))}`;
+    if (!job.cancelled) job.error = `Extraction échouée : ${extractError(String((e && e.message) || e))}`;
     if (created) await fs.promises.rm(outDir, { recursive: true, force: true }).catch(() => {});
-    console.log(`${job.error} — ${name}`);
+    console.log(`${job.error || 'Extraction annulée'} — ${name}`);
   } finally {
     clearInterval(poll);
   }
@@ -5515,10 +5543,10 @@ function directSave() {
 const directPost = (p2, form) => qbitFetch(p2, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form) });
 // Torrent hybride v1/v2 : qBittorrent le range sous une autre empreinte, on compare aussi infohash_v1
 const directFind = (list, hash) => list.find((t) => [t.hash, t.infohash_v1].some((h) => String(h || '').toLowerCase() === hash));
-async function directAdd({ name, buf, root, folder, token }) {
+async function directAdd({ name, buf, magnet, root, folder, token }) {
   let hash = null;
-  try { hash = torrentHash(buf); } catch {}
-  if (!hash) throw new HttpError(400, 'Fichier .torrent illisible');
+  try { hash = magnet ? magnetHash(magnet) : torrentHash(buf); } catch {}
+  if (!hash) throw new HttpError(400, magnet ? 'Lien magnet illisible' : 'Fichier .torrent illisible');
   if (directActive().some((d) => d.direct.hash === hash)) throw new HttpError(409, 'Ce torrent est déjà en cours de téléchargement');
   let known;
   try {
@@ -5526,7 +5554,8 @@ async function directAdd({ name, buf, root, folder, token }) {
     if (!known) {
       const qc = autoCfg().qbit || {};
       const fd = new FormData();
-      fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), /\.torrent$/i.test(name) ? name : `${name}.torrent`);
+      if (magnet) fd.append('urls', magnet);
+      else fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), /\.torrent$/i.test(name) ? name : `${name}.torrent`);
       fd.append('category', qbitCategory());
       fd.append('tags', 'lumio-direct');
       fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${root}`);
@@ -5608,7 +5637,7 @@ async function directTick() {
       job.done = Math.round((Number(t.progress) || 0) * job.size);
       job.speed = Number(t.dlspeed) || 0;
       job.current = /^(paused|stopped)/i.test(state) ? 'en pause dans qBittorrent' : /^queued/i.test(state) ? 'en attente dans qBittorrent'
-        : /checking/i.test(state) ? 'vérification' : /moving/i.test(state) ? 'rangement' : /stalledDL/i.test(state) ? 'aucune source pour le moment' : `${Number(t.num_seeds) || 0} source(s)`;
+        : /checking/i.test(state) ? 'vérification' : /metaDL/i.test(state) ? 'recherche des sources' : /moving/i.test(state) ? 'rangement' : /stalledDL/i.test(state) ? 'aucune source pour le moment' : `${Number(t.num_seeds) || 0} source(s)`;
       if (/^(error|missingFiles)$/i.test(state)) { fail(`qBittorrent : ${state === 'error' ? 'erreur (disque plein ?)' : 'fichiers manquants'}`); continue; }
       if (!(Number(t.progress) >= 1) || /checking|moving|DL$/i.test(state)) continue;
       try { await directFinish(job, t); } catch (e) { fail(`Rangement impossible : ${e.message}`); }
@@ -5624,6 +5653,144 @@ try {
     downloads.push({ done: 0, speed: 0, ...j, status: 'downloading', manual: true, started: true, direct: { ...j.direct, at: Date.now() } });
 } catch {}
 setInterval(() => directTick().catch(() => {}), 4000);
+
+// ——— Page web « Téléchargements » (/telecharger) : la même gestion que dans l'appli, depuis un ordinateur ———
+// Connexion avec un compte Jellyfin admin ; ensuite la page utilise les mêmes routes /api que l'appli (jeton admin vérifié partout).
+const PONT_PAGE = String.raw`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="apple-mobile-web-app-title" content="Lumio DL"><meta name="theme-color" content="#000000">
+<title>Lumio · Téléchargements</title><link rel="icon" href="/dl/lumio/icon.png"><link rel="apple-touch-icon" href="/dl/lumio/icon.png">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#000;color:#fff;font:15px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:28px 24px 60px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px}header img{width:36px;height:36px;border-radius:9px}h1{flex:1;font-size:26px;margin:0}
+h2{font-size:17px;margin:0 0 12px}h3{font-size:13px;font-weight:600;color:#A1A1A6;margin:18px 0 8px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}@media(max-width:560px){main{padding:18px 14px 50px}header{flex-wrap:wrap}h1{font-size:21px}#out{padding:8px 10px}}#jobs{max-height:56vh;overflow:auto;padding-right:4px}
+.panel{background:#121212;border-radius:16px;padding:18px}
+textarea,input{width:100%;background:#1C1C1E;color:#fff;border:1px solid transparent;border-radius:12px;padding:12px;font:inherit}textarea{min-height:120px;resize:vertical}
+textarea::placeholder,input::placeholder{color:#8E8E93}
+button{font:inherit;font-weight:600;color:#fff;background:#1C1C1E;border:1px solid transparent;border-radius:12px;padding:10px 14px;min-height:44px;cursor:pointer}
+button:hover{background:#2C2C2E}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:2px solid #3D8BFF;outline-offset:2px}
+.go{width:100%;margin-top:18px;background:#fff;color:#000}.go:hover{background:#e5e5ea}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row button{font-weight:500}.on{border-color:#3D8BFF!important;background:rgba(61,139,255,.16)!important}
+.side{display:grid;gap:20px}.x{display:flex;gap:8px;margin-top:10px}.path{display:flex;flex-wrap:wrap;gap:2px;align-items:center;margin-bottom:8px;color:#A1A1A6}.path button{background:none;padding:6px;min-height:32px;color:#5AA2FF}.path b{color:#fff;padding:6px;overflow-wrap:anywhere}
+.folders{max-height:190px;overflow:auto}.dim{color:#A1A1A6;font-size:13px;margin:8px 0 0}
+#drop{width:100%;margin-top:10px;border:1px dashed #48484A;background:none;color:#C7C7CC;font-weight:500;padding:18px}#drop.over{border-color:#3D8BFF;background:rgba(61,139,255,.16)}
+.job{padding:14px 0;border-bottom:1px solid #242426}.job:first-child{padding-top:0}.job:last-child{border:0}.top{display:flex;gap:10px;align-items:flex-start}.name{flex:1;font-weight:600;overflow-wrap:anywhere}.top button{padding:4px 10px;min-height:32px;font-size:13px;font-weight:500}
+.bar{height:5px;border-radius:3px;background:#2C2C2E;margin:8px 0;overflow:hidden}.bar i{display:block;height:100%;background:#3D8BFF}
+.ok{color:#30D158}.bad{color:#FF6961}#msg{margin:12px 0 0;min-height:22px;white-space:pre-line;overflow-wrap:anywhere}
+#login{max-width:360px;margin:12vh auto 0}#login input{margin-bottom:10px}
+</style></head><body><main>
+<form id="login" hidden><h1>Lumio</h1><p class="dim" style="margin-bottom:18px">Connecte-toi avec ton compte Jellyfin administrateur.</p>
+<input id="u" name="username" placeholder="Identifiant" aria-label="Identifiant" autocomplete="username" autocapitalize="none" required><input id="p" name="password" type="password" placeholder="Mot de passe" aria-label="Mot de passe" autocomplete="current-password">
+<button class="go" style="margin-top:4px">Se connecter</button><p id="lmsg" class="bad" role="alert"></p></form>
+<div id="app" hidden>
+<header><img src="/dl/lumio/icon.png" alt=""><h1>Téléchargements</h1><button id="out">Se déconnecter</button></header>
+<div class="cols"><section class="panel"><h2>Nouveau téléchargement</h2>
+<textarea id="links" aria-label="Liens" placeholder="Colle tes liens ici, un par ligne : magnet, VikingFile et autres hébergeurs, lien direct vers un fichier"></textarea>
+<button id="drop" type="button">Glisse des fichiers .torrent ici, ou clique pour les choisir</button><input id="file" type="file" accept=".torrent" multiple hidden>
+<h3>Disque</h3><div id="disks" class="row"></div>
+<h3>Dossier</h3><div id="path" class="path"></div><div id="folders" class="row folders"></div>
+<button id="mk" type="button" style="margin-top:8px">Nouveau dossier</button>
+<form id="mkf" hidden style="display:flex;gap:8px;margin-top:8px"><input id="mkn" aria-label="Nom du dossier" placeholder="Nom du dossier"><button>Créer</button></form>
+<h3>Torrents et magnets</h3><div class="row"><button id="direct" type="button">Direct</button><button id="cache" type="button">Cache AllDebrid</button></div><p id="mode" class="dim"></p>
+<button id="go" class="go" type="button">Télécharger</button><p id="msg" role="status"></p></section>
+<div class="side"><section class="panel"><h2>En cours et récents</h2><div id="jobs"></div></section>
+<section class="panel"><h2>Extraire une archive</h2><p id="where" class="dim" style="margin:0 0 12px"></p><div id="arch"></div><p id="xmsg" role="status" style="margin:12px 0 0;overflow-wrap:anywhere"></p></section></div></div></div>
+</main><script nonce="__NONCE__">
+(function(){
+var $=function(i){return document.getElementById(i)},KEY='lumio.pont.token',PREF='lumio.pont.choix';
+var store={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+var token=store.get(KEY),pref={};try{pref=JSON.parse(store.get(PREF)||'{}')||{}}catch(e){}
+var root=pref.root||null,folder=pref.folder||'',cache=!!pref.cache,timer=null,busy=false,seq=0;
+function save(){store.set(PREF,JSON.stringify({root:root,folder:folder,cache:cache}))}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function size(n){n=Number(n)||0;var u=['o','Ko','Mo','Go','To'],i=0;while(n>=1000&&i<4){n/=1000;i++}return n.toFixed(i>2&&n<100?1:0).replace('.',',')+' '+u[i]}
+function left(s){if(!isFinite(s)||s<=0)return '';if(s<60)return Math.ceil(s)+' s restantes';if(s<3600)return Math.round(s/60)+' min restantes';return Math.floor(s/3600)+' h '+String(Math.floor(s%3600/60)).padStart(2,'0')+' restantes'}
+function say(t,bad){$('msg').textContent=t;$('msg').className=bad?'bad':'ok'}
+function logout(m){token=null;store.set(KEY,null);clearTimeout(timer);$('app').hidden=true;$('login').hidden=false;$('lmsg').textContent=m||'';$('u').focus()}
+function api(method,url,body){var asked=token;return fetch(url,{method:method,headers:Object.assign({'X-Jellyfin-Token':token||''},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){
+ if(r.status===401&&asked===token){logout('Session terminée : reconnecte-toi.')}
+ if(!r.ok)throw new Error(j.error||('Le serveur a répondu '+r.status));return j})},function(){throw new Error('Serveur Lumio injoignable')})}
+function drawMode(){$('direct').className=cache?'':'on';$('cache').className=cache?'on':'';$('direct').setAttribute('aria-pressed',!cache);$('cache').setAttribute('aria-pressed',cache);$('mode').textContent=cache?'Passe par AllDebrid (puis TorBox) : rapide si le fichier est déjà en cache.':'Passe par qBittorrent, derrière le VPN, sans AllDebrid.'}
+function drawDisks(list){$('disks').textContent='';if(!list.length){$('disks').append(el('p','dim','Aucun disque trouvé sur le serveur.'));return}
+ list.forEach(function(d){var b=el('button',d.name===root?'on':'',d.name+' · '+(d.free==null?'indisponible':size(d.free)+' libres'));b.type='button';b.onclick=function(){root=d.name;folder='';save();drawDisks(list);openFolder()};$('disks').append(b)})}
+function openFolder(){var me=++seq,p=$('path'),f=$('folders');p.textContent='';f.textContent='';$('arch').textContent='';$('where').textContent='';if(!root)return;
+ var parts=folder?folder.split('/'):[];[root].concat(parts).forEach(function(n,i,a){if(i)p.append(el('span','','›'));if(i===a.length-1)p.append(el('b','',n));else{var b=el('button','',n);b.type='button';b.onclick=function(){folder=parts.slice(0,i).join('/');save();openFolder()};p.append(b)}});
+ api('GET','/api/files?root='+encodeURIComponent(root)+'&path='+encodeURIComponent(folder)).then(function(r){if(me!==seq)return;drawArch(r.entries,{root:root,folder:folder});var d=r.entries.filter(function(e){return e.dir});if(!d.length)f.append(el('p','dim','Pas de sous-dossier : le fichier arrivera ici.'));
+  d.forEach(function(e){var b=el('button','',e.name);b.type='button';b.onclick=function(){folder=folder?folder+'/'+e.name:e.name;save();openFolder()};f.append(b)})}).catch(function(e){if(me!==seq)return;if(folder){folder='';save();openFolder()}else f.append(el('p','bad',e.message))})}
+var ARCH=/([.]7z|[.]7z[.]0*1|[.]zip)$/i,lastPwd='';
+function isArch(n){var m=n.match(/[.]part([0-9]+)[.]rar$/i);return m?Number(m[1])===1:/[.]rar$/i.test(n)||ARCH.test(n)}
+function xsay(t,bad){$('xmsg').textContent=t;$('xmsg').className=bad?'bad':'ok'}
+function drawArch(entries,at){var box=$('arch');box.textContent='';$('where').textContent='Archives du dossier '+[at.root].concat(at.folder?at.folder.split('/'):[]).join(' › ');var l=entries.filter(function(e){return !e.dir&&isArch(e.name)});
+ if(!l.length)return box.append(el('p','dim','Aucune archive ici. Choisis un autre dossier à gauche (.7z, .7z.001, .rar, .zip).'));
+ l.forEach(function(e){var d=el('div','job'),t=el('div','top'),b=el('button','','Extraire'),f=el('form','x'),i=el('input'),g=el('button','','Lancer');b.type='button';f.hidden=true;i.type='text';i.placeholder='Mot de passe (vide s’il n’y en a pas)';i.setAttribute('aria-label','Mot de passe de '+e.name);i.autocomplete='off';i.spellcheck=false;i.setAttribute('autocapitalize','none');
+  t.append(el('div','name',e.name),b);f.append(i,g);d.append(t,el('div','dim',/[.]7z[.]0*1$|[.]part0*1[.]rar$/i.test(e.name)?'Archive en plusieurs parties':size(e.size)),f);box.append(d);
+  b.onclick=function(){f.hidden=!f.hidden;if(!f.hidden){i.value=lastPwd;i.focus();i.select()}};
+  f.onsubmit=function(v){v.preventDefault();g.disabled=true;api('POST','/api/files/extract',{root:at.root,folder:at.folder,file:e.name,password:i.value}).then(function(){lastPwd=i.value;f.hidden=true;xsay('Extraction lancée : '+e.name);load()}).catch(function(x){xsay(x.message,true)}).then(function(){g.disabled=false})}})}
+var LABEL={queued:'En attente',debrid:'Débridage en cours…',downloading:'Téléchargement',done:'Terminé',error:'Erreur',cancelled:'Annulé'};
+function drawJobs(list){var box=$('jobs');
+ var ids=list.map(function(j){return j.id}).join();if(box.dataset.ids!==ids){box.textContent='';box.dataset.ids=ids;if(!list.length)box.append(el('p','dim','Aucun téléchargement pour l’instant.'));
+  list.forEach(function(j){var d=el('div','job'),t=el('div','top');d.id='j'+j.id;t.append(el('div','name'));var b=el('button');b.type='button';b.onclick=function(){b.disabled=true;api('DELETE','/api/downloads/'+j.id).catch(function(e){say(e.message,true)}).then(function(){b.disabled=false;load()})};t.append(b);var bar=el('div','bar');bar.append(el('i'));d.append(t,bar,el('div','info'),el('div','dim'));box.append(d)})}
+ list.forEach(function(j){var d=$('j'+j.id),act=['queued','debrid','downloading'].indexOf(j.status)>=0,pc=j.size?Math.min(100,j.done/j.size*100):0;
+  d.querySelector('.name').textContent=j.name||j.link;d.querySelector('button').textContent=act?'Annuler':'Retirer';d.querySelector('.bar').hidden=!act;d.querySelector('i').style.width=pc+'%';
+  var info=d.querySelector('.info');info.className='info '+(j.status==='done'?'ok':j.status==='error'?'bad':'');
+  info.textContent=act?[j.status==='downloading'&&/^Extraction : /.test(j.name||'')?'Extraction en cours':LABEL[j.status],j.size?pc.toFixed(pc<10?1:0).replace('.',',')+' %':'',j.size?size(j.done)+' / '+size(j.size):'',j.speed?size(j.speed)+'/s':'',j.speed&&j.size?left((j.size-j.done)/j.speed):''].filter(Boolean).join(' · '):LABEL[j.status]+(j.status==='done'?' · '+size(j.size||j.done):'')+(j.error?' : '+j.error:'');
+  d.querySelector('.dim').textContent=[j.root].concat(j.folder?j.folder.split('/'):[]).filter(Boolean).join(' › ')+(j.current&&j.status==='downloading'?' · '+j.current:'')})}
+var lastDone='';
+function load(){clearTimeout(timer);if(!token)return;var wait=5000;api('GET','/api/downloads').then(function(r){drawJobs(r.downloads);var dn=r.downloads.filter(function(j){return j.status==='done'}).map(function(j){return j.id}).join();if(lastDone&&dn!==lastDone.slice(1)&&$('arch').querySelector('form:not([hidden])')===null)openFolder();lastDone='.'+dn;if(r.downloads.some(function(j){return ['queued','debrid','downloading'].indexOf(j.status)>=0}))wait=1500}).catch(function(){}).then(function(){if(token){clearTimeout(timer);timer=setTimeout(load,document.hidden?15000:wait)}})}
+function start(){$('login').hidden=true;$('app').hidden=false;drawMode();api('GET','/api/files/disks').then(function(r){if(!r.disks.some(function(d){return d.name===root})){root=r.disks[0]?r.disks[0].name:null;folder=''}drawDisks(r.disks);openFolder()}).catch(function(e){say(e.message,true)});load()}
+function b64(file){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result).split(',')[1]||'')};r.onerror=function(){no(new Error('Fichier illisible'))};r.readAsDataURL(file)})}
+function setBusy(v){busy=v;$('go').disabled=v;$('drop').disabled=v;$('go').textContent=v?'Envoi…':'Télécharger'}
+function done(n,errs){say((n?n+(n>1?' téléchargements lancés':' téléchargement lancé'):'')+(errs.length?(n?'\n':'')+errs.join('\n'):''),errs.length>0);load()}
+function torrents(files){if(busy)return;if(!root)return say('Choisis d’abord un disque.',true);files=Array.from(files);var good=files.filter(function(f){return /[.]torrent$/i.test(f.name)});if(!good.length)return say('Choisis des fichiers qui se terminent par .torrent.',true);
+ var n=0,errs=files.length>good.length?['Seuls les fichiers .torrent ont été envoyés.']:[],at={root:root,folder:folder,cache:cache};setBusy(true);
+ good.reduce(function(q,f){return q.then(function(){return b64(f).then(function(d){return api('POST','/api/downloads/torrent',Object.assign({name:f.name,data:d},at))}).then(function(){n++},function(e){errs.push(f.name+' : '+e.message)})})},Promise.resolve()).then(function(){setBusy(false);done(n,errs)})}
+$('go').onclick=function(){var t=$('links').value.trim();if(!t)return say('Colle un lien, ou glisse un fichier .torrent.',true);if(!root)return say('Choisis d’abord un disque.',true);if(busy)return;setBusy(true);
+ api('POST','/api/downloads',{link:t,root:root,folder:folder,cache:cache}).then(function(r){$('links').value=(r.failed||[]).map(function(x){return x.link}).join('\n');done(r.downloads.length,(r.failed||[]).map(function(x){return x.error}))}).catch(function(e){say(e.message,true)}).then(function(){setBusy(false)})};
+$('links').onkeydown=function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('go').click()}};
+$('direct').onclick=function(){cache=false;save();drawMode()};$('cache').onclick=function(){cache=true;save();drawMode()};
+$('drop').onclick=function(){$('file').click()};$('file').onchange=function(){if(this.files.length)torrents(this.files);this.value=''};
+var over=0;function hasFile(e){return e.dataTransfer&&Array.from(e.dataTransfer.types).indexOf('Files')>=0}
+addEventListener('dragenter',function(e){if(hasFile(e)){over++;$('drop').className='over'}});addEventListener('dragleave',function(e){if(hasFile(e)&&--over<=0){over=0;$('drop').className=''}});addEventListener('dragover',function(e){if(hasFile(e))e.preventDefault()});
+addEventListener('drop',function(e){if(!hasFile(e))return;e.preventDefault();over=0;$('drop').className='';if(token)torrents(e.dataTransfer.files)});
+$('mk').onclick=function(){$('mkf').hidden=!$('mkf').hidden;if(!$('mkf').hidden)$('mkn').focus()};
+$('mkf').onsubmit=function(e){e.preventDefault();var n=$('mkn').value.trim();if(!n||!root)return;if(/[/]/.test(n)||n[0]==='.')return say('Nom de dossier non valide.',true);var to=folder?folder+'/'+n:n;api('POST','/api/files/mkdir',{root:root,path:to}).then(function(){$('mkn').value='';$('mkf').hidden=true;folder=to;save();openFolder()}).catch(function(e){say(e.message,true)})};
+$('login').onsubmit=function(e){e.preventDefault();var b=this.querySelector('button');b.disabled=true;$('lmsg').textContent='';fetch('/telecharger/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('u').value.trim(),password:$('p').value})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Connexion impossible');token=j.token;store.set(KEY,token);$('p').value='';start()})}).catch(function(x){$('lmsg').textContent=x.message}).then(function(){b.disabled=false})};
+$('out').onclick=function(){logout()};
+document.addEventListener('visibilitychange',function(){if(!document.hidden)load()});
+token?start():logout();
+})();
+</script></body></html>`;
+async function pontRoutes(req, res, url) {
+  if (req.method === 'GET' && (url.pathname === '/telecharger' || url.pathname === '/telecharger/')) {
+    const nonce = crypto.randomBytes(16).toString('base64');
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    });
+    res.end(PONT_PAGE.replace('__NONCE__', nonce));
+    return true;
+  }
+  if (req.method !== 'POST' || url.pathname !== '/telecharger/login') return false;
+  // Même limite que les autres pages de connexion publiques : 8 essais par quart d'heure et par adresse
+  const ip = String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+  const now = Date.now();
+  const tries = (loginTries.get(`pont:${ip}`) || []).filter((t) => now - t < 15 * 60_000);
+  if (tries.length >= 8) return send(res, 429, { error: 'Trop d’essais : réessaie dans un quart d’heure' }), true;
+  tries.push(now);
+  loginTries.set(`pont:${ip}`, tries);
+  try {
+    const b = await readBody(req);
+    const login = await trailJellyfinLogin(b.username, b.password, { client: 'Lumio (web)', device: 'Ordinateur', id: 'lumio-pont' });
+    const who = await whoAmI(login.token);
+    if (!who || !who.admin) throw new HttpError(403, 'Ce compte n’est pas administrateur');
+    loginTries.delete(`pont:${ip}`);
+    send(res, 200, { token: login.token, name: who.name });
+  } catch (e) {
+    send(res, e instanceof HttpError ? e.status : 502, { error: String(e.message || e) });
+  }
+  return true;
+}
 
 const publicJob = (j) => ({
   id: j.id, name: j.name, link: j.link.slice(0, 120), root: j.root, folder: j.folder, status: j.status,
@@ -17417,6 +17584,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     }
   }
 
+  if (url.pathname.startsWith('/telecharger') && (await pontRoutes(req, res, url))) return;
   if (url.pathname.startsWith('/code/') && (await codePublicRoutes(req, res, url))) return;
   if (url.pathname.startsWith('/trail/') && (await trailPublicRoutes(req, res, url))) return;
   if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'introuvable' });
@@ -18750,13 +18918,23 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         const links = String(b.link || '').split(/\s+/).map((x) => x.trim()).filter(Boolean);
         if (!links.length) throw new HttpError(400, 'Lien manquant');
         safePath(b.root, b.folder || '');
-        const created = links.map((link) => {
+        const failed = [];
+        const created = [];
+        for (const link of links) {
+          // Page web, choix « Direct » : les magnets passent par qBittorrent (l'appli n'envoie pas ce choix : AllDebrid comme avant)
+          if (b.cache === false && /^magnet:\?/i.test(link) && (autoCfg().qbit || {}).url) {
+            let name = '';
+            try { name = new URL(link).searchParams.get('dn') || ''; } catch {}
+            try { created.push(publicJob(await directAdd({ name: name || 'Torrent', magnet: link, root: b.root, folder: b.folder || '', token: user.token }))); }
+            catch (e) { if (links.length === 1) throw e; failed.push({ link, error: `${name || 'Magnet'} : ${e.message}` }); }
+            continue;
+          }
           const job = { id: crypto.randomBytes(5).toString('hex'), link, root: b.root, folder: b.folder || '', status: 'queued',
             name: '', size: 0, done: 0, speed: 0, token: user.token, createdAt: new Date().toISOString() };
           enqueueManual(job);
-          return publicJob(job);
-        });
-        return send(res, 201, { downloads: created });
+          created.push(publicJob(job));
+        }
+        return send(res, 201, { downloads: created, ...(failed.length ? { failed } : {}) });
       }
       // Fichier .torrent (envoyé en base64 par l'appli) → qBittorrent en direct (sinon AllDebrid / TorBox) → disque choisi
       if (req.method === 'POST' && p === '/api/downloads/torrent') {
