@@ -6,7 +6,8 @@ import { FocusPressable as Pressable } from '@/components/tv';
 import { Button } from '@/components/ui';
 import { C, R } from '@/constants/theme';
 
-type Ask = { title: string; message?: string; value?: string; ok?: string };
+// exact : texte gardé tel quel (mot de passe) — pas de majuscule ajoutée, espaces conservés, réponse vide acceptée
+type Ask = { title: string; message?: string; value?: string; ok?: string; exact?: boolean };
 
 export function usePrompt() {
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -26,6 +27,8 @@ export function usePrompt() {
     setAsk(null);
   };
 
+  const submit = () => close(ask?.exact ? text : text.trim() || null);
+
   const element = (
     <Modal visible={Boolean(ask)} transparent animationType="fade" onRequestClose={() => close(null)}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
@@ -39,13 +42,14 @@ export function usePrompt() {
             autoFocus
             selectTextOnFocus
             autoCorrect={false}
+            autoCapitalize={ask?.exact ? 'none' : undefined}
             style={styles.input}
             placeholderTextColor={C.textFaint}
-            onSubmitEditing={() => close(text.trim() || null)}
+            onSubmitEditing={submit}
           />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button title="Annuler" variant="secondary" onPress={() => close(null)} style={{ flex: 1 }} />
-            <Button title={ask?.ok ?? 'OK'} onPress={() => close(text.trim() || null)} style={{ flex: 1 }} />
+            <Button title={ask?.ok ?? 'OK'} onPress={submit} style={{ flex: 1 }} />
           </View>
         </View>
       </KeyboardAvoidingView>

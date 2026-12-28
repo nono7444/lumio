@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.269.0';
+const VERSION = '3.270.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3266,10 +3266,10 @@ const secourWanted = () => !process.env.LUMIO_SECOUR_URL && process.env.LUMIO_SE
 const secourEmbedded = () => secourWanted() && fs.existsSync(secourPy());
 
 /** Lance une commande, renvoie sa sortie (erreur si le code de sortie n'est pas 0). */
-function run(cmd, args, { input, timeout = 15 * 60_000 } = {}) {
+function run(cmd, args, { input, env, timeout = 15 * 60_000 } = {}) {
   const { spawn } = require('child_process');
   return new Promise((resolve, reject) => {
-    const c = spawn(cmd, args, { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    const c = spawn(cmd, args, { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: env ? { ...process.env, ...env } : process.env });
     let out = '';
     c.stdout.on('data', (d) => (out += d));
     c.stderr.on('data', (d) => (out += d));
@@ -5253,9 +5253,9 @@ function archiveEntry(name) {
   return null;
 }
 // Taille décompressée totale (pour le pourcentage) ; 0 si inconnue.
-async function archiveTotalSize(file) {
+async function archiveTotalSize(file, pw) {
   try {
-    const out = await run('7z', ['l', '-slt', file], { input: '', timeout: 120000 });
+    const out = await run('7z', ['l', '-slt', ...(pw ? [`-p${pw}`] : []), file], { env: EXTRACT_ENV, timeout: 120000 });
     let t = 0;
     for (const m of out.matchAll(/^Size = (\d+)/gm)) t += Number(m[1]);
     if (t > 0) return t;
@@ -5276,59 +5276,72 @@ async function dirSize(dir) {
   await walk(dir);
   return total;
 }
-// Lance l'extraction d'un fichier archive : crée un job visible dans l'onglet Téléchargements
-// (%, taille et durée restante) et décompresse dans un dossier à côté. Renvoie le job, ou null si ce n'est pas une archive.
-async function startExtract(file, password) {
-  if (archiveExtracted.has(file) || !fs.existsSync(file)) return null;
+// Extractions : une à la fois (deux en même temps se gênent sur le même disque), dans l'ordre demandé.
+let extractChain = Promise.resolve();
+const EXTRACT_ENV = { LC_ALL: 'C.UTF-8' }; // noms de fichiers et mots de passe avec accents
+const extractError = (m) =>
+  /wrong password|incorrect password|break signaled|encrypted|password is incorrect|passphrase/i.test(m) ? 'mot de passe manquant ou incorrect'
+    : /unexpected end of archive|cannot find volume|missing volume/i.test(m) ? 'archive incomplète (une partie manque ou est mal téléchargée)'
+      : /no space left/i.test(m) ? 'plus de place sur le disque' : String(m).slice(0, 180);
+/** Met l'extraction d'une archive en file : job visible dans Téléchargements (%, taille, durée restante), dossier créé à côté.
+ *  Lève une erreur claire si elle ne peut pas partir ; après un échec, on peut relancer (avec un autre mot de passe). */
+function startExtract(file, password) {
   const name = path.basename(file);
   const info = archiveEntry(name);
-  if (!info) return null;
+  if (!info) throw new HttpError(400, 'Ce fichier n’est pas une archive (ou pas sa première partie)');
   const outDir = path.join(path.dirname(file), info.base);
-  if (fs.existsSync(outDir)) return null;
-  archiveExtracted.add(file);
-  const total = await archiveTotalSize(file);
-  const job = { id: crypto.randomBytes(5).toString('hex'), manual: true, extract: true, status: 'downloading',
-    link: '', name: `Extraction : ${info.base}`, current: 'Décompression…', root: '', folder: '',
-    size: total, done: 0, speed: 0, createdAt: new Date().toISOString() };
+  if (archiveExtracted.has(outDir)) throw new HttpError(409, 'Extraction déjà en cours ou en attente');
+  if (fs.existsSync(outDir)) throw new HttpError(409, `Le dossier « ${info.base} » existe déjà à côté de l’archive`);
+  archiveExtracted.add(outDir);
+  // « started » : la file des téléchargements manuels ne doit pas prendre ce job
+  const job = { id: crypto.randomBytes(5).toString('hex'), manual: true, extract: true, started: true, status: 'queued',
+    link: '', name: `Extraction : ${info.base}`, current: '', root: '', folder: '', size: 0, done: 0, speed: 0, createdAt: new Date().toISOString() };
   downloads.push(job);
-  let lastB = 0, lastT = Date.now();
-  const poll = setInterval(async () => {
-    const b = await dirSize(outDir).catch(() => 0);
-    const now = Date.now();
-    if (now > lastT) job.speed = Math.max(0, Math.round(((b - lastB) * 1000) / (now - lastT)));
-    job.done = total ? Math.min(total - 1, b) : b;
-    lastB = b;
-    lastT = now;
-  }, 2000);
+  const p = extractChain.then(() => runExtract(job, file, info, outDir, String(password || ''))).finally(() => archiveExtracted.delete(outDir));
+  extractChain = p.catch(() => {});
+  return p;
+}
+async function runExtract(job, file, info, outDir, pw) {
+  if (job.cancelled) { job.status = 'cancelled'; return; }
+  const name = path.basename(file);
+  let poll = null;
+  let created = false;
   try {
-    await fs.promises.mkdir(outDir, { recursive: true });
-    const pw = (password || '').toString();
-    const T = 6 * 60 * 60_000;
-    if (info.kind === 'rar') {
-      await run('unrar', ['x', '-o+', '-y', pw ? `-p${pw}` : '-p-', file, `${outDir}${path.sep}`], { timeout: T });
-    } else if (info.kind === '7z' || (pw && info.kind === 'zip')) {
-      const args = ['x', '-y', '-bso0', '-bsp0'];
-      if (pw) args.push(`-p${pw}`);
-      args.push(`-o${outDir}`, file);
-      await run('7z', args, { input: '', timeout: T });
-    } else {
-      await run('bsdtar', ['-xf', file, '-C', outDir], { timeout: T });
-    }
-    clearInterval(poll);
-    job.size = (await dirSize(outDir)) || total || job.done;
+    job.status = 'downloading';
+    job.current = 'Décompression…';
+    const total = await archiveTotalSize(file, pw);
+    job.size = total;
+    await fs.promises.mkdir(outDir); // échoue si le dossier est apparu entre-temps : jamais de mélange ni d'effacement
+    created = true;
+    let lastB = 0, lastT = Date.now();
+    poll = setInterval(async () => {
+      const b = await dirSize(outDir).catch(() => 0);
+      if (job.status !== 'downloading') return;
+      const now = Date.now();
+      if (now > lastT) job.speed = Math.max(0, Math.round(((b - lastB) * 1000) / (now - lastT)));
+      job.done = total ? Math.min(total - 1, b) : b;
+      lastB = b;
+      lastT = now;
+    }, 2000);
+    const timeout = 6 * 60 * 60_000;
+    if (info.kind === 'rar') await run('unrar', ['x', '-o+', '-y', pw ? `-p${pw}` : '-p-', file, `${outDir}${path.sep}`], { env: EXTRACT_ENV, timeout });
+    else if (info.kind === '7z' || pw) await run('7z', ['x', '-y', '-bso0', '-bsp0', ...(pw ? [`-p${pw}`] : []), `-o${outDir}`, file], { env: EXTRACT_ENV, timeout });
+    else await run('bsdtar', ['-xf', file, '-C', outDir], { env: EXTRACT_ENV, timeout });
+    job.size = (await dirSize(outDir)) || total;
     job.done = job.size;
     job.speed = 0;
     job.status = 'done';
     job.finishedAt = new Date().toISOString();
     console.log(`Extraction : ${name} → ${info.base}/`);
   } catch (e) {
-    clearInterval(poll);
     job.status = 'error';
-    job.error = `Extraction échouée : ${String((e && e.message) || e).slice(0, 180)}`;
-    await fs.promises.rm(outDir, { recursive: true, force: true }).catch(() => {});
-    console.log(`Extraction échouée : ${name} — ${(e && e.message) || e}`);
+    job.speed = 0;
+    job.error = `Extraction échouée : ${extractError(String((e && e.message) || e))}`;
+    if (created) await fs.promises.rm(outDir, { recursive: true, force: true }).catch(() => {});
+    console.log(`${job.error} — ${name}`);
+  } finally {
+    clearInterval(poll);
   }
-  return job;
 }
 async function extractManualDone() {
   const busy = downloads.some((d) => d.manual && !d.extract && ['queued', 'debrid', 'downloading'].includes(d.status));
@@ -5340,7 +5353,7 @@ async function extractManualDone() {
       for (const f of d.written || []) files.push(f);
     }
   }
-  for (const f of files) await startExtract(f).catch(() => {});
+  for (const f of files) if (archiveEntry(path.basename(f))) try { startExtract(f); } catch {}
 }
 async function runDownload(job) {
   if (!job.quiet) notify({ title: '⬇️ Téléchargement AllDebrid lancé', message: job.name || job.link.slice(0, 120), tags: ['arrow_down'], click: 'lumio://downloads' });
@@ -18588,7 +18601,7 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
         const { full } = safePath(b.root, rel);
         if (!archiveEntry(path.basename(full))) throw new HttpError(400, 'Choisis une archive : .7z, .7z.001 (1re partie), .rar ou .zip');
         if (!fs.existsSync(full)) throw new HttpError(404, 'Fichier introuvable');
-        startExtract(full, b.password).catch(() => {});
+        startExtract(full, b.password);
         return send(res, 201, { ok: true });
       }
       if (req.method === 'POST' && p === '/api/downloads') {

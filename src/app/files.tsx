@@ -192,14 +192,12 @@ export default function Files() {
         ? [
             {
               text: 'Extraire',
-              onPress: () =>
-                Alert.prompt(
-                  'Extraire',
-                  "Mot de passe de l'archive (laisse vide si aucun)",
-                  (pwd) => act(() => filesApi.extract(settings, root, path, e.name, pwd || ''), 'Extraction lancée — à suivre dans Téléchargements'),
-                  'plain-text',
-                  '',
-                ),
+              onPress: async () => {
+                const pwd = await prompt({ title: 'Extraire', message: 'Mot de passe de l’archive (laisse vide s’il n’y en a pas)', value: lastArchivePwd, ok: 'Extraire', exact: true });
+                if (pwd === null) return;
+                lastArchivePwd = pwd;
+                act(() => filesApi.extract(settings, root, path, e.name, pwd), 'Extraction lancée — à suivre dans Téléchargements');
+              },
             },
           ]
         : [];
@@ -494,6 +492,9 @@ export default function Files() {
 }
 
 const VIDEO = /\.(mkv|mp4|avi|mov|m4v|ts|webm)$/i;
+
+// Dernier mot de passe saisi, prérempli pour l'archive suivante (en mémoire seulement, oublié à la fermeture de l'appli)
+let lastArchivePwd = '';
 
 // Archive décompressable : .7z / .zip / .rar, ou la 1re partie d'un jeu de parties (.7z.001, .part1.rar)
 function isArchiveEntry(n: string) {

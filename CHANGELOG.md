@@ -5,7 +5,7 @@ Les nouveautés en préparation s'écrivent sous « À venir » : à la publicat
 automatiquement avec le numéro de version et la date, et sert de notes dans l'appli, dans FlareStore et sur la Release GitHub.
 
 ## À venir
-- Disques : le bouton « Extraire » accepte maintenant un mot de passe pour les archives chiffrées.
+- Disques : le bouton « Extraire » accepte un mot de passe (gardé pour l'archive suivante), sur iPhone et Android ; plusieurs extractions passent une par une et on peut réessayer après un mauvais mot de passe.
 
 - Téléchargements : les liens VikingFile (et autres hébergeurs qu'AllDebrid ne lit pas) passent maintenant par TorBox, et les magnets / fichiers .torrent peuvent aussi être débridés par TorBox quand AllDebrid échoue.
 - Téléchargements : quand tu colles plusieurs liens, ils se téléchargent un par un (file d'attente) au lieu de tous en même temps.
