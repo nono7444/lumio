@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.275.0';
+const VERSION = '3.276.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3129,11 +3129,12 @@ const frDebridError = (m) =>
   String(m || '')
     .replace(/This link is not available on the file hoster website/i, 'fichier supprimé ou indisponible chez l’hébergeur')
     .replace(/This host is not supported|Host unsupported|unsupported host/i, 'hébergeur non pris en charge')
+    .replace(/.*(?:password[ _-]?protected|PASS_PROTECTED|(?:wrong|invalid|incorrect|missing|requires?)[^.]*password|password[^.]*(?:required|wrong|invalid|incorrect|missing)).*/i, 'mot de passe du lien manquant ou incorrect')
     .replace(/Link is dead|link_dead|dead link/i, 'lien mort');
 
 /** AllDebrid : lien hébergeur → lien direct (attend les liens « différés »). */
 async function adUnlock(link, job) {
-  const d = await ad('/v4/link/unlock', { link });
+  const d = await ad('/v4/link/unlock', { link, password: (job && job.linkPassword) || undefined });
   if (d.link) return { url: d.link, name: d.filename, size: d.filesize };
   if (d.delayed) {
     for (let i = 0; i < 120 && !job.cancelled; i++) {
@@ -3148,7 +3149,7 @@ async function adUnlock(link, job) {
 
 /** TorBox (téléchargements web) : lien hébergeur → TorBox récupère le fichier → lien direct. */
 async function tbUnlock(link, job) {
-  const c = await tb('/webdl/createwebdownload', { method: 'POST', form: { link } });
+  const c = await tb('/webdl/createwebdownload', { method: 'POST', form: { link, ...(job && job.linkPassword ? { password: job.linkPassword } : {}) } });
   const id = c && (c.webdownload_id ?? c.id);
   if (!id) throw new Error('TorBox : lien refusé');
   // TorBox télécharge le fichier chez l'hébergeur avant de le servir (souvent quelques secondes, jusqu'à 15 min)
@@ -5687,6 +5688,7 @@ button:hover{background:#2C2C2E}button:disabled{opacity:.45;cursor:default}:focu
 <header><img src="/dl/lumio/icon.png" alt=""><h1>Téléchargements</h1><button id="out">Se déconnecter</button></header>
 <div class="cols"><section class="panel"><h2>Nouveau téléchargement</h2>
 <textarea id="links" aria-label="Liens" placeholder="Colle tes liens ici, un par ligne : magnet, VikingFile et autres hébergeurs, lien direct vers un fichier"></textarea>
+<input id="lpw" type="text" aria-label="Mot de passe des liens" placeholder="Mot de passe des liens, s’il y en a un" autocomplete="off" autocapitalize="none" spellcheck="false" style="margin-top:10px">
 <button id="drop" type="button">Glisse des fichiers .torrent ici, ou clique pour les choisir</button><input id="file" type="file" accept=".torrent" multiple hidden>
 <h3>Disque</h3><div id="disks" class="row"></div>
 <h3>Dossier</h3><div id="path" class="path"></div><div id="folders" class="row folders"></div>
@@ -5746,7 +5748,7 @@ function torrents(files){if(busy)return;if(!root)return say('Choisis d’abord u
  var n=0,errs=files.length>good.length?['Seuls les fichiers .torrent ont été envoyés.']:[],at={root:root,folder:folder,cache:cache};setBusy(true);
  good.reduce(function(q,f){return q.then(function(){return b64(f).then(function(d){return api('POST','/api/downloads/torrent',Object.assign({name:f.name,data:d},at))}).then(function(){n++},function(e){errs.push(f.name+' : '+e.message)})})},Promise.resolve()).then(function(){setBusy(false);done(n,errs)})}
 $('go').onclick=function(){var t=$('links').value.trim();if(!t)return say('Colle un lien, ou glisse un fichier .torrent.',true);if(!root)return say('Choisis d’abord un disque.',true);if(busy)return;setBusy(true);
- api('POST','/api/downloads',{link:t,root:root,folder:folder,cache:cache}).then(function(r){$('links').value=(r.failed||[]).map(function(x){return x.link}).join('\n');done(r.downloads.length,(r.failed||[]).map(function(x){return x.error}))}).catch(function(e){say(e.message,true)}).then(function(){setBusy(false)})};
+ api('POST','/api/downloads',{link:t,root:root,folder:folder,cache:cache,password:$('lpw').value||undefined}).then(function(r){$('links').value=(r.failed||[]).map(function(x){return x.link}).join('\n');$('lpw').value='';done(r.downloads.length,(r.failed||[]).map(function(x){return x.error}))}).catch(function(e){say(e.message,true)}).then(function(){setBusy(false)})};
 $('links').onkeydown=function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('go').click()}};
 $('direct').onclick=function(){cache=false;save();drawMode()};$('cache').onclick=function(){cache=true;save();drawMode()};
 $('drop').onclick=function(){$('file').click()};$('file').onchange=function(){if(this.files.length)torrents(this.files);this.value=''};
@@ -18931,6 +18933,8 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
           }
           const job = { id: crypto.randomBytes(5).toString('hex'), link, root: b.root, folder: b.folder || '', status: 'queued',
             name: '', size: 0, done: 0, speed: 0, token: user.token, createdAt: new Date().toISOString() };
+          // Mot de passe du lien (1fichier…) : gardé en mémoire le temps du téléchargement, jamais renvoyé dans la liste
+          if (b.password && /^https?:/i.test(link)) job.linkPassword = String(b.password).slice(0, 200);
           enqueueManual(job);
           created.push(publicJob(job));
         }
