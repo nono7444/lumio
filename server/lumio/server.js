@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.276.0';
+const VERSION = '3.277.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5657,6 +5657,16 @@ setInterval(() => directTick().catch(() => {}), 4000);
 
 // ——— Page web « Téléchargements » (/telecharger) : la même gestion que dans l'appli, depuis un ordinateur ———
 // Connexion avec un compte Jellyfin admin ; ensuite la page utilise les mêmes routes /api que l'appli (jeton admin vérifié partout).
+// Mots de passe favoris (liens et archives) : remplis par Norman, gardés sur le serveur, lisibles par un admin seulement
+const PWFAV_FILE = path.join(DATA_DIR, 'mots-de-passe-favoris.json');
+function pwFavs() {
+  try { const l = JSON.parse(fs.readFileSync(PWFAV_FILE, 'utf8')); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+function pwFavsSave(list) {
+  fs.writeFileSync(`${PWFAV_FILE}.tmp`, JSON.stringify(list), { mode: 0o600 });
+  fs.renameSync(`${PWFAV_FILE}.tmp`, PWFAV_FILE);
+  return list;
+}
 const PONT_PAGE = String.raw`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="apple-mobile-web-app-title" content="Lumio DL"><meta name="theme-color" content="#000000">
 <title>Lumio · Téléchargements</title><link rel="icon" href="/dl/lumio/icon.png"><link rel="apple-touch-icon" href="/dl/lumio/icon.png">
 <style>
@@ -5673,7 +5683,7 @@ button{font:inherit;font-weight:600;color:#fff;background:#1C1C1E;border:1px sol
 button:hover{background:#2C2C2E}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:2px solid #3D8BFF;outline-offset:2px}
 .go{width:100%;margin-top:18px;background:#fff;color:#000}.go:hover{background:#e5e5ea}
 .row{display:flex;flex-wrap:wrap;gap:8px}.row button{font-weight:500}.on{border-color:#3D8BFF!important;background:rgba(61,139,255,.16)!important}
-.side{display:grid;gap:20px}.x{display:flex;gap:8px;margin-top:10px}.path{display:flex;flex-wrap:wrap;gap:2px;align-items:center;margin-bottom:8px;color:#A1A1A6}.path button{background:none;padding:6px;min-height:32px;color:#5AA2FF}.path b{color:#fff;padding:6px;overflow-wrap:anywhere}
+.side{display:grid;gap:20px}.x{display:flex;gap:8px;margin-top:10px}.x input{flex:1;min-width:0}select{font:inherit;color:#fff;background:#2C2C2E;border:1px solid transparent;border-radius:12px;padding:0 10px;min-height:44px;width:104px;cursor:pointer}.path{display:flex;flex-wrap:wrap;gap:2px;align-items:center;margin-bottom:8px;color:#A1A1A6}.path button{background:none;padding:6px;min-height:32px;color:#5AA2FF}.path b{color:#fff;padding:6px;overflow-wrap:anywhere}
 .folders{max-height:190px;overflow:auto}.dim{color:#A1A1A6;font-size:13px;margin:8px 0 0}
 #drop{width:100%;margin-top:10px;border:1px dashed #48484A;background:none;color:#C7C7CC;font-weight:500;padding:18px}#drop.over{border-color:#3D8BFF;background:rgba(61,139,255,.16)}
 .job{padding:14px 0;border-bottom:1px solid #242426}.job:first-child{padding-top:0}.job:last-child{border:0}.top{display:flex;gap:10px;align-items:flex-start}.name{flex:1;font-weight:600;overflow-wrap:anywhere}.top button{padding:4px 10px;min-height:32px;font-size:13px;font-weight:500}
@@ -5688,7 +5698,7 @@ button:hover{background:#2C2C2E}button:disabled{opacity:.45;cursor:default}:focu
 <header><img src="/dl/lumio/icon.png" alt=""><h1>Téléchargements</h1><button id="out">Se déconnecter</button></header>
 <div class="cols"><section class="panel"><h2>Nouveau téléchargement</h2>
 <textarea id="links" aria-label="Liens" placeholder="Colle tes liens ici, un par ligne : magnet, VikingFile et autres hébergeurs, lien direct vers un fichier"></textarea>
-<input id="lpw" type="text" aria-label="Mot de passe des liens" placeholder="Mot de passe des liens, s’il y en a un" autocomplete="off" autocapitalize="none" spellcheck="false" style="margin-top:10px">
+<div id="lpwr" class="x"><input id="lpw" type="text" aria-label="Mot de passe des liens" placeholder="Mot de passe des liens, s’il y en a un" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
 <button id="drop" type="button">Glisse des fichiers .torrent ici, ou clique pour les choisir</button><input id="file" type="file" accept=".torrent" multiple hidden>
 <h3>Disque</h3><div id="disks" class="row"></div>
 <h3>Dossier</h3><div id="path" class="path"></div><div id="folders" class="row folders"></div>
@@ -5720,13 +5730,21 @@ function openFolder(){var me=++seq,p=$('path'),f=$('folders');p.textContent='';f
  var parts=folder?folder.split('/'):[];[root].concat(parts).forEach(function(n,i,a){if(i)p.append(el('span','','›'));if(i===a.length-1)p.append(el('b','',n));else{var b=el('button','',n);b.type='button';b.onclick=function(){folder=parts.slice(0,i).join('/');save();openFolder()};p.append(b)}});
  api('GET','/api/files?root='+encodeURIComponent(root)+'&path='+encodeURIComponent(folder)).then(function(r){if(me!==seq)return;drawArch(r.entries,{root:root,folder:folder});var d=r.entries.filter(function(e){return e.dir});if(!d.length)f.append(el('p','dim','Pas de sous-dossier : le fichier arrivera ici.'));
   d.forEach(function(e){var b=el('button','',e.name);b.type='button';b.onclick=function(){folder=folder?folder+'/'+e.name:e.name;save();openFolder()};f.append(b)})}).catch(function(e){if(me!==seq)return;if(folder){folder='';save();openFolder()}else f.append(el('p','bad',e.message))})}
+var favs=[];
+function favFill(sel){sel.textContent='';var o=function(p,v,t){var x=el('option','',t);x.value=v;p.append(x)};o(sel,'','Favoris');favs.forEach(function(f,i){o(sel,'u'+i,f)});
+ var g=el('optgroup');g.label='Gérer';o(g,'add','Ajouter celui de la case');favs.forEach(function(f,i){o(g,'d'+i,'Retirer « '+f+' »')});sel.append(g)}
+function favSet(r){favs=r.passwords||[];document.querySelectorAll('select.fav').forEach(favFill)}
+function favSelect(input,tell){var s=el('select','fav');s.setAttribute('aria-label','Mots de passe favoris');favFill(s);
+ s.onchange=function(){var v=s.value,pw=v==='add'?input.value:favs[Number(v.slice(1))];s.value='';if(!v)return;if(v[0]==='u'){input.value=pw;input.focus();return}
+  if(!pw)return tell('Écris d’abord le mot de passe dans la case.',true);
+  api(v==='add'?'POST':'DELETE','/api/downloads/passwords',{password:pw}).then(function(r){favSet(r);tell(v==='add'?'Ajouté aux favoris.':'Retiré des favoris.')}).catch(function(e){tell(e.message,true)})};return s}
 var ARCH=/([.]7z|[.]7z[.]0*1|[.]zip)$/i,lastPwd='';
 function isArch(n){var m=n.match(/[.]part([0-9]+)[.]rar$/i);return m?Number(m[1])===1:/[.]rar$/i.test(n)||ARCH.test(n)}
 function xsay(t,bad){$('xmsg').textContent=t;$('xmsg').className=bad?'bad':'ok'}
 function drawArch(entries,at){var box=$('arch');box.textContent='';$('where').textContent='Archives du dossier '+[at.root].concat(at.folder?at.folder.split('/'):[]).join(' › ');var l=entries.filter(function(e){return !e.dir&&isArch(e.name)});
  if(!l.length)return box.append(el('p','dim','Aucune archive ici. Choisis un autre dossier à gauche (.7z, .7z.001, .rar, .zip).'));
  l.forEach(function(e){var d=el('div','job'),t=el('div','top'),b=el('button','','Extraire'),f=el('form','x'),i=el('input'),g=el('button','','Lancer');b.type='button';f.hidden=true;i.type='text';i.placeholder='Mot de passe (vide s’il n’y en a pas)';i.setAttribute('aria-label','Mot de passe de '+e.name);i.autocomplete='off';i.spellcheck=false;i.setAttribute('autocapitalize','none');
-  t.append(el('div','name',e.name),b);f.append(i,g);d.append(t,el('div','dim',/[.]7z[.]0*1$|[.]part0*1[.]rar$/i.test(e.name)?'Archive en plusieurs parties':size(e.size)),f);box.append(d);
+  t.append(el('div','name',e.name),b);f.append(i,favSelect(i,xsay),g);d.append(t,el('div','dim',/[.]7z[.]0*1$|[.]part0*1[.]rar$/i.test(e.name)?'Archive en plusieurs parties':size(e.size)),f);box.append(d);
   b.onclick=function(){f.hidden=!f.hidden;if(!f.hidden){i.value=lastPwd;i.focus();i.select()}};
   f.onsubmit=function(v){v.preventDefault();g.disabled=true;api('POST','/api/files/extract',{root:at.root,folder:at.folder,file:e.name,password:i.value}).then(function(){lastPwd=i.value;f.hidden=true;xsay('Extraction lancée : '+e.name);load()}).catch(function(x){xsay(x.message,true)}).then(function(){g.disabled=false})}})}
 var LABEL={queued:'En attente',debrid:'Débridage en cours…',downloading:'Téléchargement',done:'Terminé',error:'Erreur',cancelled:'Annulé'};
@@ -5740,7 +5758,7 @@ function drawJobs(list){var box=$('jobs');
   d.querySelector('.dim').textContent=[j.root].concat(j.folder?j.folder.split('/'):[]).filter(Boolean).join(' › ')+(j.current&&j.status==='downloading'?' · '+j.current:'')})}
 var lastDone='';
 function load(){clearTimeout(timer);if(!token)return;var wait=5000;api('GET','/api/downloads').then(function(r){drawJobs(r.downloads);var dn=r.downloads.filter(function(j){return j.status==='done'}).map(function(j){return j.id}).join();if(lastDone&&dn!==lastDone.slice(1)&&$('arch').querySelector('form:not([hidden])')===null)openFolder();lastDone='.'+dn;if(r.downloads.some(function(j){return ['queued','debrid','downloading'].indexOf(j.status)>=0}))wait=1500}).catch(function(){}).then(function(){if(token){clearTimeout(timer);timer=setTimeout(load,document.hidden?15000:wait)}})}
-function start(){$('login').hidden=true;$('app').hidden=false;drawMode();api('GET','/api/files/disks').then(function(r){if(!r.disks.some(function(d){return d.name===root})){root=r.disks[0]?r.disks[0].name:null;folder=''}drawDisks(r.disks);openFolder()}).catch(function(e){say(e.message,true)});load()}
+function start(){$('login').hidden=true;$('app').hidden=false;drawMode();if(!$('lpwr').querySelector('select'))$('lpwr').append(favSelect($('lpw'),say));api('GET','/api/downloads/passwords').then(favSet).catch(function(){});api('GET','/api/files/disks').then(function(r){if(!r.disks.some(function(d){return d.name===root})){root=r.disks[0]?r.disks[0].name:null;folder=''}drawDisks(r.disks);openFolder()}).catch(function(e){say(e.message,true)});load()}
 function b64(file){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result).split(',')[1]||'')};r.onerror=function(){no(new Error('Fichier illisible'))};r.readAsDataURL(file)})}
 function setBusy(v){busy=v;$('go').disabled=v;$('drop').disabled=v;$('go').textContent=v?'Envoi…':'Télécharger'}
 function done(n,errs){say((n?n+(n>1?' téléchargements lancés':' téléchargement lancé'):'')+(errs.length?(n?'\n':'')+errs.join('\n'):''),errs.length>0);load()}
@@ -18905,6 +18923,17 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       }
       if (req.method === 'GET' && p === '/api/downloads') {
         return send(res, 200, { downloads: downloads.map(publicJob).reverse() });
+      }
+      if (p === '/api/downloads/passwords' && ['GET', 'POST', 'DELETE'].includes(req.method)) {
+        if (req.method === 'GET') return send(res, 200, { passwords: pwFavs() });
+        const pw = String((await readBody(req)).password || '');
+        if (!pw || pw.length > 200) throw new HttpError(400, 'Mot de passe vide ou trop long');
+        const list = pwFavs().filter((x) => x !== pw);
+        if (req.method === 'POST') {
+          if (list.length >= 30) throw new HttpError(400, '30 favoris maximum : retires-en un d’abord');
+          list.push(pw);
+        }
+        return send(res, 200, { passwords: pwFavsSave(list) });
       }
       if (req.method === 'POST' && p === '/api/files/extract') {
         const b = await readBody(req);
