@@ -3192,6 +3192,35 @@ async function directLink(link) {
     ctrl.abort();
   }
 }
+// Le hash utilisateur autorise aussi des suppressions. Ne jamais le renvoyer au navigateur.
+async function vikingFiles(input) {
+  let user = (process.env.VIKINGFILE_USER_HASH || '').trim();
+  if (!user) {
+    try { user = (await fs.promises.readFile(path.join(DATA_DIR, '.vikingfile-user'), 'utf8')).trim(); }
+    catch (e) { if (e.code !== 'ENOENT') throw new HttpError(500, 'Impossible de lire la configuration VikingFile.'); }
+  }
+  if (!user) throw new HttpError(400, 'Configure le hash VikingFile sur le serveur Lumio.');
+  const page = Number(input.page ?? 1);
+  const folder = String(input.path || '').trim();
+  if (!Number.isSafeInteger(page) || page < 1 || folder.length > 1024)
+    throw new HttpError(400, 'Page ou dossier incorrect.');
+  const body = new URLSearchParams({ user, page: String(page) });
+  if (folder) body.set('path', folder);
+  try {
+    const r = await fetch('https://vikingfile.com/api/list-files', {
+      method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(15000)
+    });
+    if (!r.ok) throw new Error();
+    const data = await r.json();
+    if (!Array.isArray(data.files) || data.error) throw new Error();
+    const files = data.files.filter(f => f && typeof f.hash === 'string' && /^[a-zA-Z0-9_-]+$/.test(f.hash) && f.hash !== user)
+      .map(f => ({ name: String(f.name || 'Fichier').replaceAll(user, '…'), size: Number(f.size) || 0, url: 'https://vikingfile.com/f/' + f.hash }));
+    return { files, page, more: Number(data.maxPages) > page };
+  } catch {
+    throw new HttpError(502, 'Liste VikingFile indisponible. Vérifie le hash du compte ou réessaie plus tard.');
+  }
+}
+
 const isVikingFile = (link) => /(^|\.)vikingfile\.com\.?$/i.test(linkHost(link));
 const downloadLabel = (link) => isVikingFile(link) ? 'VikingFile' : String(link || '').slice(0, 120);
 
@@ -5756,6 +5785,11 @@ button:hover{background:#2C2C2E}button:disabled{opacity:.45;cursor:default}:focu
 <div id="app" hidden>
 <header><img src="/dl/lumio/icon.png" alt=""><h1>Téléchargements</h1><button id="out">Se déconnecter</button></header>
 <div class="cols"><section class="panel"><h2>Nouveau téléchargement</h2>
+<details id="vfAccount" style="margin:12px 0"><summary style="cursor:pointer;color:#8dbbff">Mes fichiers VikingFile</summary>
+<p class="dim">Ouvre un fichier sur VikingFile avec ton compte connecté. Pour le télécharger sur Lumio, colle ici un lien direct utilisable sans session.</p>
+<form id="vfForm" class="row"><input id="vfPath" aria-label="Dossier VikingFile" placeholder="Dossier VikingFile (facultatif)" style="flex:1;min-width:0"><button>Afficher</button></form>
+<p id="vfMsg" role="status" class="dim"></p><div id="vfList" style="max-height:270px;overflow:auto"></div>
+<div class="row"><button id="vfPrev" type="button" hidden>Précédent</button><button id="vfNext" type="button" hidden>Suivant</button></div></details>
 <textarea id="links" aria-label="Liens" placeholder="Colle tes liens ici, un par ligne : magnet, VikingFile et autres hébergeurs, lien direct vers un fichier"></textarea>
 <div id="vikingHint" role="status" hidden style="margin-top:10px;padding:12px;border-radius:12px;background:#142339;color:#bedaff;line-height:1.45"><strong>VikingFile</strong><br><span id="vikingText"></span></div>
 <div id="lpwr" class="x"><input id="lpw" type="text" aria-label="Mot de passe des liens" placeholder="Mot de passe des liens, s’il y en a un" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
@@ -5779,10 +5813,31 @@ function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null
 function size(n){n=Number(n)||0;var u=['o','Ko','Mo','Go','To'],i=0;while(n>=1000&&i<4){n/=1000;i++}return n.toFixed(i>2&&n<100?1:0).replace('.',',')+' '+u[i]}
 function left(s){if(!isFinite(s)||s<=0)return '';if(s>604800)return 'durée inconnue';if(s<60)return Math.ceil(s)+' s restantes';if(s<3600)return Math.round(s/60)+' min restantes';return Math.floor(s/3600)+' h '+String(Math.floor(s%3600/60)).padStart(2,'0')+' restantes'}
 function say(t,bad){$('msg').textContent=t;$('msg').className=bad?'bad':'ok'}
-function logout(m){token=null;store.set(KEY,null);clearTimeout(timer);$('app').hidden=true;$('login').hidden=false;$('lmsg').textContent=m||'';$('u').focus()}
+function logout(m){clearViking();$('vfAccount').open=false;$('vfPath').value='';token=null;store.set(KEY,null);clearTimeout(timer);$('app').hidden=true;$('login').hidden=false;$('lmsg').textContent=m||'';$('u').focus()}
 function api(method,url,body){var asked=token;return fetch(url,{method:method,headers:Object.assign({'X-Jellyfin-Token':token||''},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){
  if(r.status===401&&asked===token){logout('Session terminée : reconnecte-toi.')}
  if(!r.ok)throw new Error(j.error||('Le serveur a répondu '+r.status));return j})},function(){throw new Error('Serveur Lumio injoignable')})}
+var vfSeq=0,vfPage=1,vfPath='';
+function clearViking(){
+ vfSeq++;$('vfList').replaceChildren();$('vfMsg').textContent='';$('vfNext').hidden=$('vfPrev').hidden=true
+}
+function listViking(page,dir){
+ clearViking();var id=vfSeq;$('vfMsg').textContent='Chargement…';
+ api('POST','/api/downloads/vikingfile/files',{page:page,path:dir}).then(function(r){
+  if(id!==vfSeq)return;
+  vfPage=r.page;vfPath=dir;
+  $('vfMsg').textContent=r.files.length?'Page '+vfPage+' · Ouvrir sur VikingFile':'Aucun fichier dans ce dossier.';
+  r.files.forEach(function(f){
+   var a=el('a','',f.name+' · '+size(f.size));a.href=f.url;a.target='_blank';a.rel='noopener noreferrer';
+   a.style.cssText='display:block;color:#8dbbff;padding:10px 0;overflow-wrap:anywhere';$('vfList').append(a)
+  });
+  $('vfPrev').hidden=vfPage<=1;$('vfNext').hidden=!r.more;
+ }).catch(function(e){if(id===vfSeq)$('vfMsg').textContent=e.message})
+}
+$('vfAccount').ontoggle=function(){if(this.open&&token)listViking(1,$('vfPath').value);else clearViking()};
+$('vfForm').onsubmit=function(e){e.preventDefault();listViking(1,$('vfPath').value)};
+$('vfNext').onclick=function(){listViking(vfPage+1,vfPath)};
+$('vfPrev').onclick=function(){listViking(vfPage-1,vfPath)};
 function showViking(){
  var links=$('links').value.trim().split(/\s+/),vf=links.filter(function(x){
   try{return /(^|\.)vikingfile\.com\.?$/i.test(new URL(x).hostname)}catch(e){return false}
@@ -19000,6 +19055,10 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
     // ——— Admin : disques et téléchargements AllDebrid ———
     if (p.startsWith('/api/files') || p.startsWith('/api/downloads') || p === '/api/alldebrid') {
       requireAdmin(user);
+      if (req.method === 'POST' && p === '/api/downloads/vikingfile/files') {
+        res.setHeader('Cache-Control', 'private, no-store');
+        return send(res, 200, await vikingFiles(await readBody(req, 4096)));
+      }
       if (req.method === 'GET' && p === '/api/alldebrid') {
         const out = { configured: Boolean(process.env.ALLDEBRID_KEY || config.alldebridKey), fromEnv: Boolean(process.env.ALLDEBRID_KEY), disks: disks().length };
         // ?check=1 : vérifie la clé et renvoie l'état du compte (premium, date de fin)

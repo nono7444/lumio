@@ -101,3 +101,31 @@ test('page /telecharger : détection, remise à zéro et mode réel', () => {
     assert.equal(elements.vikingHint.hidden, true);
   }
 });
+
+function account(fetch, hash='private-value') {
+  const ctx = { URLSearchParams, AbortSignal, path, process: { env: { VIKINGFILE_USER_HASH: hash } },
+    fs: { promises: { readFile: async () => '' } }, DATA_DIR: '/data', fetch,
+    HttpError: class extends Error { constructor(status, msg) { super(msg); this.status=status; } } };
+  require('node:vm').runInNewContext(section('async function vikingFiles(', 'const isVikingFile ='), ctx);
+  return ctx.vikingFiles;
+}
+test('compte VikingFile et pagination sans divulgation du hash', async () => {
+  const list = account(async (url, opts) => {
+    assert.equal(url, 'https://vikingfile.com/api/list-files');
+    assert.equal(opts.redirect,'error');
+    assert.equal(opts.body.get('user'),'private-value');
+    assert.equal(opts.body.get('page'),'2');
+    assert.equal(opts.body.get('path'),'Mes documents');
+    return Response.json({ maxPages: 3, files: [{ hash: 'abc', name: 'doc.pdf', user: 'private-value' }, { hash: '../test' }] });
+  });
+  const result = await list({ page: 2, path: 'Mes documents' });
+  assert.equal(result.more,true);
+  assert.equal(result.files.length,1);
+  assert.equal(result.files[0].url,'https://vikingfile.com/f/abc');
+  assert.ok(!JSON.stringify(result).includes('private-value'));
+});
+test('configuration absente et erreur distante', async () => {
+  await assert.rejects(account(null,'')({}), {status:400});
+  await assert.rejects(account(null)({page:-1}), {status:400});
+  await assert.rejects(account(async () => Response.json({error:'private-value'}))({}), e => e.status===502 && !e.message.includes('private-value'));
+});

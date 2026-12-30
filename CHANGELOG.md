@@ -6,7 +6,7 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
-- Téléchargements web — Sur `/telecharger`, Lumio reconnaît VikingFile et indique le service utilisé. Colle un lien direct VikingFile pour récupérer le fichier sans débrideur. Les pages de partage classiques restent compatibles avec les débrideurs configurés.
+- Téléchargements web — Sur `/telecharger`, consulte tes fichiers VikingFile par dossier et vois le service utilisé. Colle un lien direct VikingFile pour récupérer le fichier sans débrideur. Les pages de partage classiques restent compatibles avec les débrideurs configurés.
 
 - Page `lumio.wawanono.lol/telecharger` : chaque téléchargement indique par où il passe (torrent direct, cache AllDebrid, TorBox ou lien direct).
 
