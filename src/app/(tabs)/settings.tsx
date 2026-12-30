@@ -395,6 +395,9 @@ function SettingsScreen() {
             {isAdmin && !Platform.isTV && serverReq ? (
               <ListItem icon="phone-portrait-outline" label="Mise à jour iPhone" value="certificat" onPress={() => router.push("/ios-signing")} />
             ) : null}
+            {isAdmin && !Platform.isTV && serverReq ? (
+              <ListItem icon="shield-checkmark-outline" label="DNS PS5" value="état, journal" onPress={() => router.push("/dns-ps5")} />
+            ) : null}
           </ListGroup>
           {jf ? <ConnectTvButton /> : null}
 

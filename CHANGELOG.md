@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Profil → DNS PS5 (admin) : voir si le DNS est allumé, ce qu'il a bloqué ou laissé passer, et sa liste, tenue à jour toute seule. Une alerte arrive s'il s'arrête.
+
 - Sur ordinateur : page `lumio.wawanono.lol/telecharger` (compte admin) pour lancer des téléchargements sur les disques (magnets, .torrent, hébergeurs, liens directs) et extraire des archives. Une case permet de donner le mot de passe d'un lien protégé (1fichier…). Un menu « Favoris » garde les mots de passe que tu utilises souvent.
 - Téléchargements : les liens directs vers un fichier sont acceptés ; « Annuler » arrête vraiment une extraction.
 

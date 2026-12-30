@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.277.0';
+const VERSION = '3.278.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -14220,6 +14220,143 @@ async function autoHealthTick() {
 setTimeout(() => autoHealthTick().catch(() => {}), 90_000);
 setInterval(() => autoHealthTick().catch(() => {}), 15 * 60_000);
 
+// ——— DNS de la PS5 (conteneur « dns-ps5 », code dans dns-ps5.js) : état, journal et surveillance de la liste d'origine ———
+// Les deux conteneurs partagent le dossier DATA_DIR/dns-ps5 : le DNS y écrit etat.json, Lumio y pose éventuellement liste.txt.
+const DNS5_DIR = path.join(DATA_DIR, 'dns-ps5');
+const DNS5_SOURCE = process.env.DNS5_SOURCE || 'https://raw.githubusercontent.com/drakmor/nanoDNS/main/nanodns.ini.example';
+const DNS5_BASE = { block: ['*.playstation.com', '*.playstation.com.*', 'playstation.com', '*.playstation.net', '*.playstation.net.*', 'playstation.net', '*.psndl.net', 'psndl.net'],
+  allow: ['feature.api.playstation.com', '*.stun.playstation.net', 'stun.*.playstation.net', 'ena.net.playstation.net', 'post.net.playstation.net'] };
+const dns5Read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(DNS5_DIR, f), 'utf8')); } catch { return null; } };
+const dns5Write = (f, text) => { const to = path.join(DNS5_DIR, f); fs.writeFileSync(`${to}.tmp`, text); fs.renameSync(`${to}.tmp`, to); };
+/** Liste en service : celle posée par Lumio, sinon celle d'origine. */
+function dns5List(file = 'liste.txt') {
+  try {
+    const l = fs.readFileSync(path.join(DNS5_DIR, file), 'utf8').split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('#'));
+    return { block: l.filter((x) => x[0] !== '+'), allow: l.filter((x) => x[0] === '+').map((x) => x.slice(1)) };
+  } catch { return file === 'liste.txt' ? DNS5_BASE : null; }
+}
+/** Fichier NanoDNS → liste ; refuse tout ce qui est illisible, trop large, ou qui débloquerait les mises à jour. */
+function dns5Parse(text) {
+  let sec = '';
+  const out = { block: [], allow: [] };
+  for (const raw of String(text).split('\n')) {
+    const l = raw.replace(/[;#].*$/, '').trim().toLowerCase();
+    if (!l) continue;
+    const h = l.match(/^\[(.+)\]$/);
+    if (h) { sec = h[1].trim(); continue; }
+    if (sec !== 'overrides' && sec !== 'exceptions') continue;
+    const [mask, ip] = l.split('=').map((x) => x.trim());
+    if (!/^[a-z0-9*._-]{3,120}$/.test(mask)) throw new Error(`ligne non comprise : ${l.slice(0, 60)}`);
+    if (sec === 'exceptions') out.allow.push(mask);
+    else if (ip === '0.0.0.0') out.block.push(mask);
+    else throw new Error(`« ${mask} » est redirigé ailleurs au lieu d’être bloqué`);
+  }
+  out.block = [...new Set(out.block)];
+  out.allow = [...new Set(out.allow)];
+  if (!out.block.length || out.block.length + out.allow.length > 300) throw new Error('liste vide ou trop longue');
+  const rx = (m) => new RegExp(`^${m.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+  const hit = (n) => !out.allow.some((m) => rx(m).test(n)) && out.block.some((m) => rx(m).test(n));
+  if (!hit('ps5.update.playstation.net')) throw new Error('elle ne bloque plus les mises à jour de la console');
+  const wide = ['example.com', 'www.google.com', 'github.com', 'www.netflix.com', 'www.youtube.com'].find(hit);
+  if (wide) throw new Error(`elle bloquerait aussi ${wide}`);
+  return out;
+}
+const dns5Diff = (now, next) => ({
+  block: { added: next.block.filter((x) => !now.block.includes(x)), removed: now.block.filter((x) => !next.block.includes(x)) },
+  allow: { added: next.allow.filter((x) => !now.allow.includes(x)), removed: now.allow.filter((x) => !next.allow.includes(x)) },
+});
+const dns5Changed = (d) => d.block.added.length + d.block.removed.length + d.allow.added.length + d.allow.removed.length > 0;
+/** Regarde si NanoDNS a changé sa liste et la reprend toute seule si elle est saine ; sinon on garde l'ancienne. */
+async function dns5Check(manual = false) {
+  const before = dns5Read('source.json') || {};
+  const out = { at: Date.now(), okAt: before.okAt || null, changedAt: before.changedAt || null, change: before.change || null, list: before.list || null, error: null, skip: before.skip || null, told: before.told || null };
+  try {
+    const r = await fetch(DNS5_SOURCE, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Lumio' } });
+    if (!r.ok) throw new Error(r.status === 404 ? 'la liste a été déplacée ou supprimée chez NanoDNS' : `GitHub a répondu ${r.status}`);
+    out.list = dns5Parse((await r.text()).slice(0, 200000));
+    out.okAt = out.at;
+    out.told = null;
+  } catch (e) {
+    const net = /fetch failed|timeout|aborted|GitHub a répondu/i.test(e.message);
+    out.error = /fetch failed|timeout|aborted/i.test(e.message) ? 'GitHub ne répond pas' : e.message;
+    // Une panne de GitHub ne vaut pas une alerte ; une liste refusée, si (une seule fois)
+    if (!net && out.told !== out.error) {
+      out.told = out.error;
+      notify({ title: 'DNS PS5 : nouvelle liste refusée', message: `${out.error}. L’ancienne liste reste en place, rien n’est cassé.`.slice(0, 300), tags: ['warning'] }).catch(() => {});
+    }
+  }
+  const diff = out.error ? null : dns5Diff(dns5List(), out.list);
+  const key = out.error ? null : dns5Key(out.list);
+  // Liste que Norman a annulée : pas remise toute seule, seulement s'il relance lui-même la vérification
+  if (diff && dns5Changed(diff) && (manual || out.skip !== key)) {
+    const was = dns5View().status;
+    dns5Apply(out.list);
+    Object.assign(out, { changedAt: out.at, change: diff, skip: null });
+    notify({ title: 'DNS PS5 : liste mise à jour', message: `NanoDNS a changé sa liste : ${diff.block.added.length + diff.allow.added.length} ajout(s), ${diff.block.removed.length + diff.allow.removed.length} retrait(s).`, tags: ['information_source'] }).catch(() => {});
+    if (was === 'on') setTimeout(() => dns5Safety(key), DNS5_WAIT);
+  }
+  dns5Write('source.json', JSON.stringify(out));
+}
+const DNS5_WAIT = Number(process.env.DNS5_WAIT || 150e3);
+const dns5Key = (l) => JSON.stringify([[...l.block].sort(), [...l.allow].sort()]);
+/** Après une mise à jour de la liste : si le DNS ne répond plus correctement, retour à l'ancienne. */
+function dns5Safety(key) {
+  const st = dns5View().status;
+  if (st === 'on' || st === 'off' || dns5Key(dns5List()) !== key) return;
+  if (dns5Revert()) notify({ title: 'DNS PS5 : retour à l’ancienne liste', message: 'La nouvelle posait problème.', tags: ['warning'] }).catch(() => {});
+}
+function dns5Revert() {
+  const old = dns5List('liste-avant.txt');
+  if (!old) return false;
+  const src = dns5Read('source.json') || {};
+  const cur = dns5List();
+  dns5Apply(old);
+  // On retient la liste annulée pour ne pas la remettre le lendemain
+  dns5Write('source.json', JSON.stringify({ ...src, skip: src.list && dns5Key(src.list) === dns5Key(cur) ? dns5Key(cur) : null, changedAt: Date.now(), change: dns5Diff(cur, old) }));
+  return true;
+}
+function dns5Apply(list) {
+  const now = dns5List();
+  dns5Write('liste-avant.txt', [...now.block, ...now.allow.map((x) => `+${x}`)].join('\n') + '\n');
+  dns5Write('liste.txt', [...list.block, ...list.allow.map((x) => `+${x}`)].join('\n') + '\n');
+}
+function dns5View() {
+  const e = dns5Read('etat.json');
+  const src = dns5Read('source.json');
+  const list = dns5List();
+  const fresh = !!e && Date.now() - e.at < 45e3;
+  const status = !e ? 'absent' : !fresh ? 'off' : e.test && !e.test.block ? 'problem' : e.test && !e.test.internet ? 'offline' : 'on';
+  const diff = src && src.list ? dns5Diff(list, src.list) : null;
+  return {
+    status, ip: '192.168.1.72', at: e ? e.at : null, started: e ? e.started : null, testAt: e && e.test ? e.test.at : null, lastClient: (e && e.lastClient) || null,
+    days: (e && e.days) || {}, log: ((e && e.log) || []).slice(0, 300), list,
+    source: { at: src ? src.at : null, okAt: src ? src.okAt : null, error: src ? src.error : null, changedAt: (src && src.changedAt) || null, change: (src && src.change) || null, waiting: !!diff && dns5Changed(diff) },
+    canRevert: !!dns5List('liste-avant.txt'),
+  };
+}
+let dns5Down = 0;
+let dns5Told = false;
+function dns5Watch() {
+  const v = dns5View();
+  if (v.status === 'absent') return;
+  if (v.status === 'on') {
+    if (dns5Told) notify({ title: 'DNS PS5 : de nouveau allumé', message: 'Les mises à jour de la console sont bien bloquées.', tags: ['white_check_mark'] }).catch(() => {});
+    dns5Down = 0;
+    dns5Told = false;
+    return;
+  }
+  dns5Down++;
+  if (dns5Down < 4 || dns5Told) return; // 4 minutes de suite : pas d'alerte pour un simple redémarrage
+  dns5Told = true;
+  const why = { off: 'Il est éteint : la PS5 n’a plus Internet par ce DNS.', problem: 'Il ne bloque plus les mises à jour : évite d’allumer la PS5.', offline: 'Il bloque bien, mais n’arrive plus à joindre Internet.' }[v.status];
+  notify({ title: '⚠️ DNS PS5', message: why, tags: ['warning'] }).catch(() => {});
+}
+if (!fs.existsSync(path.join(DNS5_DIR, 'etat.json'))) console.log('DNS PS5 : pas encore d’état partagé');
+setInterval(() => { try { dns5Watch(); } catch {} }, 60e3);
+const dns5Due = () => { const s = dns5Read('source.json'); if (dns5Read('etat.json') && (!s || Date.now() - s.at > 24 * 3600e3)) dns5Check().catch((e) => console.log(`DNS PS5 : ${e.message}`)); };
+setTimeout(dns5Due, 60e3);
+setInterval(dns5Due, 3600e3);
+
 /** Onglet Seed de Lumio Auto : tout ce que le serveur fait tout seul pour le ratio (aucun réglage, aucun bouton). */
 function autoSeedView() {
   const g0 = autoGuard();
@@ -19047,6 +19184,19 @@ a.b{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#fff;
       return send(res, 200, await watchNow(user, { ...(await readBody(req)), _base: host ? `${proto}://${host}` : null }));
     }
     if (req.method === 'POST' && p === '/api/watch/progress') return send(res, 200, watchProgress(user, await readBody(req)));
+    // DNS de la PS5 : état, journal, liste
+    if (p === '/api/dns-ps5' || p.startsWith('/api/dns-ps5/')) {
+      if (!user.admin) return send(res, 403, { error: 'Réservé à l’admin' });
+      if (req.method === 'GET' && p === '/api/dns-ps5') return send(res, 200, dns5View());
+      if (req.method !== 'POST') return send(res, 405, { error: 'Méthode non prise en charge' });
+      if (!dns5Read('etat.json')) return send(res, 409, { error: 'Le DNS n’a pas encore donné son état' });
+      if (p === '/api/dns-ps5/check') { await dns5Check(true); return send(res, 200, dns5View()); }
+      if (p === '/api/dns-ps5/revert') {
+        if (!dns5Revert()) return send(res, 409, { error: 'Aucune liste précédente' });
+        return send(res, 200, dns5View());
+      }
+      return send(res, 404, { error: 'Introuvable' });
+    }
     // Erreurs Lumio : les applis envoient, l'admin consulte, marque comme réglé ou vide
     if (req.method === 'POST' && p === '/api/errors') return send(res, 200, errorReport(user, (await readBody(req)) || {}));
     if (p === '/api/errors' || p.startsWith('/api/errors/')) {
