@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Téléchargements web — Colle un lien direct VikingFile pour récupérer le fichier sans débrideur. Les pages de partage classiques restent compatibles avec les débrideurs configurés.
+
 - Page `lumio.wawanono.lol/telecharger` : chaque téléchargement indique par où il passe (torrent direct, cache AllDebrid, TorBox ou lien direct).
 
 ## 1.0.316 — 30 décembre 2026

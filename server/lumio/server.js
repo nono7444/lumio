@@ -3192,7 +3192,61 @@ async function directLink(link) {
     ctrl.abort();
   }
 }
+const isVikingFile = (link) => /(^|\.)vikingfile\.com\.?$/i.test(linkHost(link));
+const downloadLabel = (link) => isVikingFile(link) ? 'VikingFile' : link.slice(0, 120);
+
+// Un lien direct peut être signé et à usage unique. Conserver le flux dès le premier GET.
+async function openVikingFile(link, job) {
+  let url = new URL(link);
+  const share = /^(www\.)?vikingfile\.com$/i.test(url.hostname) && /^\/f\/[a-z0-9_-]+\/?$/i.test(url.pathname)
+    && !url.search && !url.hash && !url.username && !url.password && !url.port;
+  const ctrl = new AbortController();
+  job.abort = () => ctrl.abort();
+  const timer = setTimeout(job.abort, 20000);
+  let opened = false;
+  try {
+    for (let hop = 0; hop <= 5; hop++) {
+      if (url.protocol !== 'https:' || url.port || url.username || url.password || !isVikingFile(url))
+        throw new Error('VikingFile refuse ce lien ou cette redirection. Utilise un lien HTTPS VikingFile.');
+      const r = await fetch(url, { signal: ctrl.signal, redirect: 'manual' });
+      if ([301, 302, 303, 307, 308].includes(r.status) && r.headers.has('location')) {
+        await r.body?.cancel();
+        url = new URL(r.headers.get('location'), url);
+        continue;
+      }
+      const type = r.headers.get('content-type') || '';
+      const disp = r.headers.get('content-disposition') || '';
+      const size = Number(r.headers.get('content-length')) || 0;
+      if (r.status !== 200 || !r.body || /html|json|xml/i.test(type) ||
+          (!/attachment/i.test(disp) && (!type || /^text\//i.test(type))) ||
+          (r.headers.has('content-length') && !size)) {
+        if (share) return null;
+        throw new Error('VikingFile ne renvoie pas de fichier. Copie un nouveau lien de téléchargement direct.');
+      }
+      const filename = disp.match(/filename\*\s*=\s*UTF-8'[^']*'([^;]+)/i)?.[1]
+        || disp.match(/filename\s*=\s*"?([^";]+)/i)?.[1];
+      const leaf = url.pathname.split('/').pop();
+      let name = filename || (/\.\w{1,8}$/.test(leaf) ? leaf : 'fichier-vikingfile');
+      try { name = decodeURIComponent(name); } catch {}
+      name = path.basename(name.replace(/\\/g, '/')).replace(/[\x00-\x1f\x7f]/g, '').trim();
+      if (!name || /^\.+$/.test(name)) name = 'fichier-vikingfile';
+      job.src = 'lien';
+      opened = true;
+      return { name, size, response: r };
+    }
+    throw new Error('VikingFile a renvoyé trop de redirections.');
+  } finally {
+    clearTimeout(timer);
+    if (!opened) ctrl.abort();
+  }
+}
+
 async function unlockLink(link, job) {
+  if (job.manual && isVikingFile(link)) {
+    const file = await openVikingFile(link, job);
+    if (file) return file;
+    if (job.cancelled) throw new Error('Téléchargement annulé');
+  }
   const host = linkHost(link);
   const errs = [];
   const tries = [];
@@ -3215,10 +3269,11 @@ async function unlockLink(link, job) {
     }
   }
   // Lien direct vers un fichier (pas une page web) : pris tel quel
-  if (job.manual && !job.cancelled && /^https?:\/\//i.test(link)) {
+  if (job.manual && !job.cancelled && !tbFirst && /^https?:\/\//i.test(link)) {
     const r = await directLink(link).catch(() => null);
     if (r) { job.src = 'lien'; return r; }
   }
+  if (tbFirst && job.manual) throw new HttpError(502, [...errs, 'VikingFile affiche une page. Colle le lien direct du fichier.'].join(' · '));
   if (!tries.length) throw new HttpError(400, 'Aucun service de débridage configuré (AllDebrid ou TorBox)');
   throw new HttpError(502, `${errs.join(' · ')}${host ? ` (hébergeur : ${host})` : ''}`);
 }
@@ -5213,23 +5268,23 @@ function fileNameFromUrl(u) {
 
 const downloads = [];
 
-async function downloadTo(url, dest, job) {
+async function downloadTo(url, dest, job, response) {
   await fs.promises.mkdir(path.dirname(dest), { recursive: true });
   const part = `${dest}.part`;
-  const ctrl = new AbortController();
-  job.abort = () => ctrl.abort();
-  const r = await fetch(url, { signal: ctrl.signal });
+  let r = response;
+  if (!r) {
+    const ctrl = new AbortController();
+    job.abort = () => ctrl.abort();
+    r = await fetch(url, { signal: ctrl.signal });
+  }
   if (!r.ok || !r.body) throw new Error(`Téléchargement : HTTP ${r.status}`);
   if (!job.size) job.size = Number(r.headers.get('content-length')) || 0;
-  const out = fs.createWriteStream(part);
+  const start = job.done;
   let last = Date.now();
   let lastBytes = job.done;
-  const reader = r.body.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!out.write(Buffer.from(value))) await new Promise((res) => out.once('drain', res));
+  await require('node:stream/promises').pipeline(r.body, async function* (source) {
+    for await (const value of source) {
+      yield value;
       job.done += value.length;
       const now = Date.now();
       if (now - last > 1000) {
@@ -5238,9 +5293,10 @@ async function downloadTo(url, dest, job) {
         lastBytes = job.done;
       }
     }
-  } finally {
-    await new Promise((res) => out.end(res));
-  }
+  }, fs.createWriteStream(part));
+  const expected = Number(r.headers.get('content-length'));
+  if (response && expected && !r.headers.has('content-encoding') && job.done - start !== expected)
+    throw new Error('Fichier VikingFile incomplet. Relance le téléchargement.');
   await fs.promises.rename(part, dest);
 }
 
@@ -5386,7 +5442,7 @@ async function extractManualDone() {
   for (const f of files) if (archiveEntry(path.basename(f))) try { startExtract(f); } catch {}
 }
 async function runDownload(job) {
-  if (!job.quiet) notify({ title: '⬇️ Téléchargement AllDebrid lancé', message: job.name || job.link.slice(0, 120), tags: ['arrow_down'], click: 'lumio://downloads' });
+  if (!job.quiet) notify({ title: '⬇️ Téléchargement lancé', message: job.name || downloadLabel(job.link), tags: ['arrow_down'], click: 'lumio://downloads' });
   try {
     const { full } = safePath(job.root, job.folder);
     let files;
@@ -5466,7 +5522,7 @@ async function runDownload(job) {
         for (let n = 2; taken(rel); n++) rel = path.join(dir, `${name} (${n})${ext}`);
       }
       job.current = path.basename(rel);
-      await downloadTo(u.url, path.join(full, rel), job);
+      await downloadTo(u.url, path.join(full, rel), job, u.response);
       (job.written = job.written || []).push(path.join(full, rel));
     }
     if (job.cancelled) {
@@ -5481,6 +5537,8 @@ async function runDownload(job) {
   } catch (e) {
     job.status = job.cancelled ? 'cancelled' : 'error';
     job.error = String((e && e.message) || e);
+  } finally {
+    if (job.manual && isVikingFile(job.link)) job.abort?.();
   }
 }
 
@@ -5817,7 +5875,7 @@ async function pontRoutes(req, res, url) {
 /** Par où passe un téléchargement : direct (qBittorrent + VPN), alldebrid, torbox, lien (fichier pris tel quel) ; null si pas encore connu. */
 const jobSource = (j) => j.direct ? 'direct' : j.extract || !j.link ? null : j.src || (/^adid:/.test(j.link) ? 'alldebrid' : /^tbid:/.test(j.link) ? 'torbox' : null);
 const publicJob = (j) => ({
-  id: j.id, name: j.name, link: j.link.slice(0, 120), root: j.root, folder: j.folder, status: j.status,
+  id: j.id, name: j.name, link: downloadLabel(j.link), root: j.root, folder: j.folder, status: j.status,
   size: j.size || 0, done: j.done || 0, speed: j.speed || 0, current: j.current, error: j.error,
   createdAt: j.createdAt, finishedAt: j.finishedAt, by: j.by, source: jobSource(j), torrent: /^(magnet:|adid:|tbid:|qbit:|[a-f0-9]{40}$)/i.test(j.link || ''),
 });
