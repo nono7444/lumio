@@ -83,3 +83,21 @@ test('annulation', async t => {
   await task;
   assert.equal(j.status, 'cancelled');
 });
+
+test('page /telecharger : détection, remise à zéro et mode réel', () => {
+  const elements = { links: { value: '', addEventListener(event, fn) { this.input = fn; } }, vikingHint: {}, vikingText: {} };
+  const ctx = { URL, $: id => elements[id] };
+  const vm = require('node:vm');
+  new vm.Script(section('var $=function(i)', '})();'));
+  vm.runInNewContext(section('function showViking()', 'function drawMode()') + '\n' + src.match(/^function via\(j\).*$/m)[0], ctx);
+  elements.links.value = signed;
+  elements.links.input();
+  assert.equal(elements.vikingHint.hidden, false);
+  assert.equal(ctx.via({vikingFile:true, source:'lien'}), 'VikingFile · Direct');
+  assert.equal(ctx.via({vikingFile:true, source:'torbox'}), 'TorBox');
+  for (const link of ['', 'https://vikingfile.com.example.org/f/a', 'magnet:?xt=test']) {
+    elements.links.value = link;
+    elements.links.input();
+    assert.equal(elements.vikingHint.hidden, true);
+  }
+});

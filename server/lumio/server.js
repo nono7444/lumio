@@ -3193,7 +3193,7 @@ async function directLink(link) {
   }
 }
 const isVikingFile = (link) => /(^|\.)vikingfile\.com\.?$/i.test(linkHost(link));
-const downloadLabel = (link) => isVikingFile(link) ? 'VikingFile' : link.slice(0, 120);
+const downloadLabel = (link) => isVikingFile(link) ? 'VikingFile' : String(link || '').slice(0, 120);
 
 // Un lien direct peut être signé et à usage unique. Conserver le flux dès le premier GET.
 async function openVikingFile(link, job) {
@@ -5757,6 +5757,7 @@ button:hover{background:#2C2C2E}button:disabled{opacity:.45;cursor:default}:focu
 <header><img src="/dl/lumio/icon.png" alt=""><h1>Téléchargements</h1><button id="out">Se déconnecter</button></header>
 <div class="cols"><section class="panel"><h2>Nouveau téléchargement</h2>
 <textarea id="links" aria-label="Liens" placeholder="Colle tes liens ici, un par ligne : magnet, VikingFile et autres hébergeurs, lien direct vers un fichier"></textarea>
+<div id="vikingHint" role="status" hidden style="margin-top:10px;padding:12px;border-radius:12px;background:#142339;color:#bedaff;line-height:1.45"><strong>VikingFile</strong><br><span id="vikingText"></span></div>
 <div id="lpwr" class="x"><input id="lpw" type="text" aria-label="Mot de passe des liens" placeholder="Mot de passe des liens, s’il y en a un" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
 <button id="drop" type="button">Glisse des fichiers .torrent ici, ou clique pour les choisir</button><input id="file" type="file" accept=".torrent" multiple hidden>
 <h3>Disque</h3><div id="disks" class="row"></div>
@@ -5782,6 +5783,15 @@ function logout(m){token=null;store.set(KEY,null);clearTimeout(timer);$('app').h
 function api(method,url,body){var asked=token;return fetch(url,{method:method,headers:Object.assign({'X-Jellyfin-Token':token||''},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){
  if(r.status===401&&asked===token){logout('Session terminée : reconnecte-toi.')}
  if(!r.ok)throw new Error(j.error||('Le serveur a répondu '+r.status));return j})},function(){throw new Error('Serveur Lumio injoignable')})}
+function showViking(){
+ var links=$('links').value.trim().split(/\s+/),vf=links.filter(function(x){
+  try{return /(^|\.)vikingfile\.com\.?$/i.test(new URL(x).hostname)}catch(e){return false}
+ });
+ $('vikingHint').hidden=!vf.length;
+ $('vikingText').textContent=!vf.length?'':vf.some(function(x){return !/^https:\/\//i.test(x)})?'Utilise un lien HTTPS VikingFile.':
+  'Lumio essaie le téléchargement direct depuis le serveur, sans passer par qBittorrent. Seules les pages de partage classiques peuvent ensuite passer par TorBox ou AllDebrid. Les boutons torrent ne changent rien pour VikingFile.';
+}
+$('links').addEventListener('input',showViking);
 function drawMode(){$('direct').className=cache?'':'on';$('cache').className=cache?'on':'';$('direct').setAttribute('aria-pressed',!cache);$('cache').setAttribute('aria-pressed',cache);$('mode').textContent=cache?'Passe par AllDebrid (puis TorBox) : rapide si le fichier est déjà en cache.':'Passe par qBittorrent, derrière le VPN, sans AllDebrid.'}
 function drawDisks(list){$('disks').textContent='';if(!list.length){$('disks').append(el('p','dim','Aucun disque trouvé sur le serveur.'));return}
  list.forEach(function(d){var b=el('button',d.name===root?'on':'',d.name+' · '+(d.free==null?'indisponible':size(d.free)+' libres'));b.type='button';b.onclick=function(){root=d.name;folder='';save();drawDisks(list);openFolder()};$('disks').append(b)})}
@@ -5807,7 +5817,7 @@ function drawArch(entries,at){var box=$('arch');box.textContent='';$('where').te
   b.onclick=function(){f.hidden=!f.hidden;if(!f.hidden){i.value=lastPwd;i.focus();i.select()}};
   f.onsubmit=function(v){v.preventDefault();g.disabled=true;api('POST','/api/files/extract',{root:at.root,folder:at.folder,file:e.name,password:i.value}).then(function(){lastPwd=i.value;f.hidden=true;xsay('Extraction lancée : '+e.name);load()}).catch(function(x){xsay(x.message,true)}).then(function(){g.disabled=false})}})}
 var LABEL={queued:'En attente',debrid:'Débridage en cours…',downloading:'Téléchargement',done:'Terminé',error:'Erreur',cancelled:'Annulé'};
-function via(j){var n={alldebrid:'AllDebrid',torbox:'TorBox'}[j.source];return j.source==='direct'?'Torrent direct · VPN':j.source==='lien'?'Lien direct':n?(j.torrent?'Cache '+n:n):''}
+function via(j){if(j.vikingFile&&j.source==='lien')return 'VikingFile · Direct';var n={alldebrid:'AllDebrid',torbox:'TorBox'}[j.source];return j.source==='direct'?'Torrent direct · VPN':j.source==='lien'?'Lien direct':n?(j.torrent?'Cache '+n:n):''}
 function drawJobs(list){var box=$('jobs');
  var ids=list.map(function(j){return j.id}).join();if(box.dataset.ids!==ids){box.textContent='';box.dataset.ids=ids;if(!list.length)box.append(el('p','dim','Aucun téléchargement pour l’instant.'));
   list.forEach(function(j){var d=el('div','job'),t=el('div','top');d.id='j'+j.id;t.append(el('div','name'));var b=el('button');b.type='button';b.onclick=function(){b.disabled=true;api('DELETE','/api/downloads/'+j.id).catch(function(e){say(e.message,true)}).then(function(){b.disabled=false;load()})};t.append(b);var bar=el('div','bar');bar.append(el('i'));d.append(t,bar,el('div','info'),el('div','dim'),el('span','src'));box.append(d)})}
@@ -5818,7 +5828,7 @@ function drawJobs(list){var box=$('jobs');
   d.querySelector('.dim').textContent=[j.root].concat(j.folder?j.folder.split('/'):[]).filter(Boolean).join(' › ')+(j.current&&j.status==='downloading'?' · '+j.current:'')})}
 var lastDone='';
 function load(){clearTimeout(timer);if(!token)return;var wait=5000;api('GET','/api/downloads').then(function(r){drawJobs(r.downloads);var dn=r.downloads.filter(function(j){return j.status==='done'}).map(function(j){return j.id}).join();if(lastDone&&dn!==lastDone.slice(1)&&$('arch').querySelector('form:not([hidden])')===null)openFolder();lastDone='.'+dn;if(r.downloads.some(function(j){return ['queued','debrid','downloading'].indexOf(j.status)>=0}))wait=1500}).catch(function(){}).then(function(){if(token){clearTimeout(timer);timer=setTimeout(load,document.hidden?15000:wait)}})}
-function start(){$('login').hidden=true;$('app').hidden=false;drawMode();if(!$('lpwr').querySelector('select'))$('lpwr').append(favSelect($('lpw'),say));api('GET','/api/downloads/passwords').then(favSet).catch(function(){});api('GET','/api/files/disks').then(function(r){if(!r.disks.some(function(d){return d.name===root})){root=r.disks[0]?r.disks[0].name:null;folder=''}drawDisks(r.disks);openFolder()}).catch(function(e){say(e.message,true)});load()}
+function start(){showViking();$('login').hidden=true;$('app').hidden=false;drawMode();if(!$('lpwr').querySelector('select'))$('lpwr').append(favSelect($('lpw'),say));api('GET','/api/downloads/passwords').then(favSet).catch(function(){});api('GET','/api/files/disks').then(function(r){if(!r.disks.some(function(d){return d.name===root})){root=r.disks[0]?r.disks[0].name:null;folder=''}drawDisks(r.disks);openFolder()}).catch(function(e){say(e.message,true)});load()}
 function b64(file){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result).split(',')[1]||'')};r.onerror=function(){no(new Error('Fichier illisible'))};r.readAsDataURL(file)})}
 function setBusy(v){busy=v;$('go').disabled=v;$('drop').disabled=v;$('go').textContent=v?'Envoi…':'Télécharger'}
 function done(n,errs){say((n?n+(n>1?' téléchargements lancés':' téléchargement lancé'):'')+(errs.length?(n?'\n':'')+errs.join('\n'):''),errs.length>0);load()}
@@ -5826,7 +5836,7 @@ function torrents(files){if(busy)return;if(!root)return say('Choisis d’abord u
  var n=0,errs=files.length>good.length?['Seuls les fichiers .torrent ont été envoyés.']:[],at={root:root,folder:folder,cache:cache};setBusy(true);
  good.reduce(function(q,f){return q.then(function(){return b64(f).then(function(d){return api('POST','/api/downloads/torrent',Object.assign({name:f.name,data:d},at))}).then(function(){n++},function(e){errs.push(f.name+' : '+e.message)})})},Promise.resolve()).then(function(){setBusy(false);done(n,errs)})}
 $('go').onclick=function(){var t=$('links').value.trim();if(!t)return say('Colle un lien, ou glisse un fichier .torrent.',true);if(!root)return say('Choisis d’abord un disque.',true);if(busy)return;setBusy(true);
- api('POST','/api/downloads',{link:t,root:root,folder:folder,cache:cache,password:$('lpw').value||undefined}).then(function(r){$('links').value=(r.failed||[]).map(function(x){return x.link}).join('\n');$('lpw').value='';done(r.downloads.length,(r.failed||[]).map(function(x){return x.error}))}).catch(function(e){say(e.message,true)}).then(function(){setBusy(false)})};
+ api('POST','/api/downloads',{link:t,root:root,folder:folder,cache:cache,password:$('lpw').value||undefined}).then(function(r){$('links').value=(r.failed||[]).map(function(x){return x.link}).join('\n');$('lpw').value='';showViking();done(r.downloads.length,(r.failed||[]).map(function(x){return x.error}))}).catch(function(e){say(e.message,true)}).then(function(){setBusy(false)})};
 $('links').onkeydown=function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('go').click()}};
 $('direct').onclick=function(){cache=false;save();drawMode()};$('cache').onclick=function(){cache=true;save();drawMode()};
 $('drop').onclick=function(){$('file').click()};$('file').onchange=function(){if(this.files.length)torrents(this.files);this.value=''};
@@ -5877,7 +5887,7 @@ const jobSource = (j) => j.direct ? 'direct' : j.extract || !j.link ? null : j.s
 const publicJob = (j) => ({
   id: j.id, name: j.name, link: downloadLabel(j.link), root: j.root, folder: j.folder, status: j.status,
   size: j.size || 0, done: j.done || 0, speed: j.speed || 0, current: j.current, error: j.error,
-  createdAt: j.createdAt, finishedAt: j.finishedAt, by: j.by, source: jobSource(j), torrent: /^(magnet:|adid:|tbid:|qbit:|[a-f0-9]{40}$)/i.test(j.link || ''),
+  createdAt: j.createdAt, finishedAt: j.finishedAt, by: j.by, vikingFile: isVikingFile(j.link), source: jobSource(j), torrent: /^(magnet:|adid:|tbid:|qbit:|[a-f0-9]{40}$)/i.test(j.link || ''),
 });
 
 // ——— Book : livres, BD, mangas et livres audio (C411, Tr4ker, Wawacity) → AllDebrid → disque, puis lecture dans l'appli ———
