@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Page `lumio.wawanono.lol/telecharger` : chaque téléchargement indique par où il passe (torrent direct, cache AllDebrid, TorBox ou lien direct).
+
 ## 1.0.316 — 30 décembre 2026
 
 - Profil → DNS PS5 (admin) : voir si le DNS est allumé, ce qu'il a bloqué ou laissé passer, et sa liste, tenue à jour toute seule. Une alerte arrive s'il s'arrête.

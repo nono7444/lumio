@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.279.0';
+const VERSION = '3.280.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -3203,6 +3203,7 @@ async function unlockLink(link, job) {
   if (tbFirst) { addTb(); addAd(); } else { addAd(); addTb(); }
   for (const [name, f] of tries) {
     if (job.cancelled) break;
+    job.src = name.toLowerCase(); // affiché dans la page web : par où passe le téléchargement
     try {
       const r = await f(link, job);
       if (errs.length) console.log(`Téléchargement : ${host || 'lien'} débridé par ${name} après refus (${errs.join(' ; ')})`);
@@ -3216,7 +3217,7 @@ async function unlockLink(link, job) {
   // Lien direct vers un fichier (pas une page web) : pris tel quel
   if (job.manual && !job.cancelled && /^https?:\/\//i.test(link)) {
     const r = await directLink(link).catch(() => null);
-    if (r) return r;
+    if (r) { job.src = 'lien'; return r; }
   }
   if (!tries.length) throw new HttpError(400, 'Aucun service de débridage configuré (AllDebrid ou TorBox)');
   throw new HttpError(502, `${errs.join(' · ')}${host ? ` (hébergeur : ${host})` : ''}`);
@@ -5688,7 +5689,7 @@ button:hover{background:#2C2C2E}button:disabled{opacity:.45;cursor:default}:focu
 #drop{width:100%;margin-top:10px;border:1px dashed #48484A;background:none;color:#C7C7CC;font-weight:500;padding:18px}#drop.over{border-color:#3D8BFF;background:rgba(61,139,255,.16)}
 .job{padding:14px 0;border-bottom:1px solid #242426}.job:first-child{padding-top:0}.job:last-child{border:0}.top{display:flex;gap:10px;align-items:flex-start}.name{flex:1;font-weight:600;overflow-wrap:anywhere}.top button{padding:4px 10px;min-height:32px;font-size:13px;font-weight:500}
 .bar{height:5px;border-radius:3px;background:#2C2C2E;margin:8px 0;overflow:hidden}.bar i{display:block;height:100%;background:#3D8BFF}
-.ok{color:#30D158}.bad{color:#FF6961}#msg{margin:12px 0 0;min-height:22px;white-space:pre-line;overflow-wrap:anywhere}
+.src{display:inline-block;margin-top:6px;padding:3px 9px;border-radius:99px;background:#2C2C2E;color:#C7C7CC;font-size:12px;font-weight:600}.src.vpn{background:rgba(61,139,255,.2);color:#8DBBFF}.ok{color:#30D158}.bad{color:#FF6961}#msg{margin:12px 0 0;min-height:22px;white-space:pre-line;overflow-wrap:anywhere}
 #login{max-width:360px;margin:12vh auto 0}#login input{margin-bottom:10px}
 </style></head><body><main>
 <form id="login" hidden><h1>Lumio</h1><p class="dim" style="margin-bottom:18px">Connecte-toi avec ton compte Jellyfin administrateur.</p>
@@ -5717,7 +5718,7 @@ var root=pref.root||null,folder=pref.folder||'',cache=!!pref.cache,timer=null,bu
 function save(){store.set(PREF,JSON.stringify({root:root,folder:folder,cache:cache}))}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function size(n){n=Number(n)||0;var u=['o','Ko','Mo','Go','To'],i=0;while(n>=1000&&i<4){n/=1000;i++}return n.toFixed(i>2&&n<100?1:0).replace('.',',')+' '+u[i]}
-function left(s){if(!isFinite(s)||s<=0)return '';if(s<60)return Math.ceil(s)+' s restantes';if(s<3600)return Math.round(s/60)+' min restantes';return Math.floor(s/3600)+' h '+String(Math.floor(s%3600/60)).padStart(2,'0')+' restantes'}
+function left(s){if(!isFinite(s)||s<=0)return '';if(s>604800)return 'durée inconnue';if(s<60)return Math.ceil(s)+' s restantes';if(s<3600)return Math.round(s/60)+' min restantes';return Math.floor(s/3600)+' h '+String(Math.floor(s%3600/60)).padStart(2,'0')+' restantes'}
 function say(t,bad){$('msg').textContent=t;$('msg').className=bad?'bad':'ok'}
 function logout(m){token=null;store.set(KEY,null);clearTimeout(timer);$('app').hidden=true;$('login').hidden=false;$('lmsg').textContent=m||'';$('u').focus()}
 function api(method,url,body){var asked=token;return fetch(url,{method:method,headers:Object.assign({'X-Jellyfin-Token':token||''},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){
@@ -5748,11 +5749,12 @@ function drawArch(entries,at){var box=$('arch');box.textContent='';$('where').te
   b.onclick=function(){f.hidden=!f.hidden;if(!f.hidden){i.value=lastPwd;i.focus();i.select()}};
   f.onsubmit=function(v){v.preventDefault();g.disabled=true;api('POST','/api/files/extract',{root:at.root,folder:at.folder,file:e.name,password:i.value}).then(function(){lastPwd=i.value;f.hidden=true;xsay('Extraction lancée : '+e.name);load()}).catch(function(x){xsay(x.message,true)}).then(function(){g.disabled=false})}})}
 var LABEL={queued:'En attente',debrid:'Débridage en cours…',downloading:'Téléchargement',done:'Terminé',error:'Erreur',cancelled:'Annulé'};
+function via(j){var n={alldebrid:'AllDebrid',torbox:'TorBox'}[j.source];return j.source==='direct'?'Torrent direct · VPN':j.source==='lien'?'Lien direct':n?(j.torrent?'Cache '+n:n):''}
 function drawJobs(list){var box=$('jobs');
  var ids=list.map(function(j){return j.id}).join();if(box.dataset.ids!==ids){box.textContent='';box.dataset.ids=ids;if(!list.length)box.append(el('p','dim','Aucun téléchargement pour l’instant.'));
-  list.forEach(function(j){var d=el('div','job'),t=el('div','top');d.id='j'+j.id;t.append(el('div','name'));var b=el('button');b.type='button';b.onclick=function(){b.disabled=true;api('DELETE','/api/downloads/'+j.id).catch(function(e){say(e.message,true)}).then(function(){b.disabled=false;load()})};t.append(b);var bar=el('div','bar');bar.append(el('i'));d.append(t,bar,el('div','info'),el('div','dim'));box.append(d)})}
+  list.forEach(function(j){var d=el('div','job'),t=el('div','top');d.id='j'+j.id;t.append(el('div','name'));var b=el('button');b.type='button';b.onclick=function(){b.disabled=true;api('DELETE','/api/downloads/'+j.id).catch(function(e){say(e.message,true)}).then(function(){b.disabled=false;load()})};t.append(b);var bar=el('div','bar');bar.append(el('i'));d.append(t,bar,el('div','info'),el('div','dim'),el('span','src'));box.append(d)})}
  list.forEach(function(j){var d=$('j'+j.id),act=['queued','debrid','downloading'].indexOf(j.status)>=0,pc=j.size?Math.min(100,j.done/j.size*100):0;
-  d.querySelector('.name').textContent=j.name||j.link;d.querySelector('button').textContent=act?'Annuler':'Retirer';d.querySelector('.bar').hidden=!act;d.querySelector('i').style.width=pc+'%';
+  var sv=d.querySelector('.src'),v=via(j);sv.hidden=!v;sv.textContent=v;sv.className='src'+(j.source==='direct'?' vpn':'');d.querySelector('.name').textContent=j.name||j.link;d.querySelector('button').textContent=act?'Annuler':'Retirer';d.querySelector('.bar').hidden=!act;d.querySelector('i').style.width=pc+'%';
   var info=d.querySelector('.info');info.className='info '+(j.status==='done'?'ok':j.status==='error'?'bad':'');
   info.textContent=act?[j.status==='downloading'&&/^Extraction : /.test(j.name||'')?'Extraction en cours':LABEL[j.status],j.size?pc.toFixed(pc<10?1:0).replace('.',',')+' %':'',j.size?size(j.done)+' / '+size(j.size):'',j.speed?size(j.speed)+'/s':'',j.speed&&j.size?left((j.size-j.done)/j.speed):''].filter(Boolean).join(' · '):LABEL[j.status]+(j.status==='done'?' · '+size(j.size||j.done):'')+(j.error?' : '+j.error:'');
   d.querySelector('.dim').textContent=[j.root].concat(j.folder?j.folder.split('/'):[]).filter(Boolean).join(' › ')+(j.current&&j.status==='downloading'?' · '+j.current:'')})}
@@ -5812,10 +5814,12 @@ async function pontRoutes(req, res, url) {
   return true;
 }
 
+/** Par où passe un téléchargement : direct (qBittorrent + VPN), alldebrid, torbox, lien (fichier pris tel quel) ; null si pas encore connu. */
+const jobSource = (j) => j.direct ? 'direct' : j.extract || !j.link ? null : j.src || (/^adid:/.test(j.link) ? 'alldebrid' : /^tbid:/.test(j.link) ? 'torbox' : null);
 const publicJob = (j) => ({
   id: j.id, name: j.name, link: j.link.slice(0, 120), root: j.root, folder: j.folder, status: j.status,
   size: j.size || 0, done: j.done || 0, speed: j.speed || 0, current: j.current, error: j.error,
-  createdAt: j.createdAt, finishedAt: j.finishedAt, by: j.by,
+  createdAt: j.createdAt, finishedAt: j.finishedAt, by: j.by, source: jobSource(j), torrent: /^(magnet:|adid:|tbid:|qbit:|[a-f0-9]{40}$)/i.test(j.link || ''),
 });
 
 // ——— Book : livres, BD, mangas et livres audio (C411, Tr4ker, Wawacity) → AllDebrid → disque, puis lecture dans l'appli ———
@@ -12533,6 +12537,7 @@ async function resolveMagnet(link, job) {
   if (torboxKey()) tries.push(['TorBox', () => torboxMagnet(link, job)]);
   for (const [name, f] of tries) {
     if (job.cancelled) return [];
+    job.src = name.toLowerCase();
     try {
       const r = await f();
       if (r && r.length) {
