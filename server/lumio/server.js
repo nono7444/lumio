@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.278.0';
+const VERSION = '3.279.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -13929,6 +13929,9 @@ async function autoBoostTick() {
         if (Date.now() - Date.parse(b.addedAt) > 15 * 60e3) (b.state = 'removed'), (b.removedWhy = 'retiré de qBittorrent');
         continue;
       }
+      // Juste après un démarrage, qBittorrent relit ses fichiers et annonce 0 % même pour un torrent fini : on attend sa réponse
+      if (/^(checking|moving|allocating|unknown)/i.test(String(t.state || ''))) { b.qstate = String(t.state || ''); continue; }
+      if (b.state === 'seeding') b.finished = true;
       b.progress = Math.round((Number(t.progress) || 0) * 100);
       b.size = Number(t.size || t.total_size) || b.size;
       b.ratio = Math.round((Number(t.ratio) || 0) * 100) / 100;
@@ -13946,7 +13949,7 @@ async function autoBoostTick() {
         if (/^(paused|stopped)DL$/.test(b.qstate)) await qbitFetch('/api/v2/torrents/start', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ hashes: b.hash }) }).catch(() => qbitFetch('/api/v2/torrents/resume', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ hashes: b.hash }) }).catch(() => {}));
       }
       // Jamais fini au bout de 3 jours (plus de source) : place rendue, rien n'a été compté (freeleech)
-      if (b.state === 'downloading' && Date.now() - Date.parse(b.addedAt) > 3 * 86400e3 && b.progress < 100) await boostRemove(b, 'téléchargement bloqué').catch(() => {});
+      if (b.state === 'downloading' && !b.finished && !(b.seedTime > 0) && Date.now() - Date.parse(b.addedAt) > 3 * 86400e3 && b.progress < 100) await boostRemove(b, 'téléchargement bloqué').catch(() => {});
       // Plus de retrait après 72 h à ratio 1 ou moins (« on laisse tout ») : seule la place disque reste une raison
     }
     // Disque presque plein : les vrais téléchargements passent avant le booster. On rend de la place
