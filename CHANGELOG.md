@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.317 — 31 décembre 2026
+
 - Disques : les images et les fiches que Jellyfin range à côté des vidéos sont cachées ; touche « Afficher » pour les voir.
 - Téléchargements : qBittorrent ne travaille plus que sur jellyfin1. Un torrent qui a fini son partage (72 h ou ratio 1) est retiré tout seul du dossier provisoire, sauf si son fichier n'existe nulle part ailleurs. Ce qui vient du cache AllDebrid / TorBox n'est plus remis en partage, et le booster est arrêté.
 - Page `lumio.wawanono.lol/telecharger` : chaque téléchargement indique par où il passe (torrent direct, cache AllDebrid, TorBox ou lien direct).
