@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.280.0';
+const VERSION = '3.281.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5560,7 +5560,7 @@ async function directAdd({ name, buf, magnet, root, folder, token }) {
       else fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), /\.torrent$/i.test(name) ? name : `${name}.torrent`);
       fd.append('category', qbitCategory());
       fd.append('tags', 'lumio-direct');
-      fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${root}`);
+      fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${tmpDisk(root)}`);
       const r = await qbitFetch('/api/v2/torrents/add', { method: 'POST', body: fd });
       if (/fail/i.test(await r.text())) throw new Error('qBittorrent a refusé le torrent');
     }
@@ -8745,7 +8745,7 @@ async function audioQbitAdd(found, buf, dest) {
   fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), `${cleanName(found.title)}.torrent`);
   fd.append('category', qbitCategory());
   fd.append('tags', dest.music ? 'lumio-musique' : 'lumio-audio');
-  fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${dest.root}`);
+  fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${tmpDisk(dest.root)}`);
   const r = await qbitFetch('/api/v2/torrents/add', { method: 'POST', body: fd });
   if (/fail/i.test(await r.text())) throw new HttpError(502, 'qBittorrent a refusé le torrent');
   audioState.pending[found.hash] = { title: found.title, root: dest.root, folder: dest.folder, at: Date.now(), ...(dest.music ? { music: true } : {}) };
@@ -8765,7 +8765,7 @@ async function audioPendingTick() {
     }
     if ((Number(t.progress) || 0) < 1) continue;
     const files = await (await qbitFetch(`/api/v2/torrents/files?hash=${h}`)).json().catch(() => []);
-    const base = safePath(p2.root, qbitLocalFolder()).full;
+    const base = qbitLocalDir(t) || safePath(p2.root, qbitLocalFolder()).full;
     const { full: dest } = safePath(p2.root, p2.folder);
     let n = 0;
     for (const f of files) {
@@ -11423,6 +11423,8 @@ async function iptvAdminRoutes(req, res, p, user) {
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const AUTO_FILE = path.join(DATA_DIR, 'auto.json');
 const auto = readJson(AUTO_FILE, {});
+// Séries rangées sur jellyfin1 depuis le 31/12/2026 : les anciennes fiches suivent quand l'ancien dossier n'existe plus
+for (const i of auto.items || []) if (/\/jellyfin2\/S[ée]ries$/i.test(i.folderPath || '') && !fs.existsSync(i.folderPath) && fs.existsSync('/media/jellyfin1/SERIES')) i.folderPath = '/media/jellyfin1/SERIES';
 for (const k of ['items', 'grabs', 'blocked', 'log']) if (!Array.isArray(auto[k])) auto[k] = [];
 if (!auto.have || typeof auto.have !== 'object') auto.have = {};
 // Codec de ce que Lumio Auto a rangé ({ 'tv:1399': { '2:1': { c: 'h264', at } } }) : pour remplacer plus tard par du H.265
@@ -12582,6 +12584,11 @@ async function cacheByHash(hash) {
   return null;
 }
 const OVER_DIR = path.join(DATA_DIR, 'seed-over');
+/** Disque provisoire : tout ce que qBittorrent télécharge arrive là (jellyfin1), quel que soit le disque de rangement. */
+const tmpDisk = (root) => {
+  const want = autoCfg().tempDisk === undefined ? 'jellyfin1' : autoCfg().tempDisk;
+  return want && disks().some((d) => d.name === want) ? want : root;
+};
 const qbitLocalFolder = () => (autoCfg().qbit || {}).localFolder || 'downloads/qbit';
 /** Fichier arrivé par le cache : le torrent du site est ajouté par-dessus dans qBittorrent (à l'arrêt, débit de réception
  *  bridé), vérifié, puis lancé seulement s'il est complet à 100 %. Renvoie 'wait', 'ok' (qBittorrent partage) ou 'plain'
@@ -12694,7 +12701,7 @@ async function autoSend(rel, item, grab) {
         const job = {
           id: crypto.randomBytes(5).toString('hex'),
           link: hit.link,
-          root: dest0.root,
+          root: tmpDisk(dest0.root),
           folder: qbitLocalFolder(),
           layout: layout.files,
           status: 'queued',
@@ -12712,7 +12719,9 @@ async function autoSend(rel, item, grab) {
         runDownload(job);
         grab.client = 'alldebrid';
         grab.jobId = job.id;
-        grab.over = { via: hit.via, hash: hash0, name: layout.name, root: dest0.root, folder: job.folder, torrent: tf };
+        grab.over = { via: hit.via, hash: hash0, name: layout.name, root: job.root, folder: job.folder, torrent: tf };
+        // Demande de Norman : ce qui vient du cache est rangé sans repasser par qBittorrent (« cacheSeed » pour revenir en arrière)
+        if (!autoCfg().cacheSeed) Object.assign(grab.over, { stage: 'plain', note: 'pris dans le cache, pas de partage' });
         grab.route.via = hit.via;
         autoLog(`${item.title} : en cache ${hit.via === 'torbox' ? 'TorBox' : 'AllDebrid'} (${why0}), rien de compté sur ${rel.indexer}`);
         return;
@@ -12730,7 +12739,7 @@ async function autoSend(rel, item, grab) {
       // bibliothèque, et le lien dur marche (sinon c'est une copie le temps du partage)
       const dest = autoResolveFolder(item.type === 'movie' ? 'radarr' : 'sonarr', item.folderPath);
       const qc = autoCfg().qbit || {};
-      if (dest && qc.perDisk !== false) fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${dest.root}`);
+      if (dest && qc.perDisk !== false) fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${tmpDisk(dest.root)}`);
     }
     const r = await tcFetch(client, '/api/v2/torrents/add', { method: 'POST', body: fd });
     const txt = await r.text();
@@ -12914,9 +12923,93 @@ async function linkFile(src, dest) {
   try {
     await fs.promises.link(src, dest);
   } catch {
-    await fs.promises.copyFile(src, dest);
+    const part = `${dest}.lumio-copie`;
+    try {
+      await fs.promises.copyFile(src, part);
+      await fs.promises.rename(part, dest);
+    } catch (e) {
+      await fs.promises.unlink(part).catch(() => {});
+      throw e;
+    }
+    copiesNote(src, dest);
   }
 }
+// Copies faites d'un disque à l'autre : sert à savoir qu'un fichier du dossier provisoire existe bien ailleurs
+const COPIES_FILE = path.join(DATA_DIR, 'copies-disques.json');
+const copiesRead = () => { try { return JSON.parse(fs.readFileSync(COPIES_FILE, 'utf8')) || {}; } catch { return {}; } };
+function copiesNote(src, dest) {
+  const all = copiesRead();
+  for (const k of Object.keys(all)) if (!fs.existsSync(k)) delete all[k];
+  all[src] = dest;
+  try {
+    fs.writeFileSync(`${COPIES_FILE}.tmp`, JSON.stringify(all));
+    fs.renameSync(`${COPIES_FILE}.tmp`, COPIES_FILE);
+  } catch {}
+}
+/** Dossier (vu par Lumio) où qBittorrent range un torrent : /downloads/<disque>/x → <disque>/downloads/qbit/x */
+function qbitLocalDir(t) {
+  const from = `${String((autoCfg().qbit || {}).remotePath || '/downloads').replace(/\/+$/, '')}/`;
+  const save = String(t.save_path || '');
+  if (!save.startsWith(from)) return null;
+  const [disk, ...sub] = save.slice(from.length).split('/').filter(Boolean);
+  if (!disks().some((d) => d.name === disk)) return null;
+  return safePath(disk, [qbitLocalFolder(), ...sub].join('/')).full;
+}
+/** Le fichier existe-t-il ailleurs que dans le dossier provisoire ? (lien dur en bibliothèque, ou copie complète sur un autre disque) */
+function fileSafe(p, copies) {
+  try {
+    const st = fs.statSync(p);
+    if (st.nlink > 1) return true;
+    return Boolean(copies[p]) && fs.statSync(copies[p]).size === st.size;
+  } catch {
+    return false;
+  }
+}
+/** Ménage : un torrent qui a fini son partage (72 h ou ratio 1) quitte qBittorrent avec son fichier provisoire.
+ *  Jamais si le fichier n'existe nulle part ailleurs : il reste, et Norman est prévenu une seule fois. */
+let qbitCleanBusy = false;
+async function qbitCleanTick() {
+  if (qbitCleanBusy || autoCfg().qbitClean === false || !(autoCfg().qbit || {}).url) return;
+  qbitCleanBusy = true;
+  try {
+    const list = await (await qbitFetch('/api/v2/torrents/info')).json();
+    const copies = copiesRead();
+    const kept = (auto.cleanKept = auto.cleanKept || {});
+    const alone = [];
+    let gone = 0;
+    for (const t of list) {
+      const hash = String(t.hash || '').toLowerCase();
+      if (!(Number(t.progress) >= 1) || !/UP$|^uploading$/.test(String(t.state || '')) || /^checking/i.test(t.state)) continue;
+      if (!hrSafe(t.seeding_time, t.ratio)) continue;
+      // Pas encore rangé : on n'y touche pas
+      if (audioState.pending[hash] || directActive().some((d) => d.direct.hash === hash || d.direct.qhash === hash)) continue;
+      if (auto.grabs.some((g) => g.hash === hash && ['sent', 'downloading', 'importing'].includes(g.state))) continue;
+      const dir = qbitLocalDir(t);
+      if (!dir) continue;
+      const files = (await (await qbitFetch(`/api/v2/torrents/files?hash=${t.hash}`)).json()).filter((f) => f.priority !== 0);
+      const big = files.filter((f) => Number(f.size) > 50e6);
+      const main = big.length ? big : files.filter((f) => !/\.(nfo|txt|jpe?g|png|webp|sfv|md5|url|srr)$/i.test(f.name));
+      if (!main.length || !main.every((f) => fileSafe(path.join(dir, f.name), copies))) {
+        if (!kept[hash]) (kept[hash] = Date.now()), alone.push(t.name);
+        continue;
+      }
+      await qbitFetch('/api/v2/torrents/delete', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ hashes: t.hash, deleteFiles: 'true' }) });
+      gone++;
+      const ratio = Math.round((Number(t.ratio) || 0) * 100) / 100;
+      const g = auto.grabs.find((x) => x.hash === hash);
+      if (g) (g.seeding = false), (g.seedEnd = `partage fini (ratio ${ratio})`);
+      autoLog(`ménage : ${t.name} a fini son partage (ratio ${ratio}), retiré du dossier provisoire`);
+    }
+    for (const h of Object.keys(kept)) if (!list.some((t) => String(t.hash || '').toLowerCase() === h)) delete kept[h];
+    if (alone.length)
+      notify({ title: 'Dossier provisoire : à ranger', message: `${alone.slice(0, 3).join(', ')}${alone.length > 3 ? `… (${alone.length})` : ''} : partage fini, mais le fichier n’existe nulle part ailleurs. Je le garde.`.slice(0, 300), tags: ['information_source'], click: 'lumio://downloads' }).catch(() => {});
+    if (gone || alone.length) autoSave();
+  } finally {
+    qbitCleanBusy = false;
+  }
+}
+setTimeout(() => qbitCleanTick().catch(() => {}), 5 * 60_000);
+setInterval(() => qbitCleanTick().catch(() => {}), 30 * 60_000);
 async function moveFile(src, dest) {
   await fs.promises.mkdir(path.dirname(dest), { recursive: true });
   if (fs.existsSync(dest)) await fs.promises.unlink(dest).catch(() => {});
@@ -13644,7 +13737,7 @@ async function palliStart({ g, hash }) {
   fd.append('torrents', new Blob([t.buf], { type: 'application/x-bittorrent' }), `${cleanName(g.release.title)}.torrent`);
   fd.append('category', qbitCategory());
   fd.append('tags', PALLI_TAG);
-  fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${dest.root}`);
+  fd.append('savepath', `${String(qc.remotePath || '/downloads').replace(/\/+$/, '')}/${tmpDisk(dest.root)}`);
   fd.append('paused', 'true');
   fd.append('stopped', 'true');
   fd.append('dlLimit', '1024');
@@ -13680,6 +13773,7 @@ async function palliTick(force = false) {
   const s = palli.settings;
   if (!s.enabled && !force) return;
   if (!(autoCfg().qbit || {}).url) return;
+  if (!autoCfg().cacheSeed && !palli.items.length) return; // plus aucun ancien fichier remis en partage
   palliBusy = true;
   try {
     // 1. Suivi des torrents en cours : vérification, puis partage ; retirés s'ils vont bien ou au bout de keepDays
@@ -13731,7 +13825,7 @@ async function palliTick(force = false) {
       else it.note = it.seeders === 0 ? 'seule source' : `${it.seeders} autre${it.seeders > 1 ? 's' : ''} source${it.seeders > 1 ? 's' : ''}`;
     }
     // 2. Nouveaux : quelques anciens torrents par passage
-    const room = Math.max(0, s.maxActive - palli.items.length);
+    const room = autoCfg().cacheSeed ? Math.max(0, s.maxActive - palli.items.length) : 0;
     if (room) for (const c of palliCandidates().slice(0, Math.min(room, s.perRun))) await palliStart(c).catch((e) => autoLog(`soins palliatifs : ${e.message}`, 'warn'));
     palli.done = palli.done.slice(0, 60);
     for (const [h, at] of Object.entries(palli.tried)) if (Date.now() - at > 90 * 86400e3) delete palli.tried[h];
@@ -14022,6 +14116,7 @@ const boostPublic = (r) => ({ guid: r.guid, title: r.title, size: r.size, seeder
 
 /** Ajoute un torrent au booster (budget et place vérifiés). Renvoie l'entrée, ou lève une erreur lisible. */
 async function boostAdd(r) {
+  if (!autoCfg().boostOn) throw new Error('booster arrêté');
   const cfg = autoBoostCfg();
   const disk = boostDisk();
   if (!disk) throw new Error(`disque « ${cfg.disk} » introuvable`);
