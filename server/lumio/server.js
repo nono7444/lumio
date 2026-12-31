@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.282.0';
+const VERSION = '3.282.1';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -12073,7 +12073,8 @@ function autoFolderChoices(kind) {
   const score = (n) => {
     const low = n.toLowerCase();
     if (/kid|enfant|jeunesse|famil/.test(low)) return 9;
-    if (kind === 'radarr') return /film|movie/.test(low) ? 0 : 2;
+    // « FILM 4K » n'est jamais le dossier par défaut : les films 1080p vont dans « FILMS »
+    if (kind === 'radarr') return /4k|2160|uhd/.test(low) ? 3 : /film|movie/.test(low) ? 0 : 2;
     return /s[eé]rie|tv|show/.test(low) ? 0 : /anim/.test(low) ? 1 : 2;
   };
   return list.sort((a, b) => score(a.name) - score(b.name));
