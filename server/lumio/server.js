@@ -28,7 +28,7 @@ const RATINGS_FILE = path.join(DATA_DIR, 'ratings.json');
 const LIVE_FILE = path.join(DATA_DIR, 'live-sources.json');
 const MAX_MESSAGES = 3000;
 const MAX_TEXT = 2000;
-const VERSION = '3.281.0';
+const VERSION = '3.282.0';
 
 // Mêmes valeurs que Seerr
 const RequestStatus = { PENDING: 1, APPROVED: 2, DECLINED: 3, FAILED: 4, COMPLETED: 5 };
@@ -5221,9 +5221,12 @@ async function downloadTo(url, dest, job) {
   const r = await fetch(url, { signal: ctrl.signal });
   if (!r.ok || !r.body) throw new Error(`Téléchargement : HTTP ${r.status}`);
   if (!job.size) job.size = Number(r.headers.get('content-length')) || 0;
+  // Taille annoncée par le site : sert à repérer un fichier coupé avant la fin
+  const expected = r.headers.get('content-encoding') ? 0 : Number(r.headers.get('content-length')) || 0;
   const out = fs.createWriteStream(part);
   let last = Date.now();
   let lastBytes = job.done;
+  const firstByte = job.done;
   const reader = r.body.getReader();
   try {
     for (;;) {
@@ -5241,7 +5244,21 @@ async function downloadTo(url, dest, job) {
   } finally {
     await new Promise((res) => out.end(res));
   }
+  const got = job.done - firstByte;
+  if (expected && got !== expected) throw new Error(`Téléchargement coupé avant la fin (${got} octets sur ${expected})`);
+  if (!job.manual && (await isErrorClip(part, dest))) {
+    await fs.promises.rm(part, { force: true });
+    throw new Error('Lien mort : le site a envoyé une petite vidéo d’erreur à la place du film');
+  }
   await fs.promises.rename(part, dest);
+}
+/** Vidéo d'erreur d'un site (« fichier plus disponible ») à la place du film : quelques Ko et moins de 2 minutes. */
+async function isErrorClip(file, name = file) {
+  if (!VIDEO_EXT.test(name)) return false;
+  const { size } = await fs.promises.stat(file);
+  if (size > 5e6) return false;
+  const o = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { timeout: 60_000 }).catch(() => '');
+  return !(parseFloat(o) > 120);
 }
 
 // File d'attente des téléchargements manuels (collés dans l'app) : lancés un par un,
