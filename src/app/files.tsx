@@ -38,6 +38,12 @@ export default function Files() {
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [entries, setEntries] = useState<FileEntry[] | null>(null);
+  // Images et fiches (.nfo) que Jellyfin range à côté des vidéos : cachées tant qu'on ne les demande pas
+  const [showSmall, setShowSmall] = useState(false);
+  const small = entries?.some((e) => e.dir || VIDEO.test(e.name)) ? entries.filter((e) => !e.dir && SMALL.test(e.name)) : [];
+  const hideSmall = !showSmall && small.length > 0 && !small.some((e) => e.name === highlight);
+  const shown = hideSmall ? entries!.filter((e) => e.dir || !SMALL.test(e.name)) : (entries ?? []);
+  const smallPicked = hideSmall ? small.filter((e) => picked.has(e.name)).length : 0;
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Item[] | null>(null);
   const [jobs, setJobs] = useState<MoveJob[]>([]);
@@ -410,11 +416,28 @@ export default function Files() {
         />
       ) : (
         <FlatList
-          data={entries ?? []}
+          data={shown}
           keyExtractor={(e) => e.name}
           contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + (moving || selecting ? 120 : 30) }}
           refreshControl={Platform.isTV ? undefined : <RefreshControl refreshing={false} onRefresh={load} tintColor={C.text} />}
           ListEmptyComponent={entries ? <Text style={styles.dim}>Dossier vide</Text> : <ActivityIndicator color={C.text} style={{ margin: 30 }} />}
+          ListHeaderComponent={
+            small.length ? (
+              <Pressable
+                onPress={() => {
+                  tap();
+                  setShowSmall((v) => !v);
+                }}
+                style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={hideSmall ? 'Afficher les images et les infos' : 'Cacher les images et les infos'}>
+                <Text style={[styles.dim, { flex: 1 }]}>
+                  {small.length} petit{small.length > 1 ? 's' : ''} fichier{small.length > 1 ? 's' : ''} de Jellyfin (images, infos){hideSmall ? (small.length > 1 ? ' cachés' : ' caché') : ''}
+                </Text>
+                <Text style={{ color: C.accent, fontSize: 14, fontWeight: '600' }}>{hideSmall ? 'Afficher' : 'Cacher'}</Text>
+              </Pressable>
+            ) : null
+          }
           renderItem={({ item: e }) => (
             <Pressable
               onPress={() => (selecting ? togglePick(e.name) : e.dir ? open(root, joinPath(path, e.name)) : menu(e))}
@@ -451,7 +474,7 @@ export default function Files() {
       {selecting && !moving ? (
         <View style={[styles.moveBar, { paddingBottom: insets.bottom + 12 }]}>
           <Text style={styles.dim}>
-            {picked.size ? `${picked.size} sélectionné${picked.size > 1 ? 's' : ''}` : 'Touche les éléments à sélectionner'}
+            {picked.size ? `${picked.size} sélectionné${picked.size > 1 ? 's' : ''}${smallPicked ? `, dont ${smallPicked} caché${smallPicked > 1 ? 's' : ''}` : ''}` : 'Touche les éléments à sélectionner'}
           </Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button
@@ -491,6 +514,8 @@ export default function Files() {
   );
 }
 
+// Petits fichiers que Jellyfin pose à côté des vidéos
+const SMALL = /\.(nfo|jpe?g|png|webp|bif)$/i;
 const VIDEO = /\.(mkv|mp4|avi|mov|m4v|ts|webm)$/i;
 
 // Dernier mot de passe saisi, prérempli pour l'archive suivante (en mémoire seulement, oublié à la fermeture de l'appli)
