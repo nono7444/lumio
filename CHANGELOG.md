@@ -6,6 +6,8 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+## 1.0.318 — 1 janvier 2027
+
 - TV en direct : la page au fond vert s'affiche aussi pour les membres qui ont leur propre abonnement IPTV (ils voyaient encore l'ancienne page noire), avec le programme en cours, la recherche et le choix de la langue. Même fond pour le Programme TV et pour la page sans chaîne.
 - Accueil : corrigé le grand carrousel et les rangées « Derniers ajouts » vides depuis le 1er janvier ; les sorties de l'année d'avant restent affichées tant que la nouvelle année en a peu.
 - Android : les menus affichent tous leurs choix, comme sur iPhone (appui long sur une affiche, options d'un fichier, tri des livres, minuterie de sommeil…) ; avant, seuls trois choix apparaissaient.
