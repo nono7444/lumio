@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 import { Platform, View } from 'react-native';
 
 import '@/lib/web-dialogs';
+import { ChoiceSheetHost } from '@/components/choice-sheet';
 import { FolderPickerHost } from '@/components/folder-picker';
 import { Toasts } from '@/components/toast';
 import { UpdateBanner } from '@/components/update-banner';
@@ -108,6 +109,7 @@ export default function RootLayout() {
         <StatusBar style="light" />
         <Root />
         <FolderPickerHost />
+      <ChoiceSheetHost />
         <UpdateBanner />
         <Toasts />
         <LaunchOverlays />

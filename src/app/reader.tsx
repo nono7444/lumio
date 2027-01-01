@@ -30,6 +30,7 @@ import { FocusPressable as Pressable } from '@/components/tv';
 import { tap } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { ebookApi, ebookById, fileUrl, nextInSeries, saveProgress, type Ebook } from '@/lib/ebooks';
+import { originOf, pdfPage } from '@/lib/pdf-page';
 import { useSettings } from '@/lib/settings';
 
 type Theme = 'sombre' | 'clair' | 'sepia';
@@ -619,13 +620,15 @@ function PdfReader({ book }: { book: Ebook }) {
     if (!book.progress) saveProgress(settings, book, { pct: 0.01 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book.id]);
-  // Android : la WebView ne sait pas afficher un PDF → il s'ouvre dans l'appli PDF du téléphone
-  if (Platform.OS !== 'ios') {
+  const [failed, setFailed] = useState(false);
+  const android = Platform.OS !== 'ios';
+  // Android : si le PDF ne s'affiche pas dans Lumio, il s'ouvre dans l'appli PDF du téléphone
+  if (failed) {
     return (
       <View style={[styles.center, { backgroundColor: C.bg, padding: 24, gap: 16 }]}>
         <Ionicons name="document-text-outline" size={48} color={C.textDim} />
         <Text style={{ color: C.text, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{book.title}</Text>
-        <Text style={{ color: C.textDim, textAlign: 'center' }}>Ce livre est un PDF : il s'ouvre dans le lecteur PDF du téléphone.</Text>
+        <Text style={{ color: C.textDim, textAlign: 'center' }}>Ce PDF ne s'affiche pas dans Lumio. Ouvre-le dans le lecteur PDF du téléphone.</Text>
         <Pressable onPress={() => uri && Linking.openURL(uri)} style={styles.bigBtn}>
           <Text style={{ color: '#000', fontWeight: '700' }}>Ouvrir le PDF</Text>
         </Pressable>
@@ -638,7 +641,16 @@ function PdfReader({ book }: { book: Ebook }) {
   return (
     <View style={{ flex: 1, backgroundColor: '#525659' }}>
       <StatusBar style="light" hidden={!ui} />
-      {uri ? <WebView source={{ uri }} style={{ flex: 1 }} originWhitelist={['*']} onTouchEnd={() => undefined} /> : null}
+      {uri ? (
+        <WebView
+          source={android ? { html: pdfPage(uri), baseUrl: originOf(uri) } : { uri }}
+          style={{ flex: 1, backgroundColor: '#525659' }}
+          originWhitelist={['*']}
+          setBuiltInZoomControls={android}
+          setDisplayZoomControls={false}
+          onMessage={android ? (e: WebViewMessageEvent) => (JSON.parse(e.nativeEvent.data) as { error?: string }).error && setFailed(true) : undefined}
+        />
+      ) : null}
       <Chrome show={ui} dark title={book.title} sub="PDF">
         <Pressable onPress={() => setUi(false)} style={[styles.navBtn, { alignSelf: 'center' }]}>
           <Text style={[styles.navText, { color: '#fff' }]}>Masquer les barres</Text>

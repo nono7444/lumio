@@ -6,6 +6,11 @@ automatiquement avec le numéro de version et la date, et sert de notes dans l'a
 
 ## À venir
 
+- Accueil : corrigé le grand carrousel et les rangées « Derniers ajouts » vides depuis le 1er janvier ; les sorties de l'année d'avant restent affichées tant que la nouvelle année en a peu.
+- Android : les menus affichent tous leurs choix, comme sur iPhone (appui long sur une affiche, options d'un fichier, tri des livres, minuterie de sommeil…) ; avant, seuls trois choix apparaissaient.
+- Android : bouton « image dans l'image » dans le lecteur.
+- Android : les livres en PDF s'ouvrent dans Lumio, sans passer par une autre appli.
+
 ## 1.0.317 — 31 décembre 2026
 
 - Disques : les images et les fiches que Jellyfin range à côté des vidéos sont cachées ; touche « Afficher » pour les voir.

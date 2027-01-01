@@ -400,7 +400,7 @@ export const jf = {
   },
 
   /**
-   * Derniers ajouts, mais seulement les sorties de l'année en cours et des suivantes :
+   * Derniers ajouts, mais seulement les sorties de l'année en cours et des suivantes (et de l'année d'avant tant qu'il y en a peu) :
    * films sortis cette année, séries commencées cette année (pas les nouvelles saisons d'anciennes séries).
    * Ordre : du plus récemment ajouté sur le serveur au plus ancien.
    */
@@ -455,7 +455,10 @@ export const jf = {
         .sort((a, b) => (b.DateCreated ?? '').localeCompare(a.DateCreated ?? ''))
         .slice(0, limit) as JfItem[];
     };
-    return run(new Date().getFullYear());
+    const year = new Date().getFullYear();
+    const list = await run(year);
+    // Début d'année : encore (presque) rien de sorti → on ajoute les sorties de l'année d'avant, sinon l'accueil est vide
+    return list.length >= Math.min(limit, 12) ? list : run(year - 1);
   },
 
   /** Le fichier vidéo existe-t-il encore sur le disque ? (Jellyfin garde les épisodes supprimés tant qu'il n'a pas refait le tour) */

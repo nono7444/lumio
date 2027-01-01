@@ -100,10 +100,9 @@ export function jfItemMenu(settings: Settings, item: JfItem) {
       (i) => actions[i]?.run()
     );
   } else {
-    // Android : 3 boutons au plus dans une alerte
-    Alert.alert(title ?? '', undefined, [...actions.slice(0, 2), actions.find((a) => a.label.startsWith('📺')) ?? actions[2]]
-      .filter((a, i, l): a is (typeof actions)[number] => Boolean(a) && l.indexOf(a) === i)
-      .map((a) => ({ text: a.label, onPress: a.run })), { cancelable: true });
+    // Android : liste complète en bas de l'écran (choice-sheet)
+    const buttons = actions.map((a) => ({ text: a.label, onPress: a.run, style: a.destructive ? ('destructive' as const) : undefined }));
+    Alert.alert(title ?? '', undefined, buttons.length > 2 ? [...buttons, { text: 'Annuler', style: 'cancel' as const }] : buttons, { cancelable: true });
   }
 }
 

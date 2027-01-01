@@ -597,7 +597,7 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
         (i) => opts[i]?.run()
       );
     } else {
-      Alert.alert('Minuterie de sommeil', undefined, [opts[1], opts[3], opts[2]].map((o) => ({ text: o.label, onPress: o.run })), { cancelable: true });
+      Alert.alert('Minuterie de sommeil', undefined, [...opts.map((o) => ({ text: o.label, onPress: o.run })), { text: 'Annuler', style: 'cancel' as const }], { cancelable: true });
     }
   };
 
@@ -759,7 +759,7 @@ function PlayerInner({ p, onStreamFail }: { p: Params; onStreamFail?: () => void
             trickplay={trickplay ?? undefined}
             hold={intro}
             onPip={
-              Platform.OS === 'ios' && !p.audio
+              (Platform.OS === 'ios' || (Platform.OS === 'android' && !Platform.isTV)) && !p.audio
                 ? () => {
                     pipRequested.current = true;
                     setEngine('native');
