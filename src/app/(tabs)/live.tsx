@@ -12,6 +12,7 @@ import { FocusPressable as Pressable } from '@/components/tv';
 import { Button, ScreenTitle, SegChip, tap } from '@/components/ui';
 import { UniverseSwitch } from '@/components/universe-switch';
 import { LiveDeck } from '@/components/live-deck';
+import { S, StageBackground } from '@/components/stage';
 import { C, R, TAB_SPACE } from '@/constants/theme';
 import {
   channelStreams,
@@ -292,6 +293,9 @@ export default function Live() {
   // Source du serveur Lumio : déjà triée et rangée (Matchs du jour, Généralistes, 4K, Sport…), on garde ses catégories
   const fromServer = !!source?.id.startsWith('lumio-relay');
 
+  // Liste déjà rangée par le serveur (la sienne ou l'abonnement d'un membre) : ses catégories, dans son ordre
+  const tidy = fromServer || !!channels?.some((c) => c.group === 'Généralistes');
+
   const load = (force = false) => {
     if (!source) return;
     setError(null);
@@ -319,8 +323,8 @@ export default function Live() {
 
   // Classement de chaque chaîne (pays / langue, thème), calculé une fois par liste
   const tagged = useMemo(
-    () => (channels ?? []).map((c) => ({ c, country: fromServer ? 'FR' : countryOf(c), theme: themeOf(c) })),
-    [channels, fromServer]
+    () => (channels ?? []).map((c) => ({ c, country: tidy ? 'FR' : countryOf(c), theme: themeOf(c) })),
+    [channels, tidy]
   );
 
   // Langues présentes : Français d'abord, puis les pays les plus fournis
@@ -357,19 +361,19 @@ export default function Live() {
   const groups = useMemo(() => {
     const g = new Map<string, number>();
     for (const t of byTheme) if (t.c.group && !/matchs du jour/i.test(t.c.group)) g.set(t.c.group, (g.get(t.c.group) ?? 0) + 1);
-    return [ALL, ...(fromServer ? [...g.keys()] : [...g.keys()].sort((a, b) => a.localeCompare(b, 'fr')))];
-  }, [byTheme, fromServer]);
-  // Source du serveur : on ouvre sur la première catégorie (Généralistes)
+    return [ALL, ...(tidy ? [...g.keys()] : [...g.keys()].sort((a, b) => a.localeCompare(b, 'fr')))];
+  }, [byTheme, tidy]);
+  // Liste rangée par le serveur : on ouvre sur la première catégorie (Généralistes)
   useEffect(() => {
-    if (fromServer && group === ALL && groups.length > 1) setGroup(groups[1]);
+    if (tidy && group === ALL && groups.length > 1) setGroup(groups[1]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromServer, channels]);
+  }, [tidy, channels]);
 
   useEffect(() => {
-    if (!fromServer || !settings.chatUrl) return;
+    if (!source || !settings.chatUrl) return;
     const g = group === ALL || theme === 'fav' || /4k/i.test(group) ? 'Généralistes' : group;
     let alive = true;
-    serverCall<{ channels: { name: string; progs?: Prog[] }[] }>(settings, `/api/iptv/guide?group=${encodeURIComponent(g)}`)
+    serverCall<{ channels: { name: string; progs?: Prog[] }[] }>(settings, `/api/iptv/guide?group=${encodeURIComponent(g)}${fromServer ? '' : '&src=perso'}`)
       .then((r) => {
         if (!alive) return;
         const add: Record<string, Prog[]> = {};
@@ -381,7 +385,7 @@ export default function Live() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromServer, group, theme]);
+  }, [source?.id, fromServer, group, theme]);
   const nowOf = (name: string): Prog | null => {
     const list = guide[guideKey(name)];
     if (!list) return null;
@@ -596,7 +600,8 @@ export default function Live() {
 
   if (!source)
     return (
-      <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top }}>
+      <View style={{ flex: 1, backgroundColor: S.page, paddingTop: insets.top }}>
+        <StageBackground />
         {header}
         <View style={styles.empty}>
           <Ionicons name="tv-outline" size={44} color={C.textFaint} />
@@ -609,8 +614,8 @@ export default function Live() {
       </View>
     );
 
-  // Source du serveur Lumio sur téléphone : interface « deck » (components/live-deck.tsx)
-  if (fromServer && !Platform.isTV)
+  // Téléphone : la même page pour tout le monde (IPTV du serveur ou abonnement d'un membre), components/live-deck.tsx
+  if (!Platform.isTV)
     return (
       <LiveDeck
         all={ALL}
@@ -637,6 +642,23 @@ export default function Live() {
         onLong={toggleFav}
         onMatches={() => router.navigate('/matches')}
         loading={channels == null}
+        error={error}
+        onRetry={() => load(true)}
+        sources={sources.map((s) => ({ id: s.id, label: s.name }))}
+        selectedSource={source.id}
+        onSource={setSourceId}
+        langs={
+          tidy
+            ? []
+            : langs.map((l) => ({
+                id: l,
+                label: l === 'fr' ? '🇫🇷 Français' : l === 'all' ? '🌐 Toutes les langues' : `${COUNTRIES[l]?.flag ?? ''} ${COUNTRIES[l]?.label ?? l}`,
+              }))
+        }
+        selectedLang={effLang}
+        onLang={setLang}
+        query={query}
+        onQuery={fromServer ? undefined : setQuery}
       />
     );
 

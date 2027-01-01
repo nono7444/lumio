@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { toast } from '@/components/toast';
 import { FocusPressable as Pressable } from '@/components/tv';
+import { S, StageBackground } from '@/components/stage';
 import { ScreenTitle, SegChip, tap } from '@/components/ui';
 import { UniverseSwitch } from '@/components/universe-switch';
 import { C, R, TAB_SPACE } from '@/constants/theme';
@@ -181,20 +182,22 @@ export default function GuideRoute() {
   );
 
   return (
-    <FlatList
-      key={cols}
-      data={items}
-      numColumns={cols}
-      keyExtractor={(c) => c.id}
-      renderItem={card}
-      ListHeaderComponent={header}
-      style={{ backgroundColor: C.bg }}
-      contentContainerStyle={{ paddingTop: insets.top, paddingBottom: TAB_SPACE }}
-      columnWrapperStyle={cols > 1 ? { gap, paddingHorizontal: 16 } : undefined}
-      ItemSeparatorComponent={() => <View style={{ height: gap }} />}
-      initialNumToRender={6}
-      refreshControl={Platform.isTV ? undefined : <RefreshControl refreshing={busy && !!data} onRefresh={() => load(group, true)} tintColor={C.text} />}
-    />
+    <View style={{ flex: 1, backgroundColor: S.page }}>
+      <StageBackground />
+      <FlatList
+        key={cols}
+        data={items}
+        numColumns={cols}
+        keyExtractor={(c) => c.id}
+        renderItem={card}
+        ListHeaderComponent={header}
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: TAB_SPACE }}
+        columnWrapperStyle={cols > 1 ? { gap, paddingHorizontal: 16 } : undefined}
+        ItemSeparatorComponent={() => <View style={{ height: gap }} />}
+        initialNumToRender={6}
+        refreshControl={Platform.isTV ? undefined : <RefreshControl refreshing={busy && !!data} onRefresh={() => load(group, true)} tintColor={C.text} />}
+      />
+    </View>
   );
 }
 

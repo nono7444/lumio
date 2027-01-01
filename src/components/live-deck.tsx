@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tap } from '@/components/ui';
@@ -17,6 +17,7 @@ import { TAB_SPACE } from '@/constants/theme';
 import type { ChannelVariant, MergedChannel } from '@/lib/live';
 
 export type DeckProg = { start: number; end: number; title: string; desc?: string; img?: string };
+export type DeckChoice = { id: string; label: string };
 export type DeckCategory = { id: string; label: string; count: number };
 
 const S = {
@@ -106,6 +107,22 @@ function Tool({ label, icon, on, onPress }: { label: string; icon: keyof typeof 
   );
 }
 
+/** Ligne de choix (abonnement, langue). */
+function Choices({ list, selected, onSelect }: { list: DeckChoice[]; selected?: string; onSelect?: (id: string) => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 10 }}>
+      {list.map((c) => {
+        const on = c.id === selected;
+        return (
+          <Pressable key={c.id} onPress={() => (tap(), onSelect?.(c.id))} style={[styles.tool, on && { backgroundColor: 'rgba(139,212,80,0.18)' }]}>
+            <Text style={[styles.toolText, { color: on ? S.accent : S.text }]}>{c.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 export function LiveDeck({
   all,
   categories,
@@ -120,6 +137,16 @@ export function LiveDeck({
   onLong,
   onMatches,
   loading,
+  error,
+  onRetry,
+  sources = [],
+  selectedSource,
+  onSource,
+  langs = [],
+  selectedLang,
+  onLang,
+  query = '',
+  onQuery,
 }: {
   all: string;
   categories: DeckCategory[];
@@ -134,6 +161,19 @@ export function LiveDeck({
   onLong: (e: MergedChannel) => void;
   onMatches: () => void;
   loading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  /** Plusieurs abonnements : une pastille par source */
+  sources?: DeckChoice[];
+  selectedSource?: string;
+  onSource?: (id: string) => void;
+  /** Liste brute (non rangée par le serveur) : choix de la langue */
+  langs?: DeckChoice[];
+  selectedLang?: string;
+  onLang?: (id: string) => void;
+  /** Recherche d'une chaîne (affichée si onQuery est donné) */
+  query?: string;
+  onQuery?: (q: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const now = useMinuteClock();
@@ -235,6 +275,22 @@ export function LiveDeck({
         ) : null}
         <Tool label="Matchs" icon="trophy-outline" onPress={onMatches} />
       </ScrollView>
+      {sources.length > 1 ? <Choices list={sources} selected={selectedSource} onSelect={onSource} /> : null}
+      {langs.length > 1 ? <Choices list={langs} selected={selectedLang} onSelect={onLang} /> : null}
+      {onQuery ? (
+        <View style={styles.search}>
+          <Ionicons name="search" size={17} color={S.muted} />
+          <TextInput
+            value={query}
+            onChangeText={onQuery}
+            placeholder="Chercher une chaîne"
+            placeholderTextColor={S.dim}
+            style={styles.searchInput}
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+          />
+        </View>
+      ) : null}
     </View>
   );
 
@@ -250,7 +306,13 @@ export function LiveDeck({
         contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: TAB_SPACE + 10 }}
         initialNumToRender={14}
         windowSize={7}
-        ListEmptyComponent={loading ? <ActivityIndicator color={S.text} style={{ marginTop: 30 }} /> : <Text style={styles.empty}>Aucune chaîne ici.</Text>}
+        ListEmptyComponent={loading ? <ActivityIndicator color={S.text} style={{ marginTop: 30 }} /> : (
+          <View style={{ alignItems: 'center', gap: 12 }}>
+            <Text style={styles.empty}>{error ?? (query ? 'Aucune chaîne ne correspond.' : 'Aucune chaîne ici.')}</Text>
+            {error && onRetry ? <Tool label="Réessayer" icon="refresh" onPress={onRetry} /> : null}
+          </View>
+        )}
+        keyboardShouldPersistTaps="handled"
         renderItem={({ item, index }) => {
           const on = item.key === sel?.key;
           const p = nowOf(item.name);
@@ -358,6 +420,8 @@ const styles = StyleSheet.create({
   crumbCount: { color: S.muted, fontSize: 14, fontWeight: '500', marginBottom: 3 },
   tool: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)' },
   toolText: { fontSize: 13, fontWeight: '700' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 12, marginBottom: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)' },
+  searchInput: { flex: 1, color: S.text, fontSize: 15, paddingVertical: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 10, paddingHorizontal: 10, height: 66, borderRadius: 12 },
   rowOn: { borderWidth: 1.5, borderColor: S.focus, shadowColor: S.accent, shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
   num: { width: 26, textAlign: 'right', color: S.dim, fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
