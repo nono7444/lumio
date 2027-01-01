@@ -1,0 +1,155 @@
+{
+  "name": "Lumio",
+  "identifier": "lol.wawanono.lumio.source",
+  "sourceURL": "https://raw.githubusercontent.com/nono7444/lumio/source/altstore.json",
+  "subtitle": "Jellyfin, Radarr et Sonarr dans ta poche",
+  "iconURL": "https://raw.githubusercontent.com/nono7444/lumio/main/assets/images/icon.png",
+  "tintColor": "#3D8BFF",
+  "apps": [
+    {
+      "name": "Lumio",
+      "bundleIdentifier": "lol.wawanono.lumio",
+      "developerName": "Norman",
+      "subtitle": "Ton cinéma maison",
+      "localizedDescription": "Lecture Jellyfin avec mpv, demandes de films et séries (Radarr / Sonarr), calendrier des sorties numériques, chat famille.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/lumio/main/assets/images/icon.png",
+      "tintColor": "#3D8BFF",
+      "category": "entertainment",
+      "version": "1.0.318",
+      "versionDate": "2027-01-01T10:16:43.204Z",
+      "downloadURL": "https://github.com/nono7444/lumio/releases/download/build-318/lumio-unsigned.ipa",
+      "size": 50754118,
+      "versions": [
+        {
+          "version": "1.0.318",
+          "buildVersion": "318",
+          "date": "2027-01-01T10:16:43.204Z",
+          "size": 50754118,
+          "downloadURL": "https://github.com/nono7444/lumio/releases/download/build-318/lumio-unsigned.ipa",
+          "minOSVersion": "16.4",
+          "localizedDescription": "- TV en direct : la page au fond vert s'affiche aussi pour les membres qui ont leur propre abonnement IPTV (ils voyaient encore l'ancienne page noire), avec le programme en cours, la recherche et le choix de la langue. Même fond pour le Programme TV et pour la page sans chaîne.\n- Accueil : corrigé le grand carrousel et les rangées « Derniers ajouts » vides depuis le 1er janvier ; les sorties de l'année d'avant restent affichées tant que la nouvelle année en a peu.\n- Android : les menus affichent tous leurs choix, comme sur iPhone (appui long sur une affiche, options d'un fichier, tri des livres, minuterie de sommeil…) ; avant, seuls trois choix apparaissaient.\n- Android : bouton « image dans l'image » dans le lecteur.\n- Android : les livres en PDF s'ouvrent dans Lumio, sans passer par une autre appli."
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    },
+    {
+      "name": "Lumio iOS",
+      "bundleIdentifier": "lol.wawanono.lumio.ios",
+      "developerName": "Norman",
+      "subtitle": "Lumio, version Nuvio",
+      "localizedDescription": "Fork GPL-3 de Nuvio iOS, réduit à l’essentiel pour la famille.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/lumio-ios/main/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png",
+      "tintColor": "#3D8BFF",
+      "category": "entertainment",
+      "version": "1.0.18",
+      "versionDate": "2026-11-11T18:23:44Z",
+      "downloadURL": "https://github.com/nono7444/lumio-ios/releases/download/build-18/lumio-ios-unsigned.ipa",
+      "size": 69988212,
+      "versions": [
+        {
+          "version": "1.0.18",
+          "buildVersion": "18",
+          "date": "2026-11-11T18:23:44Z",
+          "size": 69988212,
+          "downloadURL": "https://github.com/nono7444/lumio-ios/releases/download/build-18/lumio-ios-unsigned.ipa",
+          "minOSVersion": "16.1"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    },
+    {
+      "name": "Wawa TV",
+      "bundleIdentifier": "lol.wawanono.wawatv",
+      "developerName": "Norman",
+      "subtitle": "Twitch sans pubs",
+      "localizedDescription": "Client Twitch perso : chaînes suivies, catégories, recherche, chat, multi-stream, contenus masqués et lecture via proxy sans pubs.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/wawa-tv/main/assets/images/icon.png",
+      "tintColor": "#9146FF",
+      "category": "entertainment",
+      "version": "1.0.4",
+      "versionDate": "2026-11-20T06:33:59.527Z",
+      "downloadURL": "https://github.com/nono7444/wawa-tv/releases/download/build-4/wawa-tv-unsigned.ipa",
+      "size": 15954965,
+      "versions": [
+        {
+          "version": "1.0.4",
+          "buildVersion": "4",
+          "date": "2026-11-20T06:33:59.527Z",
+          "size": 15954965,
+          "downloadURL": "https://github.com/nono7444/wawa-tv/releases/download/build-4/wawa-tv-unsigned.ipa",
+          "minOSVersion": "16.4",
+          "localizedDescription": "- Connexion à ton compte Twitch (par code) : tes chaînes suivies et l’envoi de messages dans le chat\n- Le lecteur explique pourquoi chaque proxy a échoué (touche le badge rouge)\n- Le test des proxys affiche la vraie erreur ; délai par proxy porté à 8 s"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    },
+    {
+      "name": "Calisthénie",
+      "bundleIdentifier": "lol.wawanono.calisthenie",
+      "developerName": "Norman",
+      "subtitle": "Mon programme de calisthénie",
+      "localizedDescription": "Phase 1 « Bien gérer les bases » : tractions, pompes, pistol squats, gainage, dips, L-sit, kettlebell. Séances guidées de 40 min.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/mon-programme-calisthenie/main/assets/images/icon.png",
+      "tintColor": "#4A302A",
+      "category": "health",
+      "version": "1.0.2",
+      "versionDate": "2026-11-23T15:37:49.743Z",
+      "downloadURL": "https://github.com/nono7444/mon-programme-calisthenie/releases/download/build-2/calisthenie-unsigned.ipa",
+      "size": 23440714,
+      "versions": [
+        {
+          "version": "1.0.2",
+          "buildVersion": "2",
+          "date": "2026-11-23T15:37:49.743Z",
+          "size": 23440714,
+          "downloadURL": "https://github.com/nono7444/mon-programme-calisthenie/releases/download/build-2/calisthenie-unsigned.ipa",
+          "minOSVersion": "16.4",
+          "localizedDescription": "Mise à jour"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    },
+    {
+      "name": "Ballon Libre",
+      "bundleIdentifier": "lol.wawanono.ballonlibre",
+      "developerName": "Norman",
+      "subtitle": "Le foot où tout peut arriver",
+      "localizedDescription": "Foot 3D à 3 contre 3 : ballon et corps physiques, gardiens volants, mode carrière, créateur de personnages. iPhone et iPad.",
+      "iconURL": "https://raw.githubusercontent.com/nono7444/ballon-libre/main/resources/icon.png",
+      "tintColor": "#1F4FD8",
+      "category": "games",
+      "version": "1.0.8",
+      "versionDate": "2026-12-18T08:48:34.932Z",
+      "downloadURL": "https://github.com/nono7444/ballon-libre/releases/download/build-8/ballon-libre-unsigned.ipa",
+      "size": 5202242,
+      "versions": [
+        {
+          "version": "1.0.8",
+          "buildVersion": "8",
+          "date": "2026-12-18T08:48:34.932Z",
+          "size": 5202242,
+          "downloadURL": "https://github.com/nono7444/ballon-libre/releases/download/build-8/ballon-libre-unsigned.ipa",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Build build-8"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
